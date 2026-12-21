@@ -8,7 +8,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -31,6 +36,14 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
     val stage = cs.surfaceContainerHighest.toArgb(); val seam = cs.onSurface.toArgb(); val mute = cs.onSurfaceVariant.toArgb()
     val accent = 0xffff5a4e.toInt(); val sun = 0xffffd23f.toInt()
     val uiFont = Render.textPaint(app.kainchi.model.El(font = "Plus Jakarta Sans", bold = true, fs = 14f)).typeface
+
+    // new items spring in, the selection pops, and fits glide instead of jumping
+    val popA = remember { Animatable(1f) }
+    val selA = remember { Animatable(1f) }
+    val viewA = remember { Animatable(1f) }
+    LaunchedEffect(ed.popSeq) { if (ed.popSeq > 0) { popA.snapTo(0f); popA.animateTo(1f, spring(dampingRatio = .55f, stiffness = 420f)) } }
+    LaunchedEffect(ed.sel) { if (ed.sel != null) { selA.snapTo(0f); selA.animateTo(1f, spring(dampingRatio = .5f, stiffness = Spring.StiffnessMedium)) } }
+    LaunchedEffect(ed.viewSeq) { if (ed.viewSeq > 0) { viewA.snapTo(0f); viewA.animateTo(1f, spring(dampingRatio = .9f, stiffness = 260f)) } }
 
     Canvas(
         modifier
@@ -56,13 +69,29 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
             }
     ) {
         ed.tick // redraw on every change
+        val vt = viewA.value; val pv = popA.value; val sv = selA.value
         drawIntoCanvas { cc ->
-            val c = cc.nativeCanvas; val p = ed.p; val z = ed.z; val px = density / z
+            val c = cc.nativeCanvas; val p = ed.p
+            val z = ed.vz0 + (ed.z - ed.vz0) * vt; val ox = ed.vox0 + (ed.ox - ed.vox0) * vt; val oy = ed.voy0 + (ed.oy - ed.voy0) * vt
+            val px = density / z
             c.drawColor(stage)
-            c.save(); c.translate(ed.ox, ed.oy); c.scale(z, z)
+            c.save(); c.translate(ox, oy); c.scale(z, z)
             // strip shadow, then the design clipped to the strip
             c.drawRect(0f, 0f, p.TW, p.H, Paint().apply { color = 0xff000000.toInt(); setShadowLayer(18 * px, 0f, 4 * px, withAlpha(0, .45f)) })
-            c.save(); c.clipRect(0f, 0f, p.TW, p.H); Render.drawScene(c, p, ed.images, Ph.PLACEHOLDER); c.restore()
+            c.save(); c.clipRect(0f, 0f, p.TW, p.H)
+            Render.drawBg(c, p, p.TW, p.H, ed.images)
+            val popping = pv < .999f && ed.popIds.isNotEmpty()
+            for (e in p.els) {
+                if (popping && e.id in ed.popIds) {
+                    val k = .35f + .65f * pv; val cx = e.x + e.w / 2; val cy = e.y + e.h / 2
+                    c.save(); c.scale(k, k, cx, cy)
+                    val m = maxOf(e.w, e.h) * 2
+                    c.saveLayerAlpha(cx - m, cy - m, cx + m, cy + m, (pv.coerceIn(0f, 1f) * 255).toInt())
+                    Render.drawEl(c, e, Ph.PLACEHOLDER, ed.images)
+                    c.restore(); c.restore()
+                } else Render.drawEl(c, e, Ph.PLACEHOLDER, ed.images)
+            }
+            c.restore()
             // anything spilling past the edges shows faintly
             c.save(); c.clipOutRect(0f, 0f, p.TW, p.H)
             c.saveLayerAlpha(-p.TW, -p.H * 2, p.TW * 3, p.H * 3, 64)
@@ -92,12 +121,12 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
             // selection box and handles
             ed.selEl()?.let { e ->
                 c.save(); c.translate(e.x + e.w / 2, e.y + e.h / 2); c.rotate(e.r)
-                val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (ed.cropMode) sun else accent; style = Paint.Style.STROKE; strokeWidth = 2 * px }
+                val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(if (ed.cropMode) sun else accent, sv.coerceIn(0f, 1f)); style = Paint.Style.STROKE; strokeWidth = 2 * px }
                 c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, box)
                 if (!e.lock && !ed.cropMode) for ((k, hx, hy) in ed.handles(e)) {
                     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; style = Paint.Style.STROKE; strokeWidth = 2 * px }
                     if (k == "rot") c.drawLine(0f, -e.h / 2, 0f, hy, stroke)
-                    val rad = (if (k == "br" || k == "rot") 10 else 8) * px
+                    val rad = (if (k == "br" || k == "rot") 10 else 8) * px * sv
                     c.drawCircle(hx, hy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (k == "rot") sun else 0xffffffff.toInt(); setShadowLayer(3 * px, 0f, px, withAlpha(0, .3f)) })
                     c.drawCircle(hx, hy, rad, stroke)
                 }

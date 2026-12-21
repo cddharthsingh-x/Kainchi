@@ -1,5 +1,8 @@
 package app.kainchi.ui
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -110,6 +113,15 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Un
             ) { Text(l, maxLines = 1) }
         }
     }
+}
+
+/** Shrinks a little while pressed and springs back, so taps feel physical. */
+@Composable
+fun Modifier.pressScale(source: androidx.compose.foundation.interaction.InteractionSource, down: Float = .94f): Modifier {
+    val pressed by source.collectIsPressedAsState()
+    val s by androidx.compose.animation.core.animateFloatAsState(if (pressed) down else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = .45f, stiffness = 700f), label = "press")
+    return this.graphicsLayer { scaleX = s; scaleY = s }
 }
 
 @Composable

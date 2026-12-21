@@ -8,7 +8,11 @@ import androidx.compose.ui.geometry.Offset
 import app.kainchi.data.ImageCache
 import app.kainchi.data.Imported
 import app.kainchi.data.Store
+import app.kainchi.model.Dims
 import app.kainchi.model.El
+import app.kainchi.model.TSTYLE
+import app.kainchi.model.fillSeams
+import app.kainchi.model.transEl
 import app.kainchi.model.FORMATS
 import app.kainchi.model.L1
 import app.kainchi.model.LS
@@ -71,6 +75,13 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     var focusText by mutableIntStateOf(0)
     var tcat by mutableStateOf("all")
     val lay = Lay()
+
+    /** Elements that just appeared; the canvas grows them in with a spring when [popSeq] changes. */
+    var popIds: Set<String> = emptySet(); private set
+    var popSeq by mutableIntStateOf(0); private set
+    fun pop(els: List<El>) { popIds = els.map { it.id }.toSet(); popSeq++ }
+    /** Bumped whenever the view should glide to a new place instead of jumping. */
+    var viewSeq by mutableIntStateOf(0); private set
 
     private val hist = ArrayDeque<String>(); private val fut = ArrayDeque<String>()
     private var lastSnap = snap()
@@ -158,9 +169,13 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         if (changed && w > 0 && h > 0) { if (autoFit) fitView(fitArg, fitAll, keep = true) else clampView(); dirty() }
     }
 
+    /** Where the view was before the last animated fit; the canvas glides from here to [z], [ox], [oy]. */
+    var vz0 = z; var vox0 = 0f; var voy0 = 0f
+    fun settleView() { vz0 = z; vox0 = ox; voy0 = oy }
+
     fun fitView(slide: Int? = null, all: Boolean = false, keep: Boolean = false) {
         if (stageW <= 0) return
-        if (!keep) { autoFit = true; fitArg = slide; fitAll = all }
+        if (!keep) { autoFit = true; fitArg = slide; fitAll = all; vz0 = z; vox0 = ox; voy0 = oy; viewSeq++ }
         val sw = stageW; val sh = stageH; val padT = 60 * density; val padB = 24 * density
         val zH = max(.02f, (sh - padT - padB) / H); val zW = max(.02f, (sw - 32 * density) / W)
         z = min(zH, zW)
@@ -197,7 +212,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         val px = density / z
         val hs = mutableListOf(Triple("br", e.w / 2, e.h / 2), Triple("rot", 0f, -e.h / 2 - 34 * px))
         if (e.t != "sticker") hs += Triple("mr", e.w / 2, 0f)
-        if (e.t == "img" || e.t == "shape") hs += Triple("mb", 0f, e.h / 2)
+        if (e.t == "img" || e.t == "shape" || e.t == "trans") hs += Triple("mb", 0f, e.h / 2)
         return hs
     }
 
@@ -229,7 +244,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     var onCanvasWork: () -> Unit = {}
 
     fun pointerDown(id: Long, pt: Offset) {
-        ptrs[id] = pt
+        ptrs[id] = pt; settleView()
         if (ptrs.size == 2) {
             val (a, b) = ptrs.values.toList(); val e = selEl(); val d = drag
             val onEl = d != null && (d.kind == "move" || d.kind == "crop") && e != null && !e.lock
@@ -373,7 +388,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
 
     /* ---------------- Element ops ---------------- */
-    fun add(e: El, noSel: Boolean = false): El { e.id = uid(); p.els += e; if (!noSel) select(e.id); commit(); return e }
+    fun add(e: El, noSel: Boolean = false): El { e.id = uid(); p.els += e; pop(listOf(e)); if (!noSel) select(e.id); commit(); return e }
     private fun centerOfView(): Offset { val s = curSlide(); return Offset((s + .5f) * W, H / 2) }
 
     fun select(id: String?) {
@@ -438,14 +453,15 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         var empties = p.els.filter { it.t == "img" && it.src == null }
         if (target != null) { val t = empties.find { it.id == target }; if (t != null) empties = listOf(t) + empties.filter { it !== t } }
         else { val s = curSlide(); empties = empties.sortedWith(compareBy<El>({ if (it.x >= s * W - 1) 0 else 1 }, { it.x }, { it.y })) }
-        val queue = ArrayDeque(empties); var last: El? = null
+        val queue = ArrayDeque(empties); var last: El? = null; val touched = ArrayList<El>()
         for (a in done) {
             val e = queue.removeFirstOrNull()
-            if (e != null) { e.src = a.id; last = e; continue }
+            if (e != null) { e.src = a.id; last = e; touched += e; continue }
             val c = centerOfView(); val m = min(W, H) * .7f; val k = min(m / a.w, m / a.h); val off = (p.els.size % 5) * 30f
             val n = frameEl(c.x - a.w * k / 2 + off, c.y - a.h * k / 2 + off, a.w * k, a.h * k) { src = a.id }
-            p.els += n; last = n
+            p.els += n; last = n; touched += n
         }
+        pop(touched)
         last?.let { sel = it.id }
         commit()
     }
@@ -464,17 +480,18 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         val n = if (one) 1 else p.n
         val ax = if (one) sl * W + m else m; val aw = (if (one) W else TW) - 2 * m; val ay = m; val ah = H - 2 * m; val ux = aw / n
         val rects = if (one) L1.getValue(key) else LS.getValue(key)(p.n)
-        val tilt = key == "tilt2"; val eps = 1e-4f
+        val tilt = key == "tilt2"; val eps = 1e-4f; val added = ArrayList<El>()
         rects.forEachIndexed { i, r ->
             val l = if (r[0] < eps) g else g / 2; val t = if (r[1] < eps) g else g / 2
             val rt = if (r[0] + r[2] > n - eps) g else g / 2; val b = if (r[1] + r[3] > 1 - eps) g else g / 2
             val e = frameEl(ax + r[0] * ux + l, ay + r[1] * ah + t, max(40f, r[2] * ux - l - rt), max(40f, r[3] * ah - t - b)) { rad = lay.rad }
             if (tilt) { e.r = if (i > 0) 4f else -4f; e.shadow = true; e.bw = 14f }
+            added += e
             val lastImg = p.els.lastOrNull { it.t == "img" }
             p.els.add(if (lastImg != null) p.els.indexOf(lastImg) + 1 else 0, e)
         }
         if (!one) p.tpl = null
-        sel = null; commit()
+        pop(added); sel = null; commit()
         host.toast("Tap a frame to add a photo, or add several at once")
     }
 
@@ -486,8 +503,34 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
     fun applyTemplate2(t: Template) {
         if (t.k == "ba" && p.n < 2) p.n = 2
-        buildTemplate(p, t); sel = null; commit(); fitIfNeeded(); dirty()
+        buildTemplate(p, t); pop(p.els.toList()); sel = null; commit(); fitIfNeeded(); dirty()
         host.toast("${t.name} added. Tap frames to add photos.")
+    }
+
+    /* ---------------- Transitions and edges ---------------- */
+    fun transStyle(): String? = p.els.firstOrNull { it.t == "trans" }?.shape
+    fun applyTrans(k: String) {
+        if (p.n < 2) { p.n = 2; extendTemplate(p, 1); host.toast("Added a second slide so there is an edge to join") }
+        p.els.removeAll { it.t == "trans" }
+        val d = Dims(W, H, p.n)
+        val added = (1 until p.n).map { transEl(k, it, d) }
+        p.els += added; pop(added)
+        sel = null; commit(); fitIfNeeded()
+    }
+    fun retearAll() { for (e in p.els) if (e.t == "trans") e.seed = Random.nextInt(10000); commit() }
+    fun removeTrans() { p.els.removeAll { it.t == "trans" }; sel = null; commit() }
+    fun transEverywhere() {
+        val b = selEl() ?: return
+        p.els.removeAll { it.t == "trans" && it !== b }
+        for (i in 1 until p.n) if (abs(b.x + b.w / 2 - i * W) > W * .25f) p.els += b.copyDeep().apply { id = uid(); x = i * W - b.w / 2; seed = Random.nextInt(10000) }
+        commit(); host.toast("Every slide edge now uses this style")
+    }
+    fun setTransStyle(e: El, k: String) { val st = TSTYLE[k] ?: return; e.shape = k; e.fill = st.fill; e.fill2 = st.fill2; e.amp = st.amp; e.shadow = st.shadow; commit() }
+    fun edgesForAll(k: String) {
+        val ims = p.els.filter { it.t == "img" && it.frame != "polaroid" }
+        if (ims.isEmpty()) return host.toast("Add some photos first")
+        ims.forEachIndexed { i, o -> o.edge = k; o.mask = "rect"; if (o.seed <= 1) o.seed = 5 + i * 13 }
+        commit(); host.toast(if (k == "none") "Photo edges are straight again" else "Edges added to every photo")
     }
 
     /* ---------------- Slides and size ---------------- */
@@ -507,11 +550,14 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
     fun removeSlide(s: Int) {
         if (p.n <= 1) return
-        val a = s * W; val b = a + W
-        p.els.removeAll { it.sp == 0 && it.x >= a - 1 && it.x + it.w <= b + 1 }
-        for (e in p.els) if (e.x >= b - 1) e.x -= W
+        // the slide goes, its content stays: it moves onto the next slide (or the one before, for the last slide).
+        // Only empty photo frames, which are just placeholders, are dropped.
+        val a = s * W; val b = a + W; val last = s == p.n - 1
+        fun inside(e: El) = e.sp == 0 && e.x >= a - 1 && e.x + e.w <= b + 1
+        p.els.removeAll { inside(it) && it.t == "img" && it.src == null }
+        for (e in p.els) if (e.sp == 0 && (if (inside(e)) last else e.x >= b - 1)) e.x -= W
         p.n--; for (e in p.els) if (e.sp != 0) e.w = TW - e.x - e.spm
-        sel = null; commit(); fitIfNeeded()
+        fillSeams(p); sel = null; commit(); fitIfNeeded()
     }
     fun changeFormat(k: String) {
         val oh = H; val ow = W; p.format = k; val s = H / oh

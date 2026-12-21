@@ -14,6 +14,8 @@ class Template(
     val bg: Bg,
     val once: ((Dims) -> List<El>)? = null,
     val seam: ((Dims, Int) -> List<El>)? = null,
+    /** Transition style put on every slide edge, kept going as slides are added. */
+    val trans: String? = null,
     val slide: (Dims, Int) -> List<El>,
 )
 
@@ -153,7 +155,23 @@ val TEMPLATES: List<Template> = listOf(
         }
     },
 
+    Template("torn", "seamless", "Torn pages", "Full photos joined by torn paper", bg("solid", "#f6f1ea"), trans = "torn") { d, k ->
+        val x = k * d.w
+        listOfNotNull(
+            F(x, 0f, d.w, d.h),
+            if (k == 0) T("the good days") { font = "Caveat"; fs = 130f; bold = true; color = "#ffffff"; sh = "soft"; this.x = x + 70; y = d.h * .8f; w = d.w - 140; al = "left"; r = -3f } else null,
+        )
+    },
+
     // ---------- Fun ----------
+    Template("zine", "fun", "Zine cutout", "Torn photos, tape and brush strokes", bg("solid", "#e8dcc8") { pat = "grain"; po = .1f }, trans = "brush") { d, k ->
+        val x = k * d.w; val words = listOf("cut", "paste", "repeat", "keep", "this")
+        listOf(
+            F(x + d.w * .1f, d.h * .1f, d.w * .8f, d.h * .56f) { edge = "torn"; r = if (k % 2 == 1) 3f else -3f; shadow = true; seed = k * 7 + 3 },
+            sh("tape", x + d.w * .38f, d.h * .065f, 240f, 64f, "#f7c59f") { op = .85f; r = -6f },
+            T(words[k % words.size]) { font = "Courier Prime"; fs = 64f; bold = true; color = "#ffffff"; bg = "#111111"; bgm = "line"; this.x = x + d.w * .1f; y = d.h * .76f; w = d.w * .6f; al = "left"; up = true; ls = 4f },
+        )
+    },
     Template("film", "fun", "Film roll", "Sprocket holes and frames", bg("solid", "#161616") { pat = "grain"; po = .1f }) { d, k ->
         val x = k * d.w; val n = 6; val hw = d.w / n; val o = mutableListOf<El>()
         for (i in 0 until n) {
@@ -256,18 +274,58 @@ fun buildTemplate(p: Project, t: Template) {
     p.els = (t.once?.invoke(d) ?: emptyList()).toMutableList()
     for (k in 0 until p.n) p.els += t.slide(d, k)
     t.seam?.let { s -> for (i in 1 until p.n) p.els += s(d, i) }
+    t.trans?.let { k -> for (i in 1 until p.n) p.els += transEl(k, i, d, 100 + i * 31) }
     p.tpl = t.k
+}
+
+/* ---------------- Transitions on slide edges ---------------- */
+class TStyle(val w: Float, val amp: Float, val fill: String, val fill2: String? = null, val shadow: Boolean = true)
+
+val TRANS = listOf("torn" to "Torn paper", "ripped" to "Ripped", "deckle" to "Deckle", "zigzag" to "Pinking", "wave" to "Wave", "scallop" to "Scallop", "brush" to "Brush")
+val TSTYLE = mapOf(
+    "torn" to TStyle(120f, 34f, "#ffffff"), "ripped" to TStyle(150f, 36f, "#ffffff", "#d9c3a5"),
+    "deckle" to TStyle(90f, 16f, "#f4ecdf"), "zigzag" to TStyle(80f, 22f, "#ffffff"),
+    "wave" to TStyle(90f, 26f, "#ffffff"), "scallop" to TStyle(90f, 24f, "#ffffff"), "brush" to TStyle(90f, 26f, "#111111", shadow = false),
+)
+val EDGES = listOf("none" to "Straight", "torn" to "Torn", "deckle" to "Deckle", "zigzag" to "Pinking", "wave" to "Wave", "scallop" to "Scallop")
+
+fun transEl(k: String, i: Int, d: Dims, seed: Int = (0 until 10000).random()): El {
+    val st = TSTYLE[k] ?: TSTYLE.getValue("torn")
+    return El(id = uid(), t = "trans", shape = k, x = i * d.w - st.w / 2, y = -20f, w = st.w, h = d.h + 40, amp = st.amp, fill = st.fill, fill2 = st.fill2, shadow = st.shadow, seed = seed)
+}
+
+/** Which slide edge [e] sits on, or -1 when it is not near one. */
+fun nearSeam(e: El, w: Float): Int { val c = (e.x + e.w / 2) / w; val i = kotlin.math.round(c).toInt(); return if (kotlin.math.abs(c - i) < .25f) i else -1 }
+
+/** Keeps one strip on every slide edge after slides are added or removed. */
+fun fillSeams(p: Project) {
+    val w = p.W
+    val tr = p.els.filter { it.t == "trans" && nearSeam(it, w) >= 0 }
+    val t = TEMPLATES.find { it.k == p.tpl }
+    val seen = HashSet<Int>()
+    p.els = p.els.filter { e ->
+        if (e.t != "trans") return@filter true
+        val i = nearSeam(e, w); if (i < 0) return@filter true
+        if (i < 1 || i > p.n - 1 || i in seen) false else { seen += i; true }
+    }.toMutableList()
+    val base = tr.lastOrNull()
+    if (base == null && t?.trans == null) return
+    val d = Dims(p.W, p.H, p.n)
+    for (i in 1 until p.n) if (i !in seen) p.els += base?.copyDeep()?.apply { id = uid(); x = i * w - base.w / 2; seed = (0 until 10000).random() } ?: transEl(t!!.trans!!, i, d)
 }
 
 /** Continues the project's template onto a newly added slide at index [at]. */
 fun extendTemplate(p: Project, at: Int): Boolean {
     for (e in p.els) if (e.sp != 0) e.w = p.TW - e.x - e.spm
-    val t = TEMPLATES.find { it.k == p.tpl } ?: return false
-    val d = Dims(p.W, p.H, p.n)
-    p.els += t.slide(d, at)
-    t.seam?.let { s ->
-        if (at > 0) p.els += s(d, at)
-        if (at < p.n - 1) p.els += s(d, at + 1)
+    val t = TEMPLATES.find { it.k == p.tpl }
+    if (t != null) {
+        val d = Dims(p.W, p.H, p.n)
+        p.els += t.slide(d, at)
+        t.seam?.let { s ->
+            if (at > 0) p.els += s(d, at)
+            if (at < p.n - 1) p.els += s(d, at + 1)
+        }
     }
-    return true
+    fillSeams(p)
+    return t != null
 }

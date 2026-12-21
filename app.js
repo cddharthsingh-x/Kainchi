@@ -171,6 +171,60 @@ function fillStyle(ctx, c1, c2, w, h){
   const g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2); g.addColorStop(0, c1); g.addColorStop(1, c2); return g;
 }
 
+/* ---- Torn edges and slide transitions ----
+   edgePts gives points along an edge of length len, each with an inward offset in [0, A].
+   The same seed always gives the same tear, so exports match the editor. */
+const TRANS = [['torn','Torn paper'],['ripped','Ripped'],['deckle','Deckle'],['zigzag','Pinking'],['wave','Wave'],['scallop','Scallop'],['brush','Brush']];
+const TSTYLE = {
+  torn:{w:120, amp:34, fill:'#ffffff', shadow:true}, ripped:{w:150, amp:36, fill:'#ffffff', fill2:'#d9c3a5', shadow:true},
+  deckle:{w:90, amp:16, fill:'#f4ecdf', shadow:true}, zigzag:{w:80, amp:22, fill:'#ffffff', shadow:true},
+  wave:{w:90, amp:26, fill:'#ffffff', shadow:true}, scallop:{w:90, amp:24, fill:'#ffffff', shadow:true}, brush:{w:90, amp:26, fill:'#111111', shadow:false},
+};
+const EDGES = [['none','Straight'],['torn','Torn'],['deckle','Deckle'],['zigzag','Pinking'],['wave','Wave'],['scallop','Scallop']];
+function edgePts(kind, len, A, seed){
+  const R = rng(seed), p = [];
+  if (kind === 'zigzag') { const s = Math.max(4, A * .7); for (let t = 0, i = 0; t < len; t += s, i++) p.push([t, i % 2 ? A : 0]); }
+  else if (kind === 'wave') { const per = Math.max(16, A * 4); for (let t = 0; t < len; t += 4) p.push([t, A / 2 * (1 + Math.sin(2 * Math.PI * t / per))]); }
+  else if (kind === 'scallop') { const per = Math.max(12, A * 2.2); for (let t = 0; t < len; t += per / 10) { const u = t % per / per; p.push([t, A * (1 - Math.sin(Math.PI * u))]); } }
+  else if (kind === 'deckle') { let off = A / 2; for (let t = 0; t < len; t += 3 + R() * 5) { off = clamp(off + (R() - .5) * A * .5, A * .2, A * .8); p.push([t, off]); } }
+  else if (kind === 'brush') { let off = A * .25; for (let t = 0; t < len; t += 3 + R() * 6) { off = clamp(off + (R() - .5) * A * .4, 0, A * .5); p.push([t, R() < .06 ? A : off]); } }
+  else { let off = A / 2; for (let t = 0; t < len; t += 6 + R() * 14) { off = clamp(off + (R() - .5) * A * .9, 0, A); if (R() < .12) off = clamp(off + (R() < .5 ? -1 : 1) * A * .8, 0, A); p.push([t, off]); } }
+  p.push([len, p.length ? p[p.length - 1][1] : 0]);
+  return p;
+}
+// a vertical strip w × h, both long sides cut with the given edge
+function stripPath(ctx, kind, w, h, A, seed){
+  ctx.beginPath();
+  for (const [t, o] of edgePts(kind, h, A, seed)) ctx.lineTo(w / 2 - o, -h / 2 + t);
+  const l = edgePts(kind, h, A, seed + 1);
+  for (let i = l.length - 1; i >= 0; i--) ctx.lineTo(-w / 2 + l[i][1], -h / 2 + l[i][0]);
+  ctx.closePath();
+}
+// a w × h rectangle whose sides listed in `sides` (t, r, b, l) are cut with the given edge
+function edgeRect(ctx, kind, w, h, A, seed, sides){
+  const x = -w / 2, y = -h / 2, on = s => sides.includes(s);
+  ctx.beginPath(); ctx.moveTo(x, y);
+  if (on('t')) for (const [t, o] of edgePts(kind, w, A, seed)) ctx.lineTo(x + t, y + o); else ctx.lineTo(x + w, y);
+  if (on('r')) for (const [t, o] of edgePts(kind, h, A, seed + 1)) ctx.lineTo(x + w - o, y + t); else ctx.lineTo(x + w, y + h);
+  if (on('b')) for (const [t, o] of edgePts(kind, w, A, seed + 2)) ctx.lineTo(x + w - t, y + h - o); else ctx.lineTo(x, y + h);
+  if (on('l')) for (const [t, o] of edgePts(kind, h, A, seed + 3)) ctx.lineTo(x + o, y + h - t); else ctx.lineTo(x, y);
+  ctx.closePath();
+}
+function paperShadow(ctx){ ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6; }
+function drawTrans(ctx, e){
+  const k = e.shape || 'torn', A = e.amp == null ? 30 : e.amp, s = e.seed || 1, w = e.w, h = e.h;
+  ctx.save();
+  if (e.flip) ctx.scale(-1, 1);
+  if (e.shadow) paperShadow(ctx);
+  if (k === 'ripped') {
+    ctx.fillStyle = e.fill2 || '#d9c3a5'; stripPath(ctx, 'torn', w, h, A, s); ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.fillStyle = e.fill || '#ffffff'; stripPath(ctx, 'torn', w * .6, h, A * .55, s + 7); ctx.fill();
+  } else {
+    ctx.fillStyle = e.fill || '#ffffff'; stripPath(ctx, k, w, h, A, s); ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawBg(ctx, T, Hh, hi){
   const b = P.bg; ctx.save();
   ctx.fillStyle = b.c[0]; ctx.fillRect(0, 0, T, Hh);
@@ -242,17 +296,23 @@ function drawText(ctx, e){
 }
 function drawImg(ctx, e, ph, hi){
   let w = e.w, h = e.h, cy = 0;
+  const ed = e.edge && e.edge !== 'none' && e.frame !== 'polaroid' && (e.mask || 'rect') === 'rect', ea = e.ea || 24, es = e.seed || 5, sides = e.es || 'tblr';
   if (e.frame === 'polaroid') {
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = w * .04; ctx.shadowOffsetY = w * .015;
     ctx.fillStyle = e.fc || '#ffffff'; path(ctx, 'rect', w, h, w * .01); ctx.fill(); ctx.restore();
     const pad = w * .055; cy = -(h - (h - pad - w * .2)) / 2 + pad / 2 - pad / 2; // image sits near top
     w = e.w - pad * 2; h = e.h - pad - w * .25; cy = -e.h / 2 + pad + h / 2;
+  } else if (ed && e.edge === 'torn') {
+    // white paper fibres show past the torn photo
+    ctx.save(); if (e.shadow) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = Math.max(w, h) * .04; ctx.shadowOffsetY = Math.max(w, h) * .02; }
+    edgeRect(ctx, 'torn', w, h, ea * .5, es + 11, sides); ctx.fillStyle = '#f7f4ee'; ctx.fill(); ctx.restore();
   } else if (e.shadow) {
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = Math.max(w, h) * .04; ctx.shadowOffsetY = Math.max(w, h) * .02;
-    path(ctx, e.mask, w, h, e.rad, 5); ctx.fillStyle = '#000'; ctx.fill(); ctx.restore();
+    ed ? edgeRect(ctx, e.edge, w, h, ea, es, sides) : path(ctx, e.mask, w, h, e.rad, 5); ctx.fillStyle = '#000'; ctx.fill(); ctx.restore();
   }
   ctx.save(); ctx.translate(0, cy);
-  path(ctx, e.frame === 'polaroid' ? 'rect' : e.mask, w, h, e.frame === 'polaroid' ? 0 : e.rad, 5);
+  if (ed) edgeRect(ctx, e.edge, w, h, ea, es, sides);
+  else path(ctx, e.frame === 'polaroid' ? 'rect' : e.mask, w, h, e.frame === 'polaroid' ? 0 : e.rad, 5);
   ctx.save(); ctx.clip();
   const src = e.src && getSrc(e, hi);
   if (src) {
@@ -285,6 +345,7 @@ function drawEl(ctx, e, ph, hi){
   ctx.translate(e.x + e.w / 2, e.y + e.h / 2); ctx.rotate((e.r || 0) * deg);
   if (e.t === 'img') drawImg(ctx, e, ph, hi);
   else if (e.t === 'text') drawText(ctx, e);
+  else if (e.t === 'trans') drawTrans(ctx, e);
   else if (e.t === 'sticker') {
     if (e.flip) ctx.scale(-1, 1);
     ctx.font = `${e.h * .86}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -376,7 +437,7 @@ function render(){
     }
     ctx.restore();
   }
-  $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`;
+  $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`; $('#nDel').disabled = P.n <= 1;
   $('#pmeta').textContent = `${fmt().label} · ${P.n} ${P.n > 1 ? 'slides' : 'slide'} · ${W()}×${H()}`;
   const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
   if (sc.hidden === show) sc.hidden = !show;
@@ -385,7 +446,7 @@ function addTile(){ const w = Math.min(W() * .5, 220 / view.z); return {x:TW() +
 function handles(e){
   const px = 1 / view.z, hs = [['br', e.w / 2, e.h / 2], ['rot', 0, -e.h / 2 - 34 * px]];
   if (e.t !== 'sticker') hs.push(['mr', e.w / 2, 0]);
-  if (e.t === 'img' || e.t === 'shape') hs.push(['mb', 0, e.h / 2]);
+  if (e.t === 'img' || e.t === 'shape' || e.t === 'trans') hs.push(['mb', 0, e.h / 2]);
   return hs;
 }
 function toLocal(e, s){ const cx = e.x + e.w / 2, cy = e.y + e.h / 2, a = -(e.r || 0) * deg, dx = s.x - cx, dy = s.y - cy; return {x:dx * Math.cos(a) - dy * Math.sin(a), y:dx * Math.sin(a) + dy * Math.cos(a)}; }
@@ -720,7 +781,16 @@ const TEMPLATES = [
       return k === 1 ? [] : [F(x + 80, 80, w - 160, h - 160, {rad:40})]; },
     seam(i){ const w = W(), h = H(); return i === 1 ? [T('BIG NEWS', {font:'Anton', fs:Math.min(520, h * .42), bold:false, color:'#1a0f0e', x:w * .25, y:h * .2, w:w * 1.5, lh:.95})] : []; }},
 
+  {k:'torn', cat:'seamless', name:'Torn pages', sub:'Full photos joined by torn paper', trans:'torn',
+    bg:{type:'solid', c:['#f6f1ea'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, o = [F(x, 0, w, h)]; if (!k) o.push(T('the good days', {font:'Caveat', fs:130, bold:true, color:'#ffffff', sh:'soft', x:x + 70, y:h * .8, w:w - 140, al:'left', r:-3})); return o; }},
+
   // ---------- Fun ----------
+  {k:'zine', cat:'fun', name:'Zine cutout', sub:'Torn photos, tape and brush strokes', trans:'brush',
+    bg:{type:'solid', c:['#e8dcc8'], pat:'grain', po:.1},
+    slide(k){ const w = W(), h = H(), x = k * w, words = ['cut', 'paste', 'repeat', 'keep', 'this'];
+      return [F(x + w * .1, h * .1, w * .8, h * .56, {edge:'torn', r:k % 2 ? 3 : -3, shadow:true, seed:k * 7 + 3}), Object.assign(sh('tape', x + w * .38, h * .065, 240, 64, '#f7c59f'), {op:.85, r:-6}),
+        T(words[k % words.length], {font:'Courier Prime', fs:64, bold:true, color:'#ffffff', bg:'#111111', bgm:'line', x:x + w * .1, y:h * .76, w:w * .6, al:'left', up:true, ls:4})]; }},
   {k:'film', cat:'fun', name:'Film roll', sub:'Sprocket holes and frames',
     bg:{type:'solid', c:['#161616'], pat:'grain', po:.1},
     slide(k){ const w = W(), h = H(), x = k * w, o = [], n = 6, hw = w / n;
@@ -777,16 +847,38 @@ function buildTemplate(t){
   P.els = t.once ? t.once() : [];
   for (let k = 0; k < P.n; k++) P.els.push(...t.slide(k));
   if (t.seam) for (let i = 1; i < P.n; i++) P.els.push(...t.seam(i));
+  if (t.trans) for (let i = 1; i < P.n; i++) P.els.push(transEl(t.trans, i, 100 + i * 31));
   P.tpl = t.k;
+}
+/* ---- transitions on slide edges ---- */
+function transEl(k, i, seed){ const st = TSTYLE[k]; return {id:uid(), t:'trans', shape:k, x:i * W() - st.w / 2, y:-20, w:st.w, h:H() + 40, r:0, op:1, amp:st.amp, fill:st.fill, fill2:st.fill2 || null, shadow:st.shadow, seed:seed == null ? Math.floor(Math.random() * 1e4) : seed}; }
+const nearSeam = e => { const c = (e.x + e.w / 2) / W(), i = Math.round(c); return Math.abs(c - i) < .25 ? i : -1; };
+function applyTrans(k){
+  if (P.n < 2) { P.n = 2; extendTemplate(1); toast('Added a second slide so there is an edge to join'); }
+  P.els = P.els.filter(e => e.t !== 'trans');
+  for (let i = 1; i < P.n; i++) P.els.push(transEl(k, i));
+  sel = null; commit(); fitIfNeeded(); showPanel(); dirty();
+}
+// keep one strip on every slide edge after slides are added or removed
+function fillSeams(){
+  const tr = P.els.filter(e => e.t === 'trans' && nearSeam(e) >= 0), t = P.tpl && TEMPLATES.find(x => x.k === P.tpl);
+  const seen = new Set();
+  P.els = P.els.filter(e => { if (e.t !== 'trans') return true; const i = nearSeam(e); if (i < 0) return true; if (i < 1 || i > P.n - 1 || seen.has(i)) return false; seen.add(i); return true; });
+  const base = tr[tr.length - 1];
+  if (!base && !(t && t.trans)) return;
+  for (let i = 1; i < P.n; i++) if (!seen.has(i)) P.els.push(base ? Object.assign(clone(base), {id:uid(), x:i * W() - base.w / 2, y:base.y, h:base.h, seed:Math.floor(Math.random() * 1e4)}) : transEl(t.trans, i));
 }
 // continue the template onto a newly added slide at index `at`
 function extendTemplate(at){
   for (const e of P.els) if (e.sp) e.w = TW() - e.x - (e.spm || 0);
-  const t = P.tpl && TEMPLATES.find(x => x.k === P.tpl); if (!t) return false;
-  P.els.push(...t.slide(at));
-  if (t.seam && at > 0) P.els.push(...t.seam(at));
-  if (t.seam && at < P.n - 1) P.els.push(...t.seam(at + 1));
-  return true;
+  const t = P.tpl && TEMPLATES.find(x => x.k === P.tpl);
+  if (t) {
+    P.els.push(...t.slide(at));
+    if (t.seam && at > 0) P.els.push(...t.seam(at));
+    if (t.seam && at < P.n - 1) P.els.push(...t.seam(at + 1));
+  }
+  fillSeams();
+  return !!t;
 }
 function applyTemplate(k){
   const t = TEMPLATES.find(x => x.k === k); if (!t) return;
@@ -813,9 +905,10 @@ const ICONS = {
   up:'<path d="M12 19V5M5 12l7-7 7 7"/>', down:'<path d="M12 5v14M5 12l7 7 7-7"/>', lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   flip:'<path d="M12 3v18M8 7L3 12l5 5M16 7l5 5-5 5"/>', crop:'<path d="M6 2v14a2 2 0 002 2h14M18 22V8a2 2 0 00-2-2H2"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
   center:'<path d="M12 3v18M7 8h10M5 16h14"/>',
+  trans:'<path d="M3 4h6l-1.5 3 2 2.5-2 3 2 3-1.5 4.5H3z"/><path d="M21 4h-6l1.5 3-2 2.5 2 3-2 3 1.5 4.5H21z"/>',
 };
 const ic = (k, s = 22) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[k]}</svg>`;
-const TOOLS = [['photo','Photos'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
+const TOOLS = [['photo','Photos'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['trans','Edges'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
 function drawTools(){ $('#tools').innerHTML = TOOLS.map(([k, l]) => `<button class="tool${tab === k && !sel ? ' on' : ''}" data-tool="${k}">${ic(k)}<span>${l}</span></button>`).join(''); }
 $('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; if (tab === k && mobile()) { if (sheet === 'min') { sheet = 'half'; } else tab = null; } else { tab = k; if (sheet === 'min') sheet = 'half'; } showPanel(); dirty(); });
 
@@ -831,7 +924,22 @@ function showPanel(){
 }
 function syncPanelLive(){ const e = selEl(); if (!e) return; const r = $('#panel input[data-k="r"]'); if (r) { r.value = Math.round(e.r || 0); r.nextElementSibling.textContent = Math.round(e.r || 0); } }
 
+const transCache = {};
+function transThumb(k){
+  if (transCache[k]) return transCache[k];
+  const c = document.createElement('canvas'); c.width = 160; c.height = 100; const x = c.getContext('2d');
+  [[0, '#ffd6a5', '#ff7d5a'], [80, '#cfe3ff', '#4e7cf6']].forEach(([l, a, b]) => { const g = x.createLinearGradient(l, 0, l + 80, 100); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(l, 0, 80, 100); });
+  const s = .14, st = TSTYLE[k]; x.scale(s, s); x.translate(80 / s, 50 / s);
+  drawTrans(x, {shape:k, w:st.w * 1.4, h:100 / s + 40, amp:st.amp * 1.3, fill:st.fill, fill2:st.fill2, shadow:st.shadow, seed:7});
+  return transCache[k] = c.toDataURL('image/png');
+}
 const PANELS = {
+  trans:() => { const tr = P.els.filter(e => e.t === 'trans'), cur = tr.length ? tr[0].shape : null; return `<div class="ph"><h3>Transitions</h3></div>
+    <p class="note">Tap a style to join every slide with it. Tap a strip on the canvas to change its color or tear it again.</p>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${TRANS.map(([k, l]) => `<button class="card${cur === k ? ' on' : ''}" data-trans="${k}"><img alt="" src="${transThumb(k)}" style="width:100%;border-radius:8px;display:block">${l}</button>`).join('')}</div>
+    ${tr.length ? `<div class="row"><button class="btn s" data-act="retear">Tear again</button><button class="btn s" data-act="transoff">Remove transitions</button></div>` : ''}
+    <div class="lbl">Photo edges</div><p class="note">Cut the edges of every photo. You can also set this on one photo.</p>
+    <div class="chips">${EDGES.map(([k, l]) => `<button class="chip" data-alledge="${k}">${l}</button>`).join('')}</div>`; },
   photo:() => `<div class="ph"><h3>Photos</h3></div>
     <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama across all slides</button></div>
     <p class="note">Pick several at once. They fill empty layout frames first, starting from the slide you're looking at. A panorama photo is cut across every slide so it swipes as one picture.</p>
@@ -873,7 +981,7 @@ function tplThumb(t){
 }
 
 function editPanel(e){
-  const top = `<div class="ph"><h3>${{img:e.src ? 'Photo' : 'Photo frame', text:'Text', sticker:'Sticker', shape:'Shape'}[e.t]}</h3><div class="row" style="margin:0;gap:2px">
+  const top = `<div class="ph"><h3>${{img:e.src ? 'Photo' : 'Photo frame', text:'Text', sticker:'Sticker', shape:'Shape', trans:'Transition'}[e.t]}</h3><div class="row" style="margin:0;gap:2px">
     <button class="ib" data-act="layer:1" aria-label="Bring forward" title="Bring forward">${ic('up', 20)}</button><button class="ib" data-act="layer:-1" aria-label="Send backward" title="Send backward">${ic('down', 20)}</button>
     <button class="ib" data-act="dup" aria-label="Duplicate" title="Duplicate">${ic('copy', 20)}</button><button class="ib" data-act="lock" aria-label="${e.lock ? 'Unlock' : 'Lock'}" title="${e.lock ? 'Unlock' : 'Lock'}" style="${e.lock ? 'color:var(--acc2)' : ''}">${ic('lock', 20)}</button>
     <button class="ib" data-act="del" aria-label="Delete" title="Delete" style="color:var(--acc)">${ic('trash', 20)}</button><button class="ib" data-act="desel" aria-label="Done" title="Done">${ic('x', 20)}</button></div></div>`;
@@ -885,7 +993,8 @@ function editPanel(e){
     ${e.src ? `<div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <details><summary class="lbl" style="cursor:pointer">Fine-tune</summary>${ADJ.map(([k, l]) => slider('fx.' + k, l, (e.fx || {})[k] || 0, k === 'vi' || k === 'gr' || k === 'fa' ? 0 : -100, 100, 1)).join('')}<button class="btn s" data-act="fxreset">Reset</button></details>` : ''}
     <div class="lbl">Shape</div><div class="chips">${MASKS.map(([k, l]) => `<button class="chip${e.mask === k && e.frame !== 'polaroid' ? ' on' : ''}" data-set="mask" data-v="${k}">${l}</button>`).join('')}<button class="chip${e.frame === 'polaroid' ? ' on' : ''}" data-act="polaroid">Polaroid</button></div>
-    ${e.mask === 'rect' && e.frame !== 'polaroid' ? slider('rad', 'Corners', e.rad || 0, 0, Math.round(Math.min(e.w, e.h) / 2), 1) : ''}
+    ${e.mask === 'rect' && e.frame !== 'polaroid' ? `<div class="lbl">Edges</div><div class="chips">${EDGES.map(([k, l]) => `<button class="chip${(e.edge || 'none') === k ? ' on' : ''}" data-set="edge" data-v="${k}">${l}</button>`).join('')}</div>
+      ${e.edge && e.edge !== 'none' ? `<div class="row">${seg('es', e.es || 'tblr', [['tblr','All sides'],['lr','Left, right'],['tb','Top, bottom']])}<button class="btn s" data-act="reblob">Cut again</button></div>${slider('ea', 'Depth', e.ea || 24, 4, 80, 1)}` : slider('rad', 'Corners', e.rad || 0, 0, Math.round(Math.min(e.w, e.h) / 2), 1)}` : ''}
     ${slider('bw', 'Border', e.bw || 0, 0, 60, 1)}${e.bw ? swatches('bc', e.bc) : ''}
     <label class="row note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Drop shadow</label>${common}`;
   }
@@ -898,6 +1007,11 @@ function editPanel(e){
     ${slider('sw', 'Outline', e.sw || 0, 0, 20, .5)}${e.sw || e.sh === 'hard' ? `<div class="lbl">Outline / offset color</div>` + swatches('sc', e.sc || '#000000') : ''}
     ${e.sw ? `<label class="row note"><input type="checkbox" data-k="hollow" ${e.hollow ? 'checked' : ''}> Outline only</label>` : ''}
     ${slider('ls', 'Spacing', e.ls || 0, -10, 60, 1)}${slider('lh', 'Line height', e.lh || 1.15, .7, 2.2, .01)}${common}`;
+  if (e.t === 'trans') return top + `<div class="lbl">Style</div><div class="chips">${TRANS.map(([k, l]) => `<button class="chip${e.shape === k ? ' on' : ''}" data-set="shape" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="lbl">${e.shape === 'brush' ? 'Paint' : 'Paper'} color</div>${swatches('fill', e.fill)}
+    ${e.shape === 'ripped' ? `<div class="lbl">Under layer</div>${swatches('fill2', e.fill2 || '#d9c3a5')}` : ''}
+    ${slider('amp', 'Roughness', e.amp == null ? 30 : e.amp, 4, 90, 1)}
+    <div class="row"><label class="note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Shadow</label><button class="btn s" data-act="reblob">Tear again</button><button class="btn s" data-act="transall">Use on every edge</button></div>${common}`;
   if (e.t === 'sticker') return top + `<div class="row"><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button></div><label class="row note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Drop shadow</label>${common}<div class="lbl">Swap emoji</div><div class="grid sm">${EMOJI.Fun.split(' ').concat(EMOJI.Love.split(' ').slice(0, 8)).map(x => `<button class="emo" data-swap="${x}">${x}</button>`).join('')}</div>`;
   return top + `<div class="lbl">Shape</div><div class="chips">${DOODLES.map(([k, l]) => `<button class="chip${e.shape === k ? ' on' : ''}" data-set="shape" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="lbl">Fill</div>${swatches('fill', e.fill, '', true)}<div class="lbl">Gradient to</div>${swatches('fill2', e.fill2, '', true)}
@@ -956,6 +1070,8 @@ panel.addEventListener('click', ev => {
   if (d.set) { const o = target(d.scope); if (!o) return; let v = d.v;
     if (['bold', 'it', 'up'].includes(d.set)) v = !o[d.set]; else if (d.set === 'stops') v = +v; else if (v === '' ) v = null;
     if (d.set === 'mask') o.frame = 'none';
+    if (d.set === 'edge') { o.mask = 'rect'; o.frame = 'none'; }
+    if (d.set === 'shape' && o.t === 'trans') { const st = TSTYLE[v]; Object.assign(o, {fill:st.fill, fill2:st.fill2 || null, amp:st.amp, shadow:st.shadow}); }
     if (d.set === 'bgm' && v !== 'none' && !o.bg) o.bg = '#ffd23f';
     if (d.set === 'c0') P.bg.c[0] = v; else setVal(o, d.set, v, d.scope);
     if (d.set === 'fp') o.fx = {};
@@ -966,6 +1082,9 @@ panel.addEventListener('click', ev => {
   if (d.shape) return addShape(d.shape);
   if (d.lay) { const [kind, key] = d.lay.split(':'); return applyLayout(kind, key); }
   if (d.tpl) return applyTemplate(d.tpl);
+  if (d.trans) return applyTrans(d.trans);
+  if (d.alledge) { const ims = P.els.filter(o => o.t === 'img' && o.frame !== 'polaroid'); if (!ims.length) return toast('Add some photos first');
+    ims.forEach((o, i) => { o.edge = d.alledge; o.mask = 'rect'; if (!o.seed) o.seed = 5 + i * 13; }); commit(); dirty(); toast(d.alledge === 'none' ? 'Photo edges are straight again' : 'Edges added to every photo'); return; }
   if (d.tcat) { tcat = d.tcat; showPanel(); return; }
   if (d.pal) { const p = PALETTES[+d.pal]; P.bg.c = p.slice(); if (P.bg.type === 'solid') P.bg.type = 'aurora'; commit(); showPanel(); dirty(); return; }
   if (d.fmt) { changeFormat(d.fmt); return; }
@@ -982,6 +1101,9 @@ panel.addEventListener('click', ev => {
     fxreset:() => { e.fx = {}; commit(); showPanel(); dirty(); },
     polaroid:() => { e.frame = e.frame === 'polaroid' ? 'none' : 'polaroid'; if (e.frame === 'polaroid' && e.h < e.w * 1.1) { const cy = e.y + e.h / 2; e.h = e.w * 1.18; e.y = cy - e.h / 2; } commit(); showPanel(); dirty(); },
     reblob:() => { e.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
+    retear:() => { P.els.forEach(o => { if (o.t === 'trans') o.seed = Math.floor(Math.random() * 1e4); }); commit(); dirty(); },
+    transoff:() => { P.els = P.els.filter(o => o.t !== 'trans'); sel = null; commit(); showPanel(); dirty(); },
+    transall:() => { const b = e; P.els = P.els.filter(o => o.t !== 'trans' || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },
   };
   if (a.startsWith('layer:')) return layer(+a.slice(6));
   acts[a] && acts[a]();
@@ -990,10 +1112,13 @@ function addSlideEnd(){ if (P.n >= 20) return toast('20 slides is the most Insta
 function setN(n){ n = clamp(n, 1, 20); if (n === P.n) return; if (n < P.n) return removeSlide(P.n - 1); P.n = n; extendTemplate(n - 1); commit(); fitIfNeeded(); showPanel(); }
 function insertSlide(at){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); for (const e of P.els) if (e.x >= at * W() - 1 && !e.sp) e.x += W(); P.n++; extendTemplate(at); commit(); fitIfNeeded(); fitView(at); showPanel(); }
 function removeSlide(s){
-  if (P.n <= 1) return; const a = s * W(), b = a + W();
-  P.els = P.els.filter(e => e.sp || !(e.x >= a - 1 && e.x + e.w <= b + 1));
-  for (const e of P.els) if (e.x >= b - 1) e.x -= W();
-  P.n--; for (const e of P.els) if (e.sp) e.w = TW() - e.x - (e.spm || 0); sel = null; commit(); fitIfNeeded(); showPanel();
+  // the slide goes, its content stays: it slides onto the next slide (or the one before, for the last slide).
+  // Only empty photo frames, which are just placeholders, are dropped.
+  if (P.n <= 1) return; const a = s * W(), b = a + W(), last = s === P.n - 1;
+  const inside = e => !e.sp && e.x >= a - 1 && e.x + e.w <= b + 1;
+  P.els = P.els.filter(e => !(inside(e) && e.t === 'img' && !e.src));
+  for (const e of P.els) if (e.sp) continue; else if (inside(e) ? last : e.x >= b - 1) e.x -= W();
+  P.n--; for (const e of P.els) if (e.sp) e.w = TW() - e.x - (e.spm || 0); fillSeams(); sel = null; commit(); fitIfNeeded(); showPanel();
 }
 function changeFormat(k){
   const oh = H(), ow = W(); P.format = k; const s = H() / oh;
@@ -1109,6 +1234,7 @@ const BENTO = [
   ['bg','Film filters','Warm, film, noir, golden and more, with sliders to fine-tune.'],
   ['text','Text that pops','14 fonts with glow, outline, highlight and retro styles.'],
   ['sticker','Stickers and tape','Emoji, sparkles, arrows, blobs and washi tape.'],
+  ['trans','Torn paper and more','Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.','w'],
   ['canvas','Posts, stories, carousels','Square, 4:5, 9:16 stories and landscape, up to 20 slides.','w'],
 ];
 async function showHome(){
@@ -1159,7 +1285,7 @@ $('#startcard').innerHTML = `<h3>What are we making?</h3><p>Pick a starting poin
 $('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
 $('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
 $('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
-$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd;
+$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd; $('#nDel').onclick = () => { const s = curSlide(); removeSlide(s); toast(`Slide ${s + 1} deleted. Its content stayed on the canvas.`); };
 document.addEventListener('keydown', ev => {
   if (!P || $('#editor').hidden) return;
   if (ev.key === 'Escape') { if (!$('#modal').hidden) return closeModal(); if (cropMode) return setCrop(false); return select(null); }
