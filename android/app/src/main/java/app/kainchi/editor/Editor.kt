@@ -452,8 +452,9 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
                 p.els.find { it.id == target.removePrefix("replace:") }?.let { e -> setPhoto(e, done[0].id) }
             target != null -> p.els.find { it.id == target }?.let { e -> setPhoto(e, done[0].id) }
         }
+        // show the tray, so the photos are right there to drag
+        select(null); tab = "photo"; if (sheet == Sheet.MIN) sheet = Sheet.HALF
         if (target == null || done.size > 1) {
-            if (target == null) { select(null); tab = "photo"; if (sheet == Sheet.MIN) sheet = Sheet.HALF }
             val n = if (target == null) done.size else done.size - 1
             host.toast(if (target == null) "${if (n == 1) "Photo" else "$n photos"} added to your tray. Drag them onto frames or the canvas."
                 else "The other ${if (n == 1) "photo is" else "$n photos are"} waiting in your tray.")
@@ -471,6 +472,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
 
     /** Tap on a tray photo: fill the next empty frame, starting from the slide in view, or place it on that slide. */
     fun placeFromTray(id: String) {
+        selEl()?.takeIf { it.t == "img" }?.let { setPhoto(it, id); commit(); return }
         val s = curSlide()
         val e = p.els.filter { it.t == "img" && it.src == null }.sortedWith(compareBy<El>({ if (it.x >= s * W - 1) 0 else 1 }, { it.x }, { it.y })).firstOrNull()
         if (e != null) { setPhoto(e, id); commit(); return }

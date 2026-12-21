@@ -209,4 +209,19 @@ class ScreenshotTest {
         org.junit.Assert.assertNull(ed.trayDrag)
         shot("tray-dropped")
     }
+
+    @Test fun selectPhotoHidesAdd() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "clean" })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        for (k in 0 until 4) { val id = "sel$k"; fakePhoto(id, 0xffff7d5a.toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
+        rule.setContent { KainchiTheme(false) { androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } } }
+        rule.waitForIdle()
+        val f = p.els.first { it.t == "img" }
+        rule.runOnIdle { ed.onPhotos((0 until 4).map { app.kainchi.data.Imported("sel$it", 800, 600) }, f.id) }
+        rule.waitForIdle()
+        val c = rule.runOnIdle { androidx.compose.ui.geometry.Offset(ed.ox + (f.x + f.w / 2) * ed.z, ed.oy + (f.y + f.h / 2) * ed.z) }
+        rule.onNodeWithContentDescription("canvas").performTouchInput { down(c); up() }
+        rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle()
+        shot("select-photo")
+    }
 }

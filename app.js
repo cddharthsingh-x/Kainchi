@@ -660,7 +660,7 @@ $('#file').addEventListener('change', async ev => {
   P.tray = P.tray || []; for (const a of done) if (!P.tray.includes(a.id)) P.tray.push(a.id);
   const tid = target && (target.startsWith('replace:') ? target.slice(8) : target), te = tid && P.els.find(o => o.id === tid);
   if (te) setPhoto(te, done[0].id);
-  if (!te) { sel = null; tab = 'photo'; if (sheet === 'min') sheet = 'half'; }
+  sel = null; tab = 'photo'; if (sheet === 'min') sheet = 'half';
   const n = te ? done.length - 1 : done.length;
   if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added to your tray. Drag them onto frames or the canvas.`);
   commit(); showPanel(); dirty();
@@ -675,6 +675,7 @@ function addPhotoAt(id, c){
   const n = frame(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k, {src:id}); n.id = uid(); P.els.push(n);
 }
 function placeFromTray(id){
+  const se = selEl(); if (se && se.t === 'img') { setPhoto(se, id); commit(); showPanel(); dirty(); return; }
   const s = curSlide(), e = P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => (a.x >= s * W() - 1 ? 0 : 1) - (b.x >= s * W() - 1 ? 0 : 1) || a.x - b.x || a.y - b.y)[0];
   e ? setPhoto(e, id) : addPhotoAt(id, centerOfView()); commit(); showPanel(); dirty();
 }
@@ -1041,6 +1042,7 @@ function editPanel(e){
     const f = filterOf(e);
     return top + `<div class="row"><button class="btn s p" data-act="replace">${e.src ? 'Replace photo' : 'Choose photo'}</button>${e.src ? `<button class="btn s${cropMode ? ' y' : ''}" data-act="crop">${ic('crop', 18)} ${cropMode ? 'Done adjusting' : 'Adjust'}</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>` : ''}<button class="btn s" data-act="fill">Fill slide</button></div>
     ${cropMode ? slider('cz', 'Zoom', e.cz || 1, 1, 6, .01) : ''}
+    ${trayPhotos().length ? `<div class="lbl">Your photos</div><div class="tray">${trayPhotos().map(id => `<button class="tthumb" data-tray="${id}" aria-label="Photo. Tap to put it in this frame"><img alt="" draggable="false" src="${P.assets[id]}">${uses(id) ? `<span class="used">${uses(id) > 1 ? uses(id) : '✓'}</span>` : ''}</button>`).join('')}</div><p class="note">Tap one to put it in this frame, or drag it onto any frame.</p>` : ''}
     ${e.src ? `<div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <details><summary class="lbl" style="cursor:pointer">Fine-tune</summary>${ADJ.map(([k, l]) => slider('fx.' + k, l, (e.fx || {})[k] || 0, k === 'vi' || k === 'gr' || k === 'fa' ? 0 : -100, 100, 1)).join('')}<button class="btn s" data-act="fxreset">Reset</button></details>` : ''}
     <div class="lbl">Shape</div><div class="chips">${MASKS.map(([k, l]) => `<button class="chip${e.mask === k && e.frame !== 'polaroid' ? ' on' : ''}" data-set="mask" data-v="${k}">${l}</button>`).join('')}<button class="chip${e.frame === 'polaroid' ? ' on' : ''}" data-act="polaroid">Polaroid</button></div>

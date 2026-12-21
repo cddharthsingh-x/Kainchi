@@ -544,6 +544,14 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
             ed.edit { val s = ((e.x + e.w / 2) / ed.W).toInt().coerceIn(0, ed.p.n - 1); e.x = s * ed.W; e.y = 0f; e.w = ed.W; e.h = ed.H; e.r = 0f }
         }
     }
+    val tray = ed.trayPhotos()
+    if (tray.isNotEmpty()) {
+        SectionLabel("Your photos")
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+            items(tray.size, key = { tray[it] }) { i -> TrayThumb(ed, tray[i], Modifier.animateItem()) }
+        }
+        Note("Tap one to put it in this frame, or drag it onto any frame.")
+    }
     if (ed.cropMode) LabeledSlider("Zoom", e.cz, 1f..6f, .01f, { ed.edit(true) { e.cz = it } }, ed::commit)
     if (e.src != null) {
         SectionLabel("Filters")

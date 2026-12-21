@@ -22,6 +22,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import app.kainchi.editor.Editor
@@ -51,6 +53,7 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
         modifier
             .onSizeChanged { ed.setStage(it.width.toFloat(), it.height.toFloat(), density) }
             .onGloballyPositioned { ed.stageOrigin = it.positionInRoot() }
+            .semantics { contentDescription = "canvas" }
             .pointerInput(ed) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)
