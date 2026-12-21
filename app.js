@@ -270,7 +270,7 @@ function drawImg(ctx, e, ph, hi){
     ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(w * .2, -h * .15, Math.min(w, h) * .14, 0, 7); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.moveTo(-w / 2, h / 2); ctx.lineTo(-w * .1, -h * .05); ctx.lineTo(w * .15, h * .2); ctx.lineTo(w * .3, h * .05); ctx.lineTo(w / 2, h / 2); ctx.fill();
   } else if (ph) {
-    ctx.fillStyle = 'rgba(120,110,130,.28)'; ctx.fillRect(-w / 2, -h / 2, w, h);
+    const pg = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2); pg.addColorStop(0, '#d8d2df'); pg.addColorStop(1, '#bdb5c6'); ctx.fillStyle = pg; ctx.fillRect(-w / 2, -h / 2, w, h);
     const s = Math.min(w, h) * .14; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = Math.max(3, s * .12); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke();
   }
@@ -323,17 +323,17 @@ function fitView(slide, keep){
   const zH = (sh - padT - padB) / H(), zW = (sw - 32) / W();
   view.z = Math.min(zH, zW);
   view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
-  if (slide == null) {
-    const all = (sw - 32) / TW();
-    if (P.n > 1 && all * H() >= (sh - padT - padB) * .4) view.z = Math.min(view.z, all);
+  if (slide == null || slide === 'all') {
+    const ext = TW() + (P.n < 20 ? W() * .55 : 0), all = (sw - 32) / ext;
+    if (P.n > 1 && (slide === 'all' || all * H() >= (sh - padT - padB) * .4)) view.z = Math.min(view.z, all);
     else if (P.n > 1) view.z = Math.min(zH, sw * .8 / W());
     view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
-    view.ox = TW() * view.z > sw ? 16 : (sw - TW() * view.z) / 2;
+    view.ox = ext * view.z > sw ? 16 : (sw - ext * view.z) / 2;
   } else view.ox = sw / 2 - (slide + .5) * W() * view.z;
   clampView(); dirty();
 }
 function clampView(){
-  const sw = stage.clientWidth, sh = stage.clientHeight, tw = TW() * view.z, th = H() * view.z, m = 80;
+  const sw = stage.clientWidth, sh = stage.clientHeight, tw = (TW() + (P.n < 20 ? W() * .5 + 60 / view.z : 0)) * view.z, th = H() * view.z, m = 80;
   view.ox = tw < sw - 2 * m ? clamp(view.ox, m - tw * 0 , sw - m - tw) : clamp(view.ox, sw - m - tw, m);
   view.oy = clamp(view.oy, Math.min(40, sh - th - 20) - (th > sh ? th - sh + 60 : 0), Math.max(40, sh - th - 20) + 40);
 }
@@ -348,8 +348,13 @@ function render(){
   // elements spilling out of canvas: faint
   ctx.save(); ctx.globalAlpha = .25; ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); ctx.rect(0, 0, TW(), H()); ctx.clip('evenodd');
   for (const e of P.els) drawEl(ctx, e, true); ctx.restore();
-  // seams
   const px = 1 / z;
+  if (P.n < 20) { const r = addTile(); ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2 * px; ctx.setLineDash([10 * px, 8 * px]);
+    ctx.beginPath(); rr(ctx, r.x, r.y, r.w, r.h, 24 * px); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, k = Math.min(r.w, r.h) * .12; ctx.fillStyle = '#ff7d5a'; ctx.beginPath(); ctx.arc(cx, cy - 14 * px, k, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#1a0b08'; ctx.lineWidth = Math.max(3 * px, k * .16); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - k * .45, cy - 14 * px); ctx.lineTo(cx + k * .45, cy - 14 * px); ctx.moveTo(cx, cy - 14 * px - k * .45); ctx.lineTo(cx, cy - 14 * px + k * .45); ctx.stroke();
+    ctx.fillStyle = '#ddd'; ctx.font = `700 ${14 * px}px "Plus Jakarta Sans", sans-serif`; ctx.textAlign = 'center'; ctx.fillText('Add slide', cx, cy + k + 10 * px); ctx.restore(); }
+  // seams
   ctx.save(); ctx.lineWidth = 2 * px; ctx.setLineDash([8 * px, 6 * px]); ctx.strokeStyle = 'rgba(255,255,255,.85)';
   for (let i = 1; i < P.n; i++) { ctx.beginPath(); ctx.moveTo(i * W(), -14 * px); ctx.lineTo(i * W(), H() + 14 * px); ctx.stroke(); }
   ctx.setLineDash([]); ctx.fillStyle = '#a89fb0'; ctx.font = `600 ${12 * px}px Sora, sans-serif`; ctx.textAlign = 'center';
@@ -376,6 +381,7 @@ function render(){
   const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag;
   if (sc.hidden === show) sc.hidden = !show;
 }
+function addTile(){ const w = Math.min(W() * .5, 220 / view.z); return {x:TW() + 30 / view.z, y:0, w, h:H()}; }
 function handles(e){
   const px = 1 / view.z, hs = [['br', e.w / 2, e.h / 2], ['rot', 0, -e.h / 2 - 34 * px]];
   if (e.t !== 'sticker') hs.push(['mr', e.w / 2, 0]);
@@ -463,7 +469,7 @@ function endPtr(ev){
   if (ptrs.size > 0) { if (drag && drag.kind === 'pinch') drag = {kind:'none'}; return; }
   const d = drag; drag = null; guides = [];
   if (!d) return;
-  if (d.kind === 'pan' && !d.moved && d.tapEmpty) select(null);
+  if (d.kind === 'pan' && !d.moved && d.tapEmpty) { const s = toScene(d.p0), r = addTile(); if (P.n < 20 && s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h) addSlideEnd(); else select(null); }
   if (d.kind === 'move' && !d.moved) {
     const e = selEl(), now = Date.now();
     if (e && e.t === 'img' && !e.src) pickPhotos(e.id);
@@ -886,6 +892,7 @@ panel.addEventListener('click', ev => {
   if (a.startsWith('layer:')) return layer(+a.slice(6));
   acts[a] && acts[a]();
 });
+function addSlideEnd(){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); P.n++; commit(); lastFit = P.format + P.n; showPanel(); fitView(P.n - 1); toast(`Slide ${P.n} added`); }
 function setN(n){ n = clamp(n, 1, 20); if (n === P.n) return; P.n = n; commit(); fitIfNeeded(); showPanel(); }
 function insertSlide(at){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); for (const e of P.els) if (e.x >= at * W() - 1) e.x += W(); P.n++; commit(); fitIfNeeded(); fitView(at); showPanel(); }
 function removeSlide(s){
@@ -1048,7 +1055,7 @@ function openProject(p, isNew){
 }
 
 /* ================= Wiring ================= */
-let toastT; function toast(msg){ let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+let toastT; function toast(msg){ hideHint(); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
 $('#startcard').innerHTML = `<h3>What are we making?</h3><p>Pick a starting point. You can change everything later.</p><div class="opts">
   <button class="o" data-sc="tpl"><span class="ic">${ic('spark')}</span><span><b>Use a template</b><small>Ready-made designs, just add photos</small></span></button>
   <button class="o" data-sc="layout"><span class="ic">${ic('layout')}</span><span><b>Pick a collage layout</b><small>Frames across one or all slides</small></span></button>
@@ -1056,7 +1063,7 @@ $('#startcard').innerHTML = `<h3>What are we making?</h3><p>Pick a starting poin
 $('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
 $('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
 $('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
-$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView();
+$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd;
 document.addEventListener('keydown', ev => {
   if (!P || $('#editor').hidden) return;
   if (ev.key === 'Escape') { if (!$('#modal').hidden) return closeModal(); if (cropMode) return setCrop(false); return select(null); }
