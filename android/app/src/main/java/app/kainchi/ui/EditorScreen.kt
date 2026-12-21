@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Panorama
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -228,6 +229,9 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
             Text("${ed.curSlide() + 1} / ${ed.p.n}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.width(52.dp).align(Alignment.CenterVertically))
             IconButton({ ed.fitView(minOf(ed.p.n - 1, ed.curSlide() + 1)) }) { Icon(Icons.Rounded.ChevronRight, "Next slide") }
             IconButton(ed::addSlideEnd) { Icon(Icons.Rounded.Add, "Add a slide", tint = MaterialTheme.colorScheme.primary) }
+            IconButton({ val s = ed.curSlide(); ed.removeSlide(s); ed.host.toast("Slide ${s + 1} deleted. Its content stayed on the canvas.") }, enabled = ed.p.n > 1) {
+                Icon(Icons.Rounded.Remove, "Delete this slide")
+            }
             IconButton({ ed.fitView(null, all = true) }) { Icon(Icons.Rounded.FitScreen, "Fit all slides") }
         }
         val showStart = ed.p.els.isEmpty() && ed.p.bg.img == null && !ed.dragging && ed.tab == null && ed.selEl() == null

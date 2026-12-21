@@ -161,4 +161,18 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("Add").performClick()
         rule.waitForIdle(); shot("editor-dark-add")
     }
+
+    @Test fun deleteSlideKeepsContent() {
+        val p = newProject("portrait"); p.n = 5; buildTemplate(p, TEMPLATES.first { it.k == "black" })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        val texts = p.els.count { it.t == "text" }
+        p.els.filter { it.t == "img" }[2].src = "x"
+        val last = p.els.first { it.t == "text" && it.x >= 4 * p.W }
+        ed.removeSlide(2); ed.removeSlide(3)
+        org.junit.Assert.assertEquals(3, p.n)
+        org.junit.Assert.assertEquals(texts, p.els.count { it.t == "text" })
+        org.junit.Assert.assertTrue(p.els.any { it.src == "x" })
+        org.junit.Assert.assertTrue(p.els.all { it.x + it.w <= p.TW + 1 })
+        org.junit.Assert.assertTrue(last.x < p.TW)
+    }
 }

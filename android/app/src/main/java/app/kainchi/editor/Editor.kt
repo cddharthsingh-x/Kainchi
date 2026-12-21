@@ -550,9 +550,12 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
     fun removeSlide(s: Int) {
         if (p.n <= 1) return
-        val a = s * W; val b = a + W
-        p.els.removeAll { it.sp == 0 && it.x >= a - 1 && it.x + it.w <= b + 1 }
-        for (e in p.els) if (e.x >= b - 1) e.x -= W
+        // the slide goes, its content stays: it moves onto the next slide (or the one before, for the last slide).
+        // Only empty photo frames, which are just placeholders, are dropped.
+        val a = s * W; val b = a + W; val last = s == p.n - 1
+        fun inside(e: El) = e.sp == 0 && e.x >= a - 1 && e.x + e.w <= b + 1
+        p.els.removeAll { inside(it) && it.t == "img" && it.src == null }
+        for (e in p.els) if (e.sp == 0 && (if (inside(e)) last else e.x >= b - 1)) e.x -= W
         p.n--; for (e in p.els) if (e.sp != 0) e.w = TW - e.x - e.spm
         fillSeams(p); sel = null; commit(); fitIfNeeded()
     }

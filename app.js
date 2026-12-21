@@ -437,7 +437,7 @@ function render(){
     }
     ctx.restore();
   }
-  $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`;
+  $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`; $('#nDel').disabled = P.n <= 1;
   $('#pmeta').textContent = `${fmt().label} · ${P.n} ${P.n > 1 ? 'slides' : 'slide'} · ${W()}×${H()}`;
   const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
   if (sc.hidden === show) sc.hidden = !show;
@@ -1112,9 +1112,12 @@ function addSlideEnd(){ if (P.n >= 20) return toast('20 slides is the most Insta
 function setN(n){ n = clamp(n, 1, 20); if (n === P.n) return; if (n < P.n) return removeSlide(P.n - 1); P.n = n; extendTemplate(n - 1); commit(); fitIfNeeded(); showPanel(); }
 function insertSlide(at){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); for (const e of P.els) if (e.x >= at * W() - 1 && !e.sp) e.x += W(); P.n++; extendTemplate(at); commit(); fitIfNeeded(); fitView(at); showPanel(); }
 function removeSlide(s){
-  if (P.n <= 1) return; const a = s * W(), b = a + W();
-  P.els = P.els.filter(e => e.sp || !(e.x >= a - 1 && e.x + e.w <= b + 1));
-  for (const e of P.els) if (e.x >= b - 1) e.x -= W();
+  // the slide goes, its content stays: it slides onto the next slide (or the one before, for the last slide).
+  // Only empty photo frames, which are just placeholders, are dropped.
+  if (P.n <= 1) return; const a = s * W(), b = a + W(), last = s === P.n - 1;
+  const inside = e => !e.sp && e.x >= a - 1 && e.x + e.w <= b + 1;
+  P.els = P.els.filter(e => !(inside(e) && e.t === 'img' && !e.src));
+  for (const e of P.els) if (e.sp) continue; else if (inside(e) ? last : e.x >= b - 1) e.x -= W();
   P.n--; for (const e of P.els) if (e.sp) e.w = TW() - e.x - (e.spm || 0); fillSeams(); sel = null; commit(); fitIfNeeded(); showPanel();
 }
 function changeFormat(k){
@@ -1282,7 +1285,7 @@ $('#startcard').innerHTML = `<h3>What are we making?</h3><p>Pick a starting poin
 $('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
 $('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
 $('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
-$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd;
+$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd; $('#nDel').onclick = () => { const s = curSlide(); removeSlide(s); toast(`Slide ${s + 1} deleted. Its content stayed on the canvas.`); };
 document.addEventListener('keydown', ev => {
   if (!P || $('#editor').hidden) return;
   if (ev.key === 'Escape') { if (!$('#modal').hidden) return closeModal(); if (cropMode) return setCrop(false); return select(null); }
