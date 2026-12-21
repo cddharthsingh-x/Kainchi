@@ -320,14 +320,14 @@ let autoFit = true, fitArg;
 function fitView(slide, keep){
   if (!keep) { autoFit = true; fitArg = slide; }
   const sw = stage.clientWidth, sh = stage.clientHeight, padT = 60, padB = 24;
-  const zH = (sh - padT - padB) / H(), zW = (sw - 32) / W();
+  const zH = Math.max(.02, (sh - padT - padB) / H()), zW = Math.max(.02, (sw - 32) / W());
   view.z = Math.min(zH, zW);
   view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
   if (slide == null || slide === 'all') {
     const ext = TW() + (P.n < 20 ? W() * .55 : 0), all = (sw - 32) / ext;
     if (P.n > 1 && (slide === 'all' || all * H() >= (sh - padT - padB) * .4)) view.z = Math.min(view.z, all);
     else if (P.n > 1) view.z = Math.min(zH, sw * .8 / W());
-    view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
+    view.z = Math.max(.02, view.z); view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
     view.ox = ext * view.z > sw ? 16 : (sw - ext * view.z) / 2;
   } else view.ox = sw / 2 - (slide + .5) * W() * view.z;
   clampView(); dirty();
@@ -378,7 +378,7 @@ function render(){
   }
   $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`;
   $('#pmeta').textContent = `${fmt().label} · ${P.n} ${P.n > 1 ? 'slides' : 'slide'} · ${W()}×${H()}`;
-  const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag;
+  const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
   if (sc.hidden === show) sc.hidden = !show;
 }
 function addTile(){ const w = Math.min(W() * .5, 220 / view.z); return {x:TW() + 30 / view.z, y:0, w, h:H()}; }
@@ -429,7 +429,7 @@ cv.addEventListener('pointermove', ev => {
     const [a, b] = [...ptrs.values()], k = Math.hypot(a.x - b.x, a.y - b.y) / drag.d0, ang = Math.atan2(b.y - a.y, b.x - a.x) - drag.a0;
     if (drag.target === 'view') {
       const m = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}, z = clamp(drag.z0 * k, .05, 3);
-      autoFit = false; view.ox = m.x - (drag.m0.x - drag.ox0) * z / drag.z0; view.oy = m.y - (drag.m0.y - drag.oy0) * z / drag.z0; view.z = z; clampView();
+      autoFit = false; if (sheet !== 'min' && $('#panel').innerHTML) setSheet('min'); view.ox = m.x - (drag.m0.x - drag.ox0) * z / drag.z0; view.oy = m.y - (drag.m0.y - drag.oy0) * z / drag.z0; view.z = z; clampView();
     } else if (drag.target === 'crop' && e) {
       e.cz = clamp((drag.el0.cz || 1) * k, 1, 6);
     } else if (e) {
@@ -440,7 +440,7 @@ cv.addEventListener('pointermove', ev => {
   if (drag.kind === 'pan') {
     const dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
     if (Math.abs(dx) + Math.abs(dy) > 6) drag.moved = true;
-    view.ox = drag.ox0 + dx; view.oy = drag.oy0 + dy; if (drag.moved) autoFit = false; clampView(); dirty(); return;
+    view.ox = drag.ox0 + dx; view.oy = drag.oy0 + dy; if (drag.moved) { autoFit = false; if (sheet !== 'min' && $('#panel').innerHTML) setSheet('min'); } clampView(); dirty(); return;
   }
   if (!e) return;
   const dx = s.x - drag.s0.x, dy = s.y - drag.s0.y;
@@ -750,7 +750,7 @@ const ICONS = {
 const ic = (k, s = 22) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[k]}</svg>`;
 const TOOLS = [['photo','Photos'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
 function drawTools(){ $('#tools').innerHTML = TOOLS.map(([k, l]) => `<button class="tool${tab === k && !sel ? ' on' : ''}" data-tool="${k}">${ic(k)}<span>${l}</span></button>`).join(''); }
-$('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; tab = tab === k && window.innerWidth < 900 ? null : k; showPanel(); dirty(); });
+$('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; if (tab === k && mobile()) { if (sheet === 'min') { sheet = 'half'; } else tab = null; } else { tab = k; if (sheet === 'min') sheet = 'half'; } showPanel(); dirty(); });
 
 const slider = (k, label, v, min, max, step = 1, scope = '') => `<label class="sl"><span>${label}</span><input type="range" data-k="${k}" data-scope="${scope}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${Math.round(v * (step < 1 ? 100 : 1))}</output></label>`;
 const swatches = (k, cur, scope = '', allowNone = false) => `<div class="sw">${allowNone ? `<button data-set="${k}" data-v="" data-scope="${scope}" aria-label="None" style="background:repeating-linear-gradient(45deg,#fff 0 4px,#e44 4px 6px)" class="${!cur ? 'on' : ''}"></button>` : ''}${SWATCH.map(c => `<button data-set="${k}" data-v="${c}" data-scope="${scope}" aria-label="${c}" style="background:${c}" class="${cur === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-k="${k}" data-scope="${scope}" value="${/^#[0-9a-f]{6}$/i.test(cur || '') ? cur : '#ffffff'}" aria-label="Custom color"></div>`;
@@ -758,7 +758,8 @@ const seg = (k, cur, opts, scope = '') => `<div class="seg">${opts.map(([v, l]) 
 
 function showPanel(){
   drawTools(); const el = $('#panel'), e = selEl();
-  el.innerHTML = e || tab ? `<button class="grab" data-act="closepanel" aria-label="Close panel"></button>` + (e ? editPanel(e) : PANELS[tab]()) : '';
+  applySheet();
+  el.innerHTML = e || tab ? `<button class="grab" aria-label="${sheet === 'min' ? 'Expand panel' : 'Minimize panel'}"></button>` + (e ? editPanel(e) : PANELS[tab]()) : '';
   if (e && e.t === 'text') { const t = $('#tText'); if (t) t.value = e.text; }
 }
 function syncPanelLive(){ const e = selEl(); if (!e) return; const r = $('#panel input[data-k="r"]'); if (r) { r.value = Math.round(e.r || 0); r.nextElementSibling.textContent = Math.round(e.r || 0); } }
@@ -838,6 +839,32 @@ function editPanel(e){
     <div class="row"><label class="note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Drop shadow</label><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>${e.shape === 'blob' ? '<button class="btn s" data-act="reblob">New shape</button>' : ''}</div>${common}`;
 }
 
+/* ---- draggable bottom sheet (phones) ---- */
+let sheet = 'half';
+const SHEET = {min:68, half:.42, full:.78};
+const mobile = () => window.innerWidth < 900;
+function sheetPx(k){ const ih = window.innerHeight; return k === 'min' ? SHEET.min : Math.round(Math.min(ih * SHEET[k], ih - 270)); }
+function applySheet(){ const el = $('#panel'); el.classList.toggle('min', mobile() && sheet === 'min'); el.style.maxHeight = mobile() ? sheetPx(sheet) + 'px' : ''; if (sheet === 'min') el.scrollTop = 0; }
+function setSheet(k){ if (!mobile() || sheet === k) return; sheet = k; const el = $('#panel'); el.classList.add('anim'); applySheet(); const g = el.querySelector('.grab'); g && g.setAttribute('aria-label', k === 'min' ? 'Expand panel' : 'Minimize panel'); setTimeout(() => el.classList.remove('anim'), 300); }
+let sd = null;
+panelEl().addEventListener('pointerdown', ev => {
+  if (!mobile() || !ev.target.closest('.grab, .ph') || (ev.target.closest('button') && !ev.target.closest('.grab'))) return;
+  const el = panelEl(); sd = {y:ev.clientY, h:el.getBoundingClientRect().height, moved:false, id:ev.pointerId, grab:!!ev.target.closest('.grab')}; el.setPointerCapture(ev.pointerId);
+});
+panelEl().addEventListener('pointermove', ev => {
+  if (!sd || ev.pointerId !== sd.id) return; const dy = ev.clientY - sd.y; if (Math.abs(dy) > 6) sd.moved = true; if (!sd.moved) return;
+  const el = panelEl(), h = clamp(sd.h - dy, SHEET.min, sheetPx('full')); el.style.maxHeight = h + 'px'; el.classList.toggle('min', h < 100);
+});
+const sheetUp = ev => {
+  if (!sd || ev.pointerId !== sd.id) return; const d = sd; sd = null;
+  if (!d.moved) { if (d.grab || sheet === 'min') setSheet(sheet === 'min' ? 'half' : 'min'); return; }
+  const h = panelEl().getBoundingClientRect().height, v = ev.clientY - d.y;
+  sheet = 'x'; setSheet(h < sheetPx('half') * .6 || (v > 60 && h < sheetPx('half')) ? 'min' : h > (sheetPx('half') + sheetPx('full')) / 2 ? 'full' : 'half');
+};
+panelEl().addEventListener('pointerup', sheetUp); panelEl().addEventListener('pointercancel', sheetUp);
+function panelEl(){ return document.getElementById('panel'); }
+window.addEventListener('resize', () => applySheet());
+
 /* ---- panel events ---- */
 function target(scope){ return scope === 'bg' ? P.bg : scope === 'lay' ? lay : selEl(); }
 function setVal(o, k, v, scope){
@@ -880,7 +907,6 @@ panel.addEventListener('click', ev => {
     shuffle:() => { const p = PALETTES[Math.floor(Math.random() * PALETTES.length)].slice().sort(() => Math.random() - .5); P.bg.c = p; P.bg.seed = Math.floor(Math.random() * 1e4); if (P.bg.type === 'solid') P.bg.type = Math.random() < .5 ? 'aurora' : 'linear'; P.bg.angle = Math.floor(Math.random() * 12) * 30; commit(); showPanel(); dirty(); },
     reseed:() => { P.bg.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
     nplus:() => setN(P.n + 1), nminus:() => setN(P.n - 1), ins:() => insertSlide(curSlide() + 1), rem:() => removeSlide(curSlide()),
-    closepanel:() => { if (sel) select(null); else { tab = null; showPanel(); } },
     del, dup, desel:() => select(null), lock:() => { e.lock = !e.lock; commit(); showPanel(); dirty(); },
     replace:() => pickPhotos(e.src ? 'replace:' + e.id : e.id), crop:() => setCrop(!cropMode),
     flip:() => { e.flip = !e.flip; commit(); dirty(); },
