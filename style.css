@@ -63,7 +63,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .float em{font-style:normal;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:var(--grad);color:#1a0b08;font-size:12px}
 @keyframes bob{50%{transform:translateY(-8px)}}
 
-.sec{margin-top:38px}
+.sec{margin-top:38px;scroll-margin-top:76px}
 .sh{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px}
 .sh h2{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0}
 .sh small{color:var(--mute)}

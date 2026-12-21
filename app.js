@@ -324,7 +324,7 @@ function fitView(slide, keep){
   view.z = Math.min(zH, zW);
   view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
   if (slide == null || slide === 'all') {
-    const ext = TW() + (P.n < 20 ? W() * .55 : 0), all = (sw - 32) / ext;
+    const ext = TW() + (P.n < 20 ? W() * .75 : 0), all = (sw - 32) / ext;
     if (P.n > 1 && (slide === 'all' || all * H() >= (sh - padT - padB) * .4)) view.z = Math.min(view.z, all);
     else if (P.n > 1) view.z = Math.min(zH, sw * .8 / W());
     view.z = Math.max(.02, view.z); view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
@@ -510,7 +510,7 @@ let hintT = setTimeout(hideHint, 6000);
 function hideHint(){ $('#hint').style.opacity = 0; }
 
 /* ================= Undo / save ================= */
-const snap = () => JSON.stringify({format:P.format, n:P.n, bg:P.bg, els:P.els});
+const snap = () => JSON.stringify({format:P.format, n:P.n, bg:P.bg, els:P.els, tpl:P.tpl || null});
 let lastSnap = '';
 function commit(){
   const s = snap(); if (s === lastSnap) return;
@@ -647,7 +647,7 @@ function applyLayout(kind, key){
     if (tilt) { e.r = i ? 4 : -4; e.shadow = true; e.bw = 14; }
     e.id = uid(); P.els.splice(P.els.filter(o => o.t === 'img').length ? P.els.indexOf(P.els.filter(o => o.t === 'img').pop()) + 1 : 0, 0, e);
   });
-  sel = null; commit(); showPanel(); dirty();
+  if (!one) P.tpl = null; sel = null; commit(); showPanel(); dirty();
   toast('Tap a frame to add a photo, or add several at once');
 }
 function layoutSvg(rects, n){
@@ -657,76 +657,143 @@ function layoutSvg(rects, n){
     rects.map(r => `<rect x="${r[0] * s + 1.5}" y="${r[1] * s + 1.5}" width="${r[2] * s - 3}" height="${r[3] * s - 3}" rx="2" fill="#ff5a4e"/>`).join('') + '</svg>';
 }
 
-/* ---- Templates ---- */
+/* ---- Templates ----
+   Each template builds one slide at a time (slide), plus optional pieces that cross a seam (seam),
+   so adding a slide later continues the design. Elements with sp:1 stretch across the whole strip. */
+const F = (x, y, w, h, o) => Object.assign(frame(x, y, w, h, o), {id:uid()});
+const TCATS = [['all','All'],['simple','Simple'],['seamless','Seamless'],['fun','Fun'],['text','Text-led']];
 const TEMPLATES = [
-  {k:'dump', name:'Photo dump', sub:'Staggered photos across slides', fn(){
-    P.bg = Object.assign(P.bg, {type:'aurora', c:['#fff4ea','#ffd6e0','#c1f0e8','#d4c1ff'], seed:11, pat:'grain', po:.1, img:null});
-    lay = Object.assign(lay, {gap:0, rad:24, margin:0}); P.els = []; const rects = LS.stagger(P.n);
-    rects.forEach((r, i) => P.els.push(Object.assign(frame(r[0] * W() + 20, r[1] * H() + 20, r[2] * W() - 40, r[3] * H() - 40, {rad:28, shadow:true, r:i % 2 ? 3 : -3}), {id:uid()})));
-    P.els.push(T('weekend dump', {font:'Caveat', fs:150, color:'#2b2d42', x:60, y:H() * .5 - 80, w:W() * .9, r:-4}));
-    P.els.push(S('✨', W() * .8, H() * .06, 160));
-  }},
-  {k:'travel', name:'Travel diary', sub:'One panorama, polaroids on top', fn(){
-    P.bg = Object.assign(P.bg, {type:'solid', c:['#f4e9d8','#ffd6e0','#c1f0e8','#d4c1ff'], pat:'none', img:null}); P.els = [];
-    P.els.push(Object.assign(frame(0, H() * .12, TW(), H() * .5, {}), {id:uid()}));
-    for (let k = 0; k < P.n; k++) P.els.push(Object.assign(frame(k * W() + W() * .18, H() * .5, W() * .48, W() * .58, {frame:'polaroid', r:k % 2 ? 5 : -6}), {id:uid()}));
-    P.els.push(T('Somewhere new', {font:'Playfair Display', it:true, fs:110, bold:false, color:'#3d2c1e', x:60, y:H() * .02, w:W() * 1.2, al:'left'}));
-    for (let k = 0; k < P.n; k++) P.els.push(Object.assign(sh('tape', k * W() + W() * .32, H() * .48, 220, 60, '#ffd23f'), {op:.8, r:-10}));
-  }},
-  {k:'news', name:'Big news', sub:'Bold words cut across the swipe', fn(){
-    P.bg = Object.assign(P.bg, {type:'linear', c:['#ff5a4e','#ffd23f','#ff8fc7','#d4c1ff'], angle:0, stops:3, pat:'dots', pc:'#ffffff', po:.18, img:null}); P.els = [];
-    P.els.push(T('BIG NEWS', {font:'Anton', fs:Math.min(520, H() * .42), bold:false, color:'#1a0f0e', x:W() * .25, y:H() * .2, w:W() * 1.5, lh:.95}));
-    P.els.push(T('swipe to see →', {font:'Inter', fs:48, color:'#1a0f0e', bg:'#ffffff', bgm:'line', x:W() * .1, y:H() * .78, w:W() * .8}));
-    if (P.n > 2) P.els.push(Object.assign(frame(2 * W() + 80, 80, W() - 160, H() - 160, {rad:40}), {id:uid()}));
-  }},
-  {k:'quote', name:'Quote card', sub:'A calm serif quote', fn(){
-    P.bg = Object.assign(P.bg, {type:'solid', c:['#2b2d42','#ffd6e0','#c1f0e8','#d4c1ff'], pat:'grain', po:.12, img:null}); P.els = [];
-    for (let k = 0; k < P.n; k++) {
-      P.els.push(T('“', {font:'DM Serif Display', fs:300, bold:false, color:'#ffd23f', x:k * W() + 60, y:H() * .08, w:300, al:'left'}));
-      P.els.push(T(k ? 'Keep going. The next slide is the best part.' : 'Collect moments, not things.', {font:'DM Serif Display', fs:96, bold:false, color:'#f6f1ea', x:k * W() + 90, y:H() * .35, w:W() - 180, al:'left', lh:1.1}));
-    }
-  }},
-  {k:'ba', name:'Before / after', sub:'Side by side, labeled', fn(){
-    P.bg = Object.assign(P.bg, {type:'solid', c:['#111111','#ffd6e0','#c1f0e8','#d4c1ff'], pat:'none', img:null}); P.els = [];
-    ['Before', 'After'].forEach((l, k) => { if (k >= P.n) return; P.els.push(Object.assign(frame(k * W() + 30, 30, W() - 60, H() - 60, {rad:24}), {id:uid()}));
-      P.els.push(T(l, {font:'Space Grotesk', fs:60, color:'#111111', bg:'#ffffff', bgm:'line', x:k * W() + 60, y:60, w:360, al:'left'})); });
-  }},
-  {k:'bday', name:'Birthday', sub:'Confetti, hearts and a big name', fn(){
-    P.bg = Object.assign(P.bg, {type:'aurora', c:['#ffe5ec','#ffb3c6','#ffd23f','#bde0fe'], seed:42, pat:'none', img:null}); P.els = [];
-    P.els.push(Object.assign(frame(W() * .14, H() * .22, W() * .72, W() * .72, {mask:'heart', shadow:true}), {id:uid()}));
-    P.els.push(T('Happy birthday', {font:'Pacifico', fs:110, bold:false, color:'#ff5a4e', x:W() * .05, y:H() * .04, w:W() * .9}));
-    ['🎉', '🎈', '🎂', '🥳', '💖'].forEach((em, i) => P.els.push(S(em, (i % P.n) * W() + W() * (.1 + (i * .37) % .7), H() * (.7 + (i % 2) * .12), 150)));
-    for (let k = 1; k < P.n; k++) P.els.push(Object.assign(frame(k * W() + 70, 70, W() - 140, H() - 140, {rad:60, bw:16}), {id:uid()}));
-  }},
-  {k:'tot', name:'This or that', sub:'Story poll style', fn(){
-    P.bg = Object.assign(P.bg, {type:'linear', c:['#3a86ff','#8e6cff','#ff8fc7','#d4c1ff'], angle:90, stops:2, pat:'none', img:null}); P.els = [];
-    for (let k = 0; k < P.n; k++) {
-      P.els.push(T('this or that?', {font:'Archivo Black', fs:90, bold:false, color:'#ffffff', x:k * W() + 60, y:H() * .06, w:W() - 120, up:true}));
-      P.els.push(Object.assign(frame(k * W() + 60, H() * .2, W() - 120, H() * .34, {rad:36}), {id:uid()}));
-      P.els.push(T('OR', {font:'Anton', fs:100, bold:false, color:'#ffd23f', x:k * W() + W() / 2 - 100, y:H() * .55, w:200}));
-      P.els.push(Object.assign(frame(k * W() + 60, H() * .63, W() - 120, H() * .34, {rad:36}), {id:uid()}));
-    }
-  }},
-  {k:'menu', name:'Recipe / list', sub:'Numbered tips across slides', fn(){
-    P.bg = Object.assign(P.bg, {type:'solid', c:['#fefae0','#ffd6e0','#c1f0e8','#d4c1ff'], pat:'lines', pc:'#bc6c25', po:.15, img:null}); P.els = [];
-    P.els.push(T('5 things I loved this month', {font:'Shrikhand', fs:100, bold:false, color:'#bc6c25', x:60, y:H() * .1, w:W() - 120, al:'left', lh:1.05}));
-    P.els.push(Object.assign(frame(W() * .1, H() * .5, W() * .8, H() * .42, {mask:'arch'}), {id:uid()}));
-    for (let k = 1; k < P.n; k++) {
-      P.els.push(T(String(k), {font:'Anton', fs:260, bold:false, color:'#dda15e', x:k * W() + 50, y:40, w:260, al:'left'}));
-      P.els.push(Object.assign(frame(k * W() + 80, H() * .32, W() - 160, H() * .42, {rad:30}), {id:uid()}));
-      P.els.push(T('Write a line about it', {font:'Courier Prime', fs:50, bold:true, color:'#283618', x:k * W() + 80, y:H() * .8, w:W() - 160, al:'left'}));
-    }
-  }},
+  // ---------- Simple ----------
+  {k:'clean', cat:'simple', name:'Clean white', sub:'One photo per slide, white border',
+    bg:{type:'solid', c:['#ffffff'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w; return [F(x + 60, 60, w - 120, h - 190, {rad:6}), T(k ? '' : 'add a caption', {font:'Inter', fs:40, bold:false, color:'#555555', x:x + 60, y:h - 110, w:w - 120, al:'left'})].filter(e => e.t !== 'text' || e.text); }},
+  {k:'bleed', cat:'simple', name:'Full bleed', sub:'Edge-to-edge photos, nothing else',
+    bg:{type:'solid', c:['#111111'], pat:'none'},
+    slide(k){ return [F(k * W(), 0, W(), H())]; }},
+  {k:'black', cat:'simple', name:'Gallery black', sub:'Framed photos on black',
+    bg:{type:'solid', c:['#0e0e0e'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w; return [F(x + 100, h * .12, w - 200, h * .64), T(k ? String(k + 1).padStart(2, '0') : 'Untitled series', {font:'Playfair Display', it:true, bold:false, fs:k ? 44 : 64, color:'#e8e2d8', x:x + 100, y:h * .8, w:w - 200, al:'left'})]; }},
+  {k:'split', cat:'simple', name:'Side by side', sub:'Two photos on every slide',
+    bg:{type:'solid', c:['#ffffff'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, g = 14; return [F(x + g, g, w / 2 - g * 1.5, h - g * 2), F(x + w / 2 + g / 2, g, w / 2 - g * 1.5, h - g * 2)]; }},
+  {k:'grid4', cat:'simple', name:'Four up', sub:'A tidy 2×2 grid per slide',
+    bg:{type:'solid', c:['#f6f1ea'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, g = 16, cw = (w - g * 3) / 2, chh = (h - g * 3) / 2; return [0, 1, 2, 3].map(i => F(x + g + (i % 2) * (cw + g), g + Math.floor(i / 2) * (chh + g), cw, chh, {rad:10})); }},
+  {k:'border', cat:'simple', name:'Color border', sub:'Thick matte frame in one color',
+    bg:{type:'solid', c:['#e9d8c4'], pat:'grain', po:.08},
+    slide(k){ const w = W(), h = H(); return [F(k * w + 90, 90, w - 180, h - 180)]; }},
+  {k:'quote', cat:'simple', name:'Quote card', sub:'A calm serif quote',
+    bg:{type:'solid', c:['#2b2d42'], pat:'grain', po:.12},
+    slide(k){ const w = W(), h = H(), x = k * w; return [T('“', {font:'DM Serif Display', fs:300, bold:false, color:'#ffd23f', x:x + 60, y:h * .08, w:300, al:'left'}),
+      T(k ? 'Keep going. The next slide is the best part.' : 'Collect moments, not things.', {font:'DM Serif Display', fs:96, bold:false, color:'#f6f1ea', x:x + 90, y:h * .35, w:w - 180, al:'left', lh:1.1})]; }},
+
+  // ---------- Seamless ----------
+  {k:'dump', cat:'seamless', name:'Photo dump', sub:'Tilted photos spilling across slides',
+    bg:{type:'aurora', c:['#fff4ea','#ffd6e0','#c1f0e8','#d4c1ff'], seed:11, pat:'grain', po:.08},
+    slide(k){ const w = W(), h = H(), x = k * w, o = [F(x + w * .08, h * .07, w * .5, h * .4, {rad:26, shadow:true, r:-3}), F(x + w * .44, h * .52, w * .48, h * .4, {rad:26, shadow:true, r:3})];
+      if (!k) o.push(T('weekend dump', {font:'Caveat', fs:130, color:'#2b2d42', x:x + 40, y:h * .5, w:w * .5, r:-5, lh:.95}), S('✨', x + w * .66, h * .1, 150)); return o; },
+    seam(i){ const w = W(), h = H(); return [F(i * w - w * .17, h * .3, w * .34, h * .28, {rad:22, shadow:true, r:i % 2 ? 5 : -5})]; }},
+  {k:'travel', cat:'seamless', name:'Travel diary', sub:'One panorama, polaroids on top',
+    bg:{type:'solid', c:['#f4e9d8'], pat:'none'},
+    once(){ return [Object.assign(F(0, H() * .12, TW(), H() * .5), {sp:1, spm:0})]; },
+    slide(k){ const w = W(), h = H(), x = k * w, o = [F(x + w * .18, h * .5, w * .48, w * .58, {frame:'polaroid', r:k % 2 ? 5 : -6}), Object.assign(sh('tape', x + w * .32, h * .48, 220, 60, '#ffd23f'), {op:.8, r:-10})];
+      if (!k) o.push(T('Somewhere new', {font:'Playfair Display', it:true, fs:110, bold:false, color:'#3d2c1e', x:x + 60, y:h * .015, w:w * 1.2, al:'left'})); return o; }},
+  {k:'wave', cat:'seamless', name:'Ribbon', sub:'A photo band runs through every slide',
+    bg:{type:'solid', c:['#111111'], pat:'dots', pc:'#ffffff', po:.08},
+    once(){ return [Object.assign(F(0, H() * .3, TW(), H() * .4), {sp:1, spm:0})]; },
+    slide(k){ const w = W(), h = H(), x = k * w; return [F(x + w * .1, h * .04, w * .38, h * .22, {rad:14}), F(x + w * .52, h * .74, w * .38, h * .22, {rad:14})]; }},
+  {k:'circles', cat:'seamless', name:'Bubbles', sub:'Round photos floating over the seams',
+    bg:{type:'aurora', c:['#fdf6ff','#ffd6e0','#bde0fe','#c1f0e8'], seed:5, pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, d = Math.min(w, h) * .56; return [F(x + w * .5 - d / 2, h * .1, d, d, {mask:'circle', shadow:true}), F(x + w * .14, h - Math.min(w, h) * .38, Math.min(w, h) * .26, Math.min(w, h) * .26, {mask:'circle', bw:10, bc:'#ffffff'})]; },
+    seam(i){ const w = W(), h = H(), d = Math.min(w, h) * .32; return [F(i * w - d / 2, h * .56, d, d, {mask:'circle', bw:10, bc:'#ffffff', shadow:true})]; }},
+  {k:'scrap', cat:'seamless', name:'Scrapbook', sub:'Tape, notes and doodles',
+    bg:{type:'solid', c:['#efe6d8'], pat:'grid', pc:'#8a6f55', po:.12},
+    slide(k){ const w = W(), h = H(), x = k * w, notes = ['best day ever', 'core memory', 'again soon', 'no notes', 'iconic', 'the crew'];
+      return [F(x + w * .1, h * .08, w * .52, h * .44, {r:-4, shadow:true, bw:18}), Object.assign(sh('tape', x + w * .26, h * .055, 230, 64, '#f7c59f'), {op:.85, r:-8}),
+        F(x + w * .4, h * .5, w * .5, h * .38, {r:5, shadow:true, bw:18}), Object.assign(sh('tape', x + w * .62, h * .48, 220, 62, '#bde0fe'), {op:.85, r:10}),
+        T(notes[k % notes.length], {font:'Caveat', fs:90, color:'#3d2c1e', x:x + w * .05, y:h * .78, w:w * .4, r:-6})]; },
+    seam(i){ const w = W(), h = H(); return [Object.assign(sh('heart', i * w - 70, h * .44, 140, 130, '#ff5a4e'), {r:-12})]; }},
+  {k:'news', cat:'seamless', name:'Big news', sub:'Bold words cut across the swipe',
+    bg:{type:'linear', c:['#ff5a4e','#ffd23f','#ff8fc7','#d4c1ff'], angle:0, stops:3, pat:'dots', pc:'#ffffff', po:.18},
+    slide(k){ const w = W(), h = H(), x = k * w;
+      if (!k) return [T('swipe to see →', {font:'Inter', fs:48, color:'#1a0f0e', bg:'#ffffff', bgm:'line', x:x + w * .1, y:h * .8, w:w * .8})];
+      return k === 1 ? [] : [F(x + 80, 80, w - 160, h - 160, {rad:40})]; },
+    seam(i){ const w = W(), h = H(); return i === 1 ? [T('BIG NEWS', {font:'Anton', fs:Math.min(520, h * .42), bold:false, color:'#1a0f0e', x:w * .25, y:h * .2, w:w * 1.5, lh:.95})] : []; }},
+
+  // ---------- Fun ----------
+  {k:'film', cat:'fun', name:'Film roll', sub:'Sprocket holes and frames',
+    bg:{type:'solid', c:['#161616'], pat:'grain', po:.1},
+    slide(k){ const w = W(), h = H(), x = k * w, o = [], n = 6, hw = w / n;
+      for (let i = 0; i < n; i++) { o.push(Object.assign(sh('rect', x + i * hw + hw * .25, h * .035, hw * .5, h * .05, '#f6f1ea'), {rad:8}), Object.assign(sh('rect', x + i * hw + hw * .25, h * .915, hw * .5, h * .05, '#f6f1ea'), {rad:8})); }
+      o.push(F(x + 30, h * .13, w - 60, h * .74, {fp:'film'}), T(`${k + 1}A`, {font:'Courier Prime', fs:34, bold:true, color:'#ff9f1c', x:x + 40, y:h * .09 - 26, w:120, al:'left'})); return o; }},
+  {k:'bday', cat:'fun', name:'Birthday', sub:'Confetti, hearts and a big name',
+    bg:{type:'aurora', c:['#ffe5ec','#ffb3c6','#ffd23f','#bde0fe'], seed:42, pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, em = ['🎉','🎈','🎂','🥳','💖','🎁'];
+      const o = k ? [F(x + 70, 70, w - 140, h - 140, {rad:60, bw:16})] : [F(x + w * .14, h * .22, w * .72, w * .72, {mask:'heart', shadow:true}), T('Happy birthday', {font:'Pacifico', fs:110, bold:false, color:'#ff5a4e', x:x + w * .05, y:h * .04, w:w * .9})];
+      o.push(S(em[k % em.length], x + w * (k % 2 ? .72 : .08), h * .8, 150)); return o; }},
+  {k:'tot', cat:'fun', name:'This or that', sub:'Poll-style pairs',
+    bg:{type:'linear', c:['#3a86ff','#8e6cff','#ff8fc7','#d4c1ff'], angle:90, stops:2, pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w; return [T('this or that?', {font:'Archivo Black', fs:Math.min(90, h * .07), bold:false, color:'#ffffff', x:x + 60, y:h * .05, w:w - 120, up:true}),
+      F(x + 60, h * .18, w - 120, h * .35, {rad:36}), T('OR', {font:'Anton', fs:Math.min(100, h * .07), bold:false, color:'#ffd23f', x:x + w / 2 - 100, y:h * .535, w:200}), F(x + 60, h * .62, w - 120, h * .35, {rad:36})]; }},
+  {k:'arches', cat:'fun', name:'Soft arches', sub:'Arch-shaped photos in pastel',
+    bg:{type:'aurora', c:['#fff8f0','#ffd6c2','#f4e1ff','#d8f3ec'], seed:21, pat:'grain', po:.06},
+    slide(k){ const w = W(), h = H(), x = k * w, lab = ['morning','noon','golden hour','night','after'];
+      return [F(x + w * .16, h * .1, w * .68, h * .66, {mask:'arch'}), T(lab[k % lab.length], {font:'Playfair Display', it:true, bold:false, fs:80, color:'#6b4f3a', x:x + w * .1, y:h * .8, w:w * .8})]; }},
+
+  // ---------- Text-led ----------
+  {k:'tips', cat:'text', name:'Tips carousel', sub:'Big numbers, short tips',
+    bg:{type:'solid', c:['#ffd23f'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w;
+      if (!k) return [T('5 tips you need to know', {font:'Archivo Black', bold:false, fs:120, color:'#111111', x:x + 70, y:h * .25, w:w - 140, al:'left', lh:1}), T('swipe →', {font:'Inter', fs:44, color:'#111111', x:x + 70, y:h * .82, w:300, al:'left'})];
+      return [T(String(k), {font:'Anton', bold:false, fs:300, color:'#111111', x:x + 60, y:h * .06, w:300, al:'left', lh:1}), T('Write a short headline', {font:'Archivo Black', bold:false, fs:76, color:'#111111', x:x + 70, y:h * .45, w:w - 140, al:'left', lh:1.05}),
+        T('One or two lines that explain the tip in plain words.', {font:'Inter', bold:false, fs:42, color:'#3b3b3b', x:x + 70, y:h * .66, w:w - 140, al:'left', lh:1.35})]; }},
+  {k:'menu', cat:'text', name:'Favorites list', sub:'Numbered picks with photos',
+    bg:{type:'solid', c:['#fefae0'], pat:'lines', pc:'#bc6c25', po:.15},
+    slide(k){ const w = W(), h = H(), x = k * w;
+      if (!k) return [T('things I loved this month', {font:'Shrikhand', fs:100, bold:false, color:'#bc6c25', x:x + 60, y:h * .08, w:w - 120, al:'left', lh:1.05}), F(x + w * .1, h * .46, w * .8, h * .46, {mask:'arch'})];
+      return [T(String(k), {font:'Anton', fs:240, bold:false, color:'#dda15e', x:x + 50, y:30, w:260, al:'left', lh:1}), F(x + 80, h * .3, w - 160, h * .44, {rad:30}), T('Write a line about it', {font:'Courier Prime', fs:48, bold:true, color:'#283618', x:x + 80, y:h * .8, w:w - 160, al:'left'})]; }},
+  {k:'mag', cat:'text', name:'Magazine', sub:'Editorial cover and spreads',
+    bg:{type:'solid', c:['#ffffff'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w;
+      if (!k) return [F(x, 0, w, h * .7), T('The Weekend Issue', {font:'DM Serif Display', bold:false, fs:120, color:'#111111', x:x + 50, y:h * .73, w:w - 100, al:'left', lh:1}), T('Vol. 01', {font:'Inter', fs:32, color:'#111111', x:x + 50, y:h * .93, w:300, al:'left', up:true, ls:6})];
+      return [F(x + 50, 50, w * .58, h - 100), T(`Chapter ${k}`, {font:'Inter', fs:30, color:'#ff5a4e', x:x + w * .64, y:h * .12, w:w * .32, al:'left', up:true, ls:4}),
+        T('A short story about this photo goes here.', {font:'DM Serif Display', bold:false, fs:56, color:'#111111', x:x + w * .64, y:h * .2, w:w * .32, al:'left', lh:1.1})]; }},
+  {k:'day', cat:'text', name:'Day in my life', sub:'Times and moments, great for stories',
+    bg:{type:'solid', c:['#f6f1ea'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, t = ['7:00 am','9:30 am','1:00 pm','4:45 pm','7:30 pm','11:00 pm'];
+      return [T(t[k % t.length], {font:'Space Grotesk', fs:52, color:'#ffffff', bg:'#111111', bgm:'line', x:x + 60, y:h * .06, w:360, al:'left'}), F(x + 60, h * .15, w - 120, h * .66, {rad:28}),
+        T('what happened here', {font:'Caveat', fs:84, color:'#111111', x:x + 60, y:h * .84, w:w - 120, al:'left'})]; }},
+  {k:'ba', cat:'text', name:'Before / after', sub:'Labeled steps, side by side',
+    bg:{type:'solid', c:['#111111'], pat:'none'},
+    slide(k){ const w = W(), h = H(), x = k * w, l = k === 0 ? 'Before' : k === 1 ? 'After' : `Step ${k + 1}`;
+      return [F(x + 30, 30, w - 60, h - 60, {rad:24}), T(l, {font:'Space Grotesk', fs:60, color:'#111111', bg:'#ffffff', bgm:'line', x:x + 60, y:60, w:360, al:'left'})]; }},
 ];
 function T(text, o){ const e = Object.assign({id:uid(), t:'text', text, font:'Inter', fs:80, color:'#111', al:'center', bold:true, it:false, lh:1.15, ls:0, up:false, bg:null, bgm:'none', sw:0, sc:'#000', sh:'none', op:1, r:0, w:800, h:100, x:0, y:0}, o); if (e.bg && e.bgm === 'none') e.bgm = 'line'; return e; }
 function S(emoji, x, y, s){ return {id:uid(), t:'sticker', emoji, x, y, w:s, h:s, r:0, op:1}; }
 function sh(shape, x, y, w, h, fill){ return {id:uid(), t:'shape', shape, x, y, w, h, fill, fill2:null, sw:0, sc:'#111', r:0, op:1, rad:0, seed:3}; }
+function buildTemplate(t){
+  P.bg = Object.assign(P.bg, {type:'solid', c:['#ffffff','#ffd6e0','#c1f0e8','#d4c1ff'], pat:'none', pc:'#000000', po:.12, img:null}, clone(t.bg));
+  while (P.bg.c.length < 4) P.bg.c.push(['#ffd6e0','#c1f0e8','#d4c1ff'][P.bg.c.length - 1]);
+  P.els = t.once ? t.once() : [];
+  for (let k = 0; k < P.n; k++) P.els.push(...t.slide(k));
+  if (t.seam) for (let i = 1; i < P.n; i++) P.els.push(...t.seam(i));
+  P.tpl = t.k;
+}
+// continue the template onto a newly added slide at index `at`
+function extendTemplate(at){
+  for (const e of P.els) if (e.sp) e.w = TW() - e.x - (e.spm || 0);
+  const t = P.tpl && TEMPLATES.find(x => x.k === P.tpl); if (!t) return false;
+  P.els.push(...t.slide(at));
+  if (t.seam && at > 0) P.els.push(...t.seam(at));
+  if (t.seam && at < P.n - 1) P.els.push(...t.seam(at + 1));
+  return true;
+}
 function applyTemplate(k){
   const t = TEMPLATES.find(x => x.k === k); if (!t) return;
   if (P.els.length) { askConfirm('Replace your current design with this template?', () => applyTemplate2(t)); return; }
   applyTemplate2(t);
 }
-function applyTemplate2(t){ if (t.k === 'ba' && P.n < 2) P.n = 2; t.fn(); sel = null; commit(); fitIfNeeded(); showPanel(); dirty(); toast(`${t.name} added. Tap frames to add photos.`); }
+function applyTemplate2(t){ if (t.k === 'ba' && P.n < 2) P.n = 2; buildTemplate(t); sel = null; commit(); fitIfNeeded(); showPanel(); dirty(); toast(`${t.name} added. Tap frames to add photos.`); }
 function askConfirm(msg, yes){
   const m = $('#modal'); m.hidden = false;
   m.innerHTML = `<div class="sheet"><h3>${esc(msg)}</h3><p class="note">You can undo this afterwards.</p><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x="no">Cancel</button><button class="btn p" data-x="yes">Replace</button></div></div>`;
@@ -787,7 +854,7 @@ const PANELS = {
     <div class="lbl">Palettes</div><div class="grid sm">${PALETTES.map((p, i) => `<button class="card" data-pal="${i}" aria-label="Palette ${i + 1}" style="height:44px;background:linear-gradient(90deg,${p.join(',')})"></button>`).join('')}</div>
     <div class="lbl">Texture</div><div class="chips">${[['none','None'],['grain','Film grain'],['dots','Dots'],['grid','Grid'],['lines','Lines'],['stripes','Stripes']].map(([k, l]) => `<button class="chip${b.pat === k ? ' on' : ''}" data-set="pat" data-v="${k}" data-scope="bg">${l}</button>`).join('')}</div>
     ${b.pat !== 'none' ? slider('po', 'Strength', b.po, .02, .6, .01, 'bg') + (b.pat !== 'grain' ? swatches('pc', b.pc, 'bg') : '') : ''}`; },
-  tpl:() => `<div class="ph"><h3>Templates</h3></div><div class="tgrid">${TEMPLATES.map(t => `<button class="tpl" data-tpl="${t.k}"><img alt="" src="${tplThumb(t)}"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('')}</div><p class="note">Templates use your current size and slide count.</p>`,
+  tpl:() => `<div class="ph"><h3>Templates</h3></div><div class="chips" style="margin-bottom:10px">${TCATS.map(([k, l]) => `<button class="chip${tcat === k ? ' on' : ''}" data-tcat="${k}">${l}</button>`).join('')}</div><div class="tgrid">${TEMPLATES.filter(t => tcat === 'all' || t.cat === tcat).map(t => `<button class="tpl" data-tpl="${t.k}"><img alt="" src="${tplThumb(t)}"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('')}</div><p class="note">Templates use your current size and slide count. Add a slide later and the design continues onto it.</p>`,
   canvas:() => `<div class="ph"><h3>Canvas</h3></div>
     <div class="lbl">Size</div><div class="chips">${Object.entries(FORMATS).filter(([k]) => k !== 'post').map(([k, f]) => `<button class="chip${P.format === k ? ' on' : ''}" data-fmt="${k}">${f.label} <small>${f.sub.split(' ')[0]}</small></button>`).join('')}</div>
     <div class="lbl">Slides</div><div class="row"><div class="step"><button data-act="nminus" aria-label="Fewer slides">−</button><b>${P.n}</b><button data-act="nplus" aria-label="More slides">+</button></div>
@@ -795,13 +862,13 @@ const PANELS = {
     <p class="note">Instagram allows up to 20 slides in one carousel. Each slide exports at ${W()} × ${H()} px.</p>`,
 };
 function shapeSvg(k){ const c = document.createElement('canvas'); return ({sparkle:'<path d="M0-26Q0 0 26 0Q0 0 0 26Q0 0-26 0Q0 0 0-26z" fill="#fff"/>', star:'<path d="M0-26L7-8 26-8 11 4 16 24 0 12-16 24-11 4-26-8-7-8z" fill="#ffd23f"/>', heart:'<path d="M0-12C0-26-26-26-26-6-26 8 0 22 0 26 0 22 26 8 26-6 26-26 0-26 0-12z" fill="#ff5a4e"/>', tape:'<path d="M-28-9H28L24-3 28 3 24 9H-28L-24 3-28-3z" fill="#f4e9d8" opacity=".9"/>', arrow:'<path d="M-26-5H8V-16L26 0 8 16V5H-26z" fill="#fff"/>', blob:'<path d="M-20-12Q-10-28 10-22T24 4 4 24-22 14-20-12z" fill="#8e6cff"/>', circle:'<circle r="24" fill="#4cd6a1"/>', rect:'<rect x="-22" y="-22" width="44" height="44" rx="8" fill="#3a86ff"/>', line:'<rect x="-26" y="-3" width="52" height="6" rx="3" fill="#fff"/>', hex:'<path d="M24 0L12 21H-12L-24 0-12-21H12z" fill="#ff8fc7"/>'})[k]; }
-const tplCache = {};
+const tplCache = {}; let tcat = 'all';
 function tplThumb(t){
   const key = t.k + P.format + P.n; if (tplCache[key]) return tplCache[key];
-  const save = {bg:clone(P.bg), els:P.els, n:P.n, lay:clone(lay)}; P.els = []; if (t.k === 'ba' && P.n < 2) P.n = 2;
-  t.fn(); const s = 240 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 240;
+  const save = {bg:clone(P.bg), els:P.els, n:P.n, lay:clone(lay), tpl:P.tpl}; P.els = []; if (P.n < 2) P.n = 2;
+  buildTemplate(t); const s = 240 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 240;
   const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'sample'});
-  P.bg = save.bg; P.els = save.els; P.n = save.n; lay = save.lay;
+  P.bg = save.bg; P.els = save.els; P.n = save.n; lay = save.lay; P.tpl = save.tpl;
   return tplCache[key] = c.toDataURL('image/jpeg', .7);
 }
 
@@ -899,6 +966,7 @@ panel.addEventListener('click', ev => {
   if (d.shape) return addShape(d.shape);
   if (d.lay) { const [kind, key] = d.lay.split(':'); return applyLayout(kind, key); }
   if (d.tpl) return applyTemplate(d.tpl);
+  if (d.tcat) { tcat = d.tcat; showPanel(); return; }
   if (d.pal) { const p = PALETTES[+d.pal]; P.bg.c = p.slice(); if (P.bg.type === 'solid') P.bg.type = 'aurora'; commit(); showPanel(); dirty(); return; }
   if (d.fmt) { changeFormat(d.fmt); return; }
   const a = d.act; if (!a) return;
@@ -918,14 +986,14 @@ panel.addEventListener('click', ev => {
   if (a.startsWith('layer:')) return layer(+a.slice(6));
   acts[a] && acts[a]();
 });
-function addSlideEnd(){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); P.n++; commit(); lastFit = P.format + P.n; showPanel(); fitView(P.n - 1); toast(`Slide ${P.n} added`); }
-function setN(n){ n = clamp(n, 1, 20); if (n === P.n) return; P.n = n; commit(); fitIfNeeded(); showPanel(); }
-function insertSlide(at){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); for (const e of P.els) if (e.x >= at * W() - 1) e.x += W(); P.n++; commit(); fitIfNeeded(); fitView(at); showPanel(); }
+function addSlideEnd(){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); P.n++; extendTemplate(P.n - 1); commit(); lastFit = P.format + P.n; showPanel(); fitView(P.n - 1); toast(`Slide ${P.n} added`); }
+function setN(n){ n = clamp(n, 1, 20); if (n === P.n) return; if (n < P.n) return removeSlide(P.n - 1); P.n = n; extendTemplate(n - 1); commit(); fitIfNeeded(); showPanel(); }
+function insertSlide(at){ if (P.n >= 20) return toast('20 slides is the most Instagram allows'); for (const e of P.els) if (e.x >= at * W() - 1 && !e.sp) e.x += W(); P.n++; extendTemplate(at); commit(); fitIfNeeded(); fitView(at); showPanel(); }
 function removeSlide(s){
   if (P.n <= 1) return; const a = s * W(), b = a + W();
-  P.els = P.els.filter(e => !(e.x >= a - 1 && e.x + e.w <= b + 1));
+  P.els = P.els.filter(e => e.sp || !(e.x >= a - 1 && e.x + e.w <= b + 1));
   for (const e of P.els) if (e.x >= b - 1) e.x -= W();
-  P.n--; sel = null; commit(); fitIfNeeded(); showPanel();
+  P.n--; for (const e of P.els) if (e.sp) e.w = TW() - e.x - (e.spm || 0); sel = null; commit(); fitIfNeeded(); showPanel();
 }
 function changeFormat(k){
   const oh = H(), ow = W(); P.format = k; const s = H() / oh;
@@ -1052,7 +1120,8 @@ async function showHome(){
   $('#projects').innerHTML = all.map(p => `<div class="proj"><button class="open" data-open="${esc(p.id)}"><img alt="" src="${p.thumb && p.thumb.startsWith('data:image/') ? p.thumb : ''}"><div class="meta"><b>${esc(p.name)}</b><small>${p.n} ${p.n > 1 ? 'slides' : 'slide'} · ${ago(p.updated)}</small></div></button><button class="del" data-delp="${esc(p.id)}" aria-label="Delete project">${ic('trash', 18)}</button></div>`).join('');
   if (!$('#htpls').children.length) {
     P = newProject('portrait');
-    $('#htpls').innerHTML = TEMPLATES.map(t => `<button class="htpl" data-htpl="${t.k}"><img alt="" src="${tplThumb(t)}"><div><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></div></button>`).join('');
+    $('#hcats').innerHTML = TCATS.map(([k, l]) => `<button class="chip${k === 'all' ? ' on' : ''}" data-hcat="${k}">${l}</button>`).join('');
+    $('#htpls').innerHTML = TEMPLATES.map(t => `<button class="htpl" data-htpl="${t.k}" data-cat="${t.cat}"><img alt="" src="${tplThumb(t)}"><div><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></div></button>`).join('');
     P = null;
   }
   $('#bento').innerHTML = BENTO.map(([i, t, d, w]) => `<div class="${w || ''}"><span class="ico">${ic(i)}</span><b>${t}</b>${d}</div>`).join('');
@@ -1062,6 +1131,7 @@ $('#home').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.new) openProject(newProject(b.dataset.new), true);
   if (b.dataset.htpl) { openProject(newProject('portrait'), true); const t = TEMPLATES.find(x => x.k === b.dataset.htpl); requestAnimationFrame(() => requestAnimationFrame(() => applyTemplate2(t))); }
+  if (b.dataset.hcat) { const c = b.dataset.hcat; document.querySelectorAll('#hcats .chip').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('#htpls .htpl').forEach(x => x.hidden = c !== 'all' && x.dataset.cat !== c); $('#htpls').scrollLeft = 0; }
   if (b.dataset.jump) document.getElementById(b.dataset.jump).scrollIntoView({behavior:'smooth'});
   if (b.dataset.open) { const p = await dbGet(b.dataset.open); if (p) openProject(p); }
   if (b.dataset.delp) askDelete(b.dataset.delp);
