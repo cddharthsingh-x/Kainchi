@@ -192,6 +192,7 @@ fun toolTitle(tab: String) = mapOf("photo" to "Photos", "text" to "Add text", "s
 
 @Composable
 private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
+    ed.tick
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ onPick(null) }) { Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add photos") }
         OutlinedButton({ onPick("pano") }) { Icon(Icons.Rounded.Panorama, null); Spacer(Modifier.width(8.dp)); Text("Panorama") }
@@ -219,6 +220,7 @@ fun TransPreview(k: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun TransPanel(ed: Editor) {
+    ed.tick
     val cur = ed.transStyle()
     Note("Tap a style to join every slide with it. Tap a strip on the canvas to change its color or tear it again.")
     Spacer(Modifier.height(8.dp))
@@ -242,6 +244,7 @@ private fun TransPanel(ed: Editor) {
 
 @Composable
 private fun TransElPanel(ed: Editor, e: El) {
+    ed.tick
     SectionLabel("Style")
     Chips { TRANS.forEach { (k, l) -> Chip(l, e.shape == k) { ed.setTransStyle(e, k) } } }
     SectionLabel(if (e.shape == "brush") "Paint color" else "Paper color")
@@ -257,6 +260,7 @@ private fun TransElPanel(ed: Editor, e: El) {
 
 @Composable
 private fun TextAddPanel(ed: Editor) {
+    ed.tick
     val list = TEXT_PRESETS.entries.toList()
     Grid(list.size, 140.dp) { i, m ->
         val (k, t) = list[i]; val e = El().apply(t.apply)
@@ -273,6 +277,7 @@ private fun TextAddPanel(ed: Editor) {
 
 @Composable
 private fun StickerPanel(ed: Editor) {
+    ed.tick
     SectionLabel("Doodles")
     Grid(DOODLES.size, 54.dp) { i, m ->
         PickCard(m.height(54.dp), onClick = { ed.addShape(DOODLES[i].first) }) { DoodleIcon(DOODLES[i].first, Modifier.padding(10.dp)) }
@@ -288,6 +293,7 @@ private fun StickerPanel(ed: Editor) {
 
 @Composable
 private fun LayoutPanel(ed: Editor) {
+    ed.tick
     val p = ed.p
     if (p.n > 1) {
         SectionLabel("Seamless, across all ${p.n} slides")
@@ -315,6 +321,7 @@ private fun LayoutPanel(ed: Editor) {
 
 @Composable
 private fun BgPanel(ed: Editor, onPick: (String?) -> Unit) {
+    ed.tick
     val b = ed.p.bg
     Chips {
         listOf("solid" to "Solid", "linear" to "Gradient", "aurora" to "Aurora").forEach { (k, l) -> Chip(l, b.type == k) { ed.edit { b.type = k } } }
@@ -352,6 +359,7 @@ private fun BgPanel(ed: Editor, onPick: (String?) -> Unit) {
 
 @Composable
 private fun TemplatePanel(ed: Editor) {
+    ed.tick
     Chips { TCATS.forEach { (k, l) -> Chip(l, ed.tcat == k) { ed.tcat = k } } }
     Spacer(Modifier.height(10.dp))
     val list = TEMPLATES.filter { ed.tcat == "all" || it.cat == ed.tcat }
@@ -381,6 +389,7 @@ fun TemplateThumb(t: app.kainchi.model.Template, format: String, n: Int, modifie
 
 @Composable
 private fun CanvasPanel(ed: Editor) {
+    ed.tick
     val p = ed.p
     SectionLabel("Size")
     Chips { FORMATS.filter { it.key != "post" }.forEach { (k, f) -> Chip("${f.label} · ${f.sub.split(' ')[0]}", p.format == k) { ed.changeFormat(k) } } }
@@ -439,6 +448,7 @@ private fun ActionButton(label: String, icon: ImageVector?, on: Boolean = false,
 
 @Composable
 private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
+    ed.tick
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ActionButton(if (e.src != null) "Replace photo" else "Choose photo", Icons.Rounded.AddPhotoAlternate, primary = true) { onPick(if (e.src != null) "replace:" + e.id else e.id) }
         if (e.src != null) {
@@ -489,6 +499,7 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
 
 @Composable
 private fun TextPanel(ed: Editor, e: El) {
+    ed.tick
     var text by remember(e.id) { mutableStateOf(e.text) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(ed.focusText) { if (ed.focusText > 0) runCatching { focus.requestFocus() } }
@@ -527,6 +538,7 @@ private fun TextPanel(ed: Editor, e: El) {
 
 @Composable
 private fun StickerElPanel(ed: Editor, e: El) {
+    ed.tick
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ActionButton("Flip", Icons.Rounded.Flip) { ed.edit { e.flip = !e.flip } } }
     SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
     SectionLabel("Swap emoji")
@@ -538,6 +550,7 @@ private fun StickerElPanel(ed: Editor, e: El) {
 
 @Composable
 private fun ShapePanel(ed: Editor, e: El) {
+    ed.tick
     SectionLabel("Shape")
     Chips { DOODLES.forEach { (k, l) -> Chip(l, e.shape == k) { ed.edit { e.shape = k } } } }
     SectionLabel("Fill")

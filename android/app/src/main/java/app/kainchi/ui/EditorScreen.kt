@@ -155,7 +155,9 @@ fun EditorScreen(
     }
     ed.onCanvasWork = { if (ed.sheet != Sheet.MIN && (ed.tab != null || ed.selEl() != null)) ed.sheet = Sheet.MIN }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+    var addOpen by remember { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
         val screenH = maxHeight
         Column(Modifier.fillMaxSize().imePadding()) {
@@ -178,10 +180,11 @@ fun EditorScreen(
                     exit = shrinkVertically(spring(stiffness = 600f), shrinkTowards = Alignment.Top) + fadeOut(tween(120))) {
                     BottomPanel(ed, onPick, screenH)
                 }
-                Dock(ed)
+                Dock(ed, addOpen) { addOpen = !addOpen }
             }
         }
-        if (!wide) AddMenu(ed, onPick)
+        if (!wide) AddMenu(ed, onPick, addOpen) { addOpen = false }
+    }
     }
     confirm?.let { c ->
         AlertDialog(onDismissRequest = onConfirmDone, title = { Text(c.title) }, text = { Text(c.body) },
@@ -203,9 +206,13 @@ private fun EditorTopBar(ed: Editor, onHome: () -> Unit, onPreview: () -> Unit, 
             val p = ed.p
             Text("${p.fmt.label} · ${p.n} ${if (p.n > 1) "slides" else "slide"} · ${p.fmt.w}×${p.fmt.h}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        IconButton(ed::undo, enabled = ed.canUndo) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-        IconButton(ed::redo, enabled = ed.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-        IconButton(onPreview) { Icon(Icons.Rounded.Visibility, "Preview") }
+        val tight = Modifier.size(40.dp)
+        val ic = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .32f))
+        IconButton(ed::undo, tight, enabled = ed.canUndo, colors = ic) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
+        IconButton(ed::redo, tight, enabled = ed.canRedo, colors = ic) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
+        IconButton(onPreview, tight, colors = ic) { Icon(Icons.Rounded.Visibility, "Preview") }
+        Spacer(Modifier.width(6.dp))
         Button(onExport, Modifier.padding(end = 8.dp)) { Text("Export") }
     }
 }
@@ -334,7 +341,7 @@ private fun PanelBody(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier,
  * it turns into that item's quick actions. The + button beside it adds photos, text, stickers and slides.
  */
 @Composable
-private fun Dock(ed: Editor) {
+private fun Dock(ed: Editor, addOpen: Boolean, onAdd: () -> Unit) {
     ed.tick
     val sel = ed.selEl()
     Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(84.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
@@ -352,7 +359,8 @@ private fun Dock(ed: Editor) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     FilledIconButton({ ed.select(null) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Check, "Done") }
                 }
-            } else DockPill(Modifier.fillMaxWidth().padding(end = 76.dp)) {
+            } else DockPill(Modifier.fillMaxWidth()) {
+                AddItem(addOpen, Modifier.weight(1f), onAdd)
                 TOOLS.forEach { (k, l, icon) -> DockItem(icon, l, ed.tab == k && ed.selEl() == null, Modifier.weight(1f)) { toolClick(ed, k) } }
             }
         }
@@ -385,33 +393,53 @@ private fun DockItem(icon: ImageVector, label: String, on: Boolean, modifier: Mo
     }
 }
 
-/** The + button: opens a small menu to add photos, text, stickers or a slide. */
+/** First dock item: Add. It turns into a close button while its menu is open. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPick: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val show = ed.selEl() == null
-    if (!show && open) open = false
-    BackHandler(open) { open = false }
-    AnimatedVisibility(open, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .35f)).clickable(remember { MutableInteractionSource() }, indication = null) { open = false })
+private fun AddItem(open: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val turn by animateFloatAsState(if (open) 45f else 0f, spring(dampingRatio = .5f, stiffness = 500f), label = "turn")
+    Column(modifier.height(60.dp).clip(RoundedCornerShape(20.dp)).clickable(src, indication = null, onClick = onClick).pressScale(src, .88f)
+        .semantics(mergeDescendants = true) { contentDescription = if (open) "Close add menu" else "Add" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(52.dp, 32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(24.dp).graphicsLayer { rotationZ = turn })
+        }
+        Spacer(Modifier.height(3.dp))
+        Text("Add", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
     }
-    AnimatedVisibility(show, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars),
-        enter = scaleIn(spring(dampingRatio = .5f, stiffness = 500f)) + fadeIn(), exit = scaleOut(tween(140)) + fadeOut(tween(140))) {
-        FloatingActionButtonMenu(
-            expanded = open,
-            button = {
-                ToggleFloatingActionButton(checked = open, onCheckedChange = { open = it }, modifier = Modifier.semantics { contentDescription = if (open) "Close add menu" else "Add" }) {
-                    val icon = if (checkedProgress > .5f) Icons.Rounded.Close else Icons.Rounded.Add
-                    Icon(icon, null, Modifier.animateIcon({ checkedProgress }))
+}
+
+/** The Add menu: photos, panorama, text, stickers or a new slide, rising above the dock. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPick: (String?) -> Unit, open: Boolean, onClose: () -> Unit) {
+    if (open && ed.selEl() != null) onClose()
+    BackHandler(open) { onClose() }
+    AnimatedVisibility(open, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose))
+    }
+    val items = listOf(
+        Triple(Icons.Rounded.PhotoLibrary, "Photos") { onPick(null) },
+        Triple(Icons.Rounded.Panorama, "Panorama photo") { onPick("pano") },
+        Triple(Icons.Rounded.TextFields, "Text") { openTool(ed, "text") },
+        Triple(Icons.Rounded.EmojiEmotions, "Stickers") { openTool(ed, "sticker") },
+        Triple(Icons.Rounded.AddToPhotos, "Slide") { ed.addSlideEnd() },
+    )
+    Column(Modifier.align(Alignment.BottomStart).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEachIndexed { i, (icon, label, act) ->
+            // the item nearest the dock comes first, the rest follow it up
+            val order = items.size - 1 - i
+            AnimatedVisibility(open,
+                enter = fadeIn(tween(160, delayMillis = order * 35)) + slideInVertically(spring(dampingRatio = .7f, stiffness = 520f)) { it / 2 } + scaleIn(initialScale = .8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
+                exit = fadeOut(tween(100)) + scaleOut(targetScale = .9f)) {
+                val src = remember { MutableInteractionSource() }
+                Surface(onClick = { onClose(); act() }, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 6.dp, interactionSource = src, modifier = Modifier.pressScale(src)) {
+                    Row(Modifier.height(56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, style = MaterialTheme.typography.titleMedium)
+                    }
                 }
-            },
-        ) {
-            fun go(block: () -> Unit) { open = false; block() }
-            FloatingActionButtonMenuItem({ go { onPick(null) } }, text = { Text("Photos") }, icon = { Icon(Icons.Rounded.PhotoLibrary, null) })
-            FloatingActionButtonMenuItem({ go { onPick("pano") } }, text = { Text("Panorama photo") }, icon = { Icon(Icons.Rounded.Panorama, null) })
-            FloatingActionButtonMenuItem({ go { openTool(ed, "text") } }, text = { Text("Text") }, icon = { Icon(Icons.Rounded.TextFields, null) })
-            FloatingActionButtonMenuItem({ go { openTool(ed, "sticker") } }, text = { Text("Stickers") }, icon = { Icon(Icons.Rounded.EmojiEmotions, null) })
-            FloatingActionButtonMenuItem({ go { ed.addSlideEnd() } }, text = { Text("Slide") }, icon = { Icon(Icons.Rounded.AddToPhotos, null) })
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.kainchi.model.Dims
@@ -140,5 +141,24 @@ class ScreenshotTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Add").performClick()
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle(); shot("editor-addmenu")
+    }
+
+    @Test fun darkEditor() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "black" })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } } }
+        rule.waitForIdle()
+        val e = p.els.first { it.t == "img" }
+        rule.runOnIdle { ed.select(e.id) }
+        rule.waitForIdle()
+        // a live slider edit must show straight away
+        rule.runOnIdle { ed.edit(true) { e.bw = 37f } }
+        rule.waitForIdle()
+        rule.onNodeWithText("37").assertExists()
+        shot("editor-dark")
+        rule.runOnIdle { ed.select(null) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Add").performClick()
+        rule.waitForIdle(); shot("editor-dark-add")
     }
 }
