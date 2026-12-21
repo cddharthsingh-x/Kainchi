@@ -12,6 +12,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.kainchi.model.Dims
@@ -174,5 +176,37 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(p.els.any { it.src == "x" })
         org.junit.Assert.assertTrue(p.els.all { it.x + it.w <= p.TW + 1 })
         org.junit.Assert.assertTrue(last.x < p.TW)
+    }
+
+    @Test fun trayDragAndDrop() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "split" })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        for (k in 0 until 6) { val id = "tray$k"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[k % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle()
+        rule.runOnIdle { ed.onPhotos((0 until 6).map { app.kainchi.data.Imported("tray$it", 800, 600) }, null) }
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        shot("tray")
+        // tap fills the next empty frame
+        rule.onAllNodesWithContentDescription("Photo, not used yet. Drag onto the canvas")[0].performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(1, ed.uses("tray0"))
+        // drag a photo up onto a frame on the canvas
+        val target = rule.runOnIdle { ed.p.els.filter { it.t == "img" && it.src == null }.first { it.x < ed.p.W } }
+        val tgt = rule.runOnIdle { androidx.compose.ui.geometry.Offset(ed.stageOrigin.x + ed.ox + (target.x + target.w / 2) * ed.z, ed.stageOrigin.y + ed.oy + (target.y + target.h / 2) * ed.z) }
+        val node = rule.onAllNodesWithContentDescription("Photo, not used yet. Drag onto the canvas")[1]
+        val b = node.fetchSemanticsNode().positionInRoot
+        node.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)) }
+        rule.waitForIdle()
+        node.performTouchInput { moveTo(tgt - b) }
+        rule.waitForIdle(); Thread.sleep(200); rule.waitForIdle()
+        shot("tray-dragging")
+        val hover = ed.dropHover
+        org.junit.Assert.assertNotNull(hover)
+        node.performTouchInput { up() }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("tray2", ed.p.els.first { it.id == hover }.src)
+        org.junit.Assert.assertNull(ed.trayDrag)
+        shot("tray-dropped")
     }
 }

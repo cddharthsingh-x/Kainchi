@@ -157,6 +157,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             val s = json.decodeFromString(Snap.serializer(), h)
             s.els.forEach { e -> e.src?.let { used += it } }; s.bg.img?.let { used += it }
         }
+        used += p.tray
         p.assets.keys.retainAll(used)
     }
 
@@ -444,25 +445,83 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         when {
             target == "bg" -> { p.bg.img = done[0].id; commit(); return }
             target == "pano" -> { addPanorama(done[0]); return }
-            target != null && target.startsWith("replace:") -> {
-                p.els.find { it.id == target.removePrefix("replace:") }?.let { e -> e.src = done[0].id; e.cx = 0f; e.cy = 0f; e.cz = 1f; commit() }
-                return
-            }
         }
-        // fill the tapped frame first, then other empty frames in order, then add new photos
-        var empties = p.els.filter { it.t == "img" && it.src == null }
-        if (target != null) { val t = empties.find { it.id == target }; if (t != null) empties = listOf(t) + empties.filter { it !== t } }
-        else { val s = curSlide(); empties = empties.sortedWith(compareBy<El>({ if (it.x >= s * W - 1) 0 else 1 }, { it.x }, { it.y })) }
-        val queue = ArrayDeque(empties); var last: El? = null; val touched = ArrayList<El>()
-        for (a in done) {
-            val e = queue.removeFirstOrNull()
-            if (e != null) { e.src = a.id; last = e; touched += e; continue }
-            val c = centerOfView(); val m = min(W, H) * .7f; val k = min(m / a.w, m / a.h); val off = (p.els.size % 5) * 30f
-            val n = frameEl(c.x - a.w * k / 2 + off, c.y - a.h * k / 2 + off, a.w * k, a.h * k) { src = a.id }
-            p.els += n; last = n; touched += n
+        for (a in done) if (a.id !in p.tray) p.tray += a.id
+        when {
+            target != null && target.startsWith("replace:") ->
+                p.els.find { it.id == target.removePrefix("replace:") }?.let { e -> setPhoto(e, done[0].id) }
+            target != null -> p.els.find { it.id == target }?.let { e -> setPhoto(e, done[0].id) }
         }
-        pop(touched)
-        last?.let { sel = it.id }
+        if (target == null || done.size > 1) {
+            if (target == null) { select(null); tab = "photo"; if (sheet == Sheet.MIN) sheet = Sheet.HALF }
+            val n = if (target == null) done.size else done.size - 1
+            host.toast(if (target == null) "${if (n == 1) "Photo" else "$n photos"} added to your tray. Drag them onto frames or the canvas."
+                else "The other ${if (n == 1) "photo is" else "$n photos are"} waiting in your tray.")
+        }
+        commit()
+    }
+
+    /* ---------------- Photo tray and drag and drop ---------------- */
+    /** Every photo in the project: the tray first, then any placed photo the tray doesn't list. */
+    fun trayPhotos(): List<String> = (p.tray + p.els.mapNotNull { it.src }).distinct().filter { it in p.assets }
+    fun uses(id: String) = p.els.count { it.src == id }
+    fun removeFromTray(id: String) { p.tray.remove(id); dirty(); save() }
+
+    private fun setPhoto(e: El, id: String) { e.src = id; e.cx = 0f; e.cy = 0f; e.cz = 1f; pop(listOf(e)) }
+
+    /** Tap on a tray photo: fill the next empty frame, starting from the slide in view, or place it on that slide. */
+    fun placeFromTray(id: String) {
+        val s = curSlide()
+        val e = p.els.filter { it.t == "img" && it.src == null }.sortedWith(compareBy<El>({ if (it.x >= s * W - 1) 0 else 1 }, { it.x }, { it.y })).firstOrNull()
+        if (e != null) { setPhoto(e, id); commit(); return }
+        addPhotoAt(id, centerOfView()); commit()
+    }
+
+    /** Puts unplaced tray photos into the empty frames, in order. */
+    fun fillEmptyFrames() {
+        val free = ArrayDeque(trayPhotos().filter { uses(it) == 0 })
+        val empties = p.els.filter { it.t == "img" && it.src == null }.sortedWith(compareBy<El>({ it.x }, { it.y }))
+        var n = 0
+        for (e in empties) { val id = free.removeFirstOrNull() ?: break; e.src = id; n++ }
+        pop(empties.filter { it.src != null }); commit()
+        host.toast(if (n == 0) "No unused photos in the tray" else "Filled $n ${if (n == 1) "frame" else "frames"}")
+    }
+
+    private fun addPhotoAt(id: String, c: Offset) {
+        val b = ImageCache.get(id); val aw = (b?.width ?: 4).toFloat(); val ah = (b?.height ?: 3).toFloat()
+        val m = min(W, H) * .6f; val k = min(m / aw, m / ah)
+        val n = frameEl(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k) { src = id }
+        n.id = uid(); p.els += n; pop(listOf(n))
+    }
+
+    /** Where the canvas sits on screen, so a photo dragged from the tray can find what is under the finger. */
+    var stageOrigin = Offset.Zero
+    var trayDrag by mutableStateOf<String?>(null); private set
+    var dragPos by mutableStateOf(Offset.Zero); private set
+    var dropHover by mutableStateOf<String?>(null); private set
+    var dropOnCanvas by mutableStateOf(false); private set
+
+    private fun overStage(root: Offset): Offset? {
+        val l = root - stageOrigin
+        return if (l.x in 0f..stageW && l.y in 0f..stageH) toScene(l) else null
+    }
+    private fun frameAt(s: Offset): El? = p.els.lastOrNull { it.t == "img" && !it.lock && hitEl(it, s) }
+
+    fun trayDragStart(id: String, root: Offset) { trayDrag = id; trayDragMove(root) }
+    fun trayDragMove(root: Offset) {
+        dragPos = root
+        val s = overStage(root)
+        dropOnCanvas = s != null
+        val f = s?.let { frameAt(it) }?.id
+        if (f != dropHover) { dropHover = f; dirty() }
+    }
+    fun trayDragEnd(cancel: Boolean = false) {
+        val id = trayDrag ?: return
+        val s = if (cancel) null else overStage(dragPos)
+        trayDrag = null; dropHover = null; dropOnCanvas = false
+        if (s == null) { dirty(); return }
+        val f = frameAt(s)
+        if (f != null) setPhoto(f, id) else addPhotoAt(id, s)
         commit()
     }
 

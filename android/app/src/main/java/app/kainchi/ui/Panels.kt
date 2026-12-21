@@ -1,5 +1,23 @@
 package app.kainchi.ui
 
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.ui.input.pointer.positionChange
+
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.ui.layout.positionInRoot
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -193,13 +211,80 @@ fun toolTitle(tab: String) = mapOf("photo" to "Photos", "text" to "Add text", "s
 @Composable
 private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
     ed.tick
+    val photos = ed.trayPhotos()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ onPick(null) }) { Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add photos") }
         OutlinedButton({ onPick("pano") }) { Icon(Icons.Rounded.Panorama, null); Spacer(Modifier.width(8.dp)); Text("Panorama") }
     }
-    Note("Pick several at once. They fill empty layout frames first, starting from the slide you're looking at. A panorama photo is cut across every slide so it swipes as one picture.")
-    val n = ed.emptyFrames()
-    if (n > 0) Note("$n empty ${if (n == 1) "frame is" else "frames are"} waiting for photos.")
+    if (photos.isEmpty()) {
+        Note("Bring in all the photos you want to post. They wait here in your tray, and you drag each one onto a frame or anywhere on the canvas.")
+    } else {
+        SectionLabel("Your photos · ${photos.size}")
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)) {
+            items(photos.size, key = { photos[it] }) { i -> TrayThumb(ed, photos[i], Modifier.animateItem()) }
+        }
+        Note("Drag a photo up onto a frame to fill it, or onto any spot to place it. Tap one to fill the next empty frame.")
+        val empty = ed.emptyFrames(); val unused = photos.count { ed.uses(it) == 0 }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (empty > 0 && unused > 0) FilledTonalButton(ed::fillEmptyFrames) { Icon(Icons.Rounded.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text("Fill $empty empty ${if (empty == 1) "frame" else "frames"}") }
+            if (unused > 0) TextButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
+        }
+    }
+}
+
+/** One photo in the tray. Drag it up (or hold it) to carry it onto the canvas; tap to drop it in the next empty frame. */
+@Composable
+private fun TrayThumb(ed: Editor, id: String, modifier: Modifier = Modifier) {
+    ed.tick
+    val bmp = app.kainchi.data.ImageCache.get(id)
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val used = ed.uses(id)
+    val lifted by androidx.compose.animation.core.animateFloatAsState(if (ed.trayDrag == id) .35f else 1f, label = "lift")
+    Box(modifier.size(78.dp)
+        .onGloballyPositioned { origin = it.positionInRoot() }
+        .graphicsLayer { alpha = lifted }
+        .pointerInput(id) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                var total = androidx.compose.ui.geometry.Offset.Zero; var start = false; var tap = false; var last = down.uptimeMillis
+                val hold = viewConfiguration.longPressTimeoutMillis; val slop = viewConfiguration.touchSlop
+                while (true) {
+                    val left = hold - (last - down.uptimeMillis)
+                    val ev = if (left > 0) withTimeoutOrNull(left) { awaitPointerEvent() } else null
+                    if (ev == null) { start = true; break } // held still long enough
+                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    last = c.uptimeMillis
+                    if (!c.pressed) { tap = total.getDistance() < slop; break }
+                    if (c.isConsumed) break
+                    total += c.positionChange()
+                    if (total.getDistance() > slop) { if (-total.y > kotlin.math.abs(total.x)) { start = true; c.consume() }; break }
+                }
+                if (tap) { ed.placeFromTray(id); return@awaitEachGesture }
+                if (!start) return@awaitEachGesture
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                ed.trayDragStart(id, origin + down.position + total)
+                try {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        c.consume()
+                        if (!c.pressed) { ed.trayDragEnd(); break }
+                        ed.trayDragMove(origin + c.position)
+                    }
+                } finally { if (ed.trayDrag == id) ed.trayDragEnd(cancel = true) }
+            }
+        }
+        .semantics { contentDescription = if (used > 0) "Photo, used $used times. Drag onto the canvas" else "Photo, not used yet. Drag onto the canvas" },
+    ) {
+        Box(Modifier.matchParentSize().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+            bmp?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        if (used > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            if (used == 1) Icon(Icons.Rounded.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            else Text("$used", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
+        }
+    }
 }
 
 /** Two sample photos joined by the transition [k]. */

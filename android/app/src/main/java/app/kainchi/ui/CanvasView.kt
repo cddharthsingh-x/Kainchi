@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import app.kainchi.editor.Editor
 import app.kainchi.render.Ph
@@ -48,6 +50,7 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
     Canvas(
         modifier
             .onSizeChanged { ed.setStage(it.width.toFloat(), it.height.toFloat(), density) }
+            .onGloballyPositioned { ed.stageOrigin = it.positionInRoot() }
             .pointerInput(ed) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)
@@ -118,6 +121,13 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
             // snapping guides
             val gp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; strokeWidth = 1.5f * px }
             for (g in ed.guides) if (g.x != null) c.drawLine(g.x, -2e4f, g.x, 2e4f, gp) else if (g.y != null) c.drawLine(-2e4f, g.y, 2e4f, g.y, gp)
+            // the frame a dragged photo will land in
+            ed.dropHover?.let { id -> p.els.find { it.id == id } }?.let { e ->
+                c.save(); c.translate(e.x + e.w / 2, e.y + e.h / 2); c.rotate(e.r)
+                c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, Paint().apply { color = withAlpha(accent, .28f) })
+                c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; style = Paint.Style.STROKE; strokeWidth = 4 * px })
+                c.restore()
+            }
             // selection box and handles
             ed.selEl()?.let { e ->
                 c.save(); c.translate(e.x + e.w / 2, e.y + e.h / 2); c.rotate(e.r)

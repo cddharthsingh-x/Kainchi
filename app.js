@@ -72,7 +72,7 @@ function newProject(format){
   const f = FORMATS[format];
   return {id:uid(), name:'Untitled ' + f.label.toLowerCase(), format, n:f.n, created:Date.now(), updated:Date.now(),
     bg:{type:'solid', c:['#f6f1ea','#ffd6e0','#c1f0e8','#d4c1ff'], angle:30, seed:7, pat:'none', pc:'#000000', po:.12, img:null},
-    els:[], assets:{}};
+    els:[], assets:{}, tray:[]};
 }
 
 /* ================= Assets ================= */
@@ -100,6 +100,7 @@ async function importFile(file){
 function pruneAssets(){
   const used = new Set(P.els.filter(e => e.src).map(e => e.src));
   if (P.bg.img) used.add(P.bg.img);
+  for (const id of P.tray || []) used.add(id);
   for (const h of hist.concat(fut)) { const s = JSON.parse(h); s.els.forEach(e => e.src && used.add(e.src)); s.bg.img && used.add(s.bg.img); }
   for (const k of Object.keys(P.assets)) if (!used.has(k)) { delete P.assets[k]; delete imgs[k]; }
 }
@@ -421,6 +422,10 @@ function render(){
   ctx.setLineDash([]); ctx.fillStyle = '#a89fb0'; ctx.font = `600 ${12 * px}px Sora, sans-serif`; ctx.textAlign = 'center';
   for (let i = 0; i < P.n; i++) ctx.fillText(String(i + 1), (i + .5) * W(), -10 * px);
   ctx.restore();
+  // the frame a dragged photo will land in
+  const dh = dropHover && P.els.find(o => o.id === dropHover);
+  if (dh) { ctx.save(); ctx.translate(dh.x + dh.w / 2, dh.y + dh.h / 2); ctx.rotate((dh.r || 0) * deg); ctx.fillStyle = 'rgba(255,90,78,.28)'; ctx.fillRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h);
+    ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 4 / view.z; ctx.strokeRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h); ctx.restore(); }
   // guides
   ctx.save(); ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 1.5 * px;
   for (const g of guides) { ctx.beginPath(); g.x != null ? (ctx.moveTo(g.x, -2e4), ctx.lineTo(g.x, 2e4)) : (ctx.moveTo(-2e4, g.y), ctx.lineTo(2e4, g.y)); ctx.stroke(); }
@@ -651,22 +656,65 @@ $('#file').addEventListener('change', async ev => {
   if (!done.length) return;
   if (target === 'bg') { P.bg.img = done[0].id; commit(); dirty(); showPanel(); return; }
   if (target === 'pano') { addPanorama(done[0]); return; }
-  if (target && target.startsWith && target.startsWith('replace:')) { const e = P.els.find(o => o.id === target.slice(8)); if (e) { e.src = done[0].id; e.cx = e.cy = 0; e.cz = 1; commit(); dirty(); showPanel(); } return; }
-  // fill tapped frame first, then other empty frames in order, then add new photos
-  let empties = P.els.filter(e => e.t === 'img' && !e.src);
-  if (target) { const t = empties.find(e => e.id === target); empties = t ? [t, ...empties.filter(e => e !== t)] : empties; }
-  else { const s = curSlide(); empties.sort((a, b) => (a.x >= s * W() - 1 ? 0 : 1) - (b.x >= s * W() - 1 ? 0 : 1) || a.x - b.x || a.y - b.y); }
-  let last = null;
-  for (const a of done) {
-    const e = empties.shift();
-    if (e) { e.src = a.id; last = e; continue; }
-    const c = centerOfView(), m = Math.min(W(), H()) * .7, k = Math.min(m / a.w, m / a.h), off = P.els.length % 5 * 30;
-    const n = frame(c.x - a.w * k / 2 + off, c.y - a.h * k / 2 + off, a.w * k, a.h * k, {src:a.id});
-    n.id = uid(); P.els.push(n); last = n;
-  }
-  if (last) sel = last.id;
+  // everything picked goes into the tray; a tapped frame gets the first photo
+  P.tray = P.tray || []; for (const a of done) if (!P.tray.includes(a.id)) P.tray.push(a.id);
+  const tid = target && (target.startsWith('replace:') ? target.slice(8) : target), te = tid && P.els.find(o => o.id === tid);
+  if (te) setPhoto(te, done[0].id);
+  if (!te) { sel = null; tab = 'photo'; if (sheet === 'min') sheet = 'half'; }
+  const n = te ? done.length - 1 : done.length;
+  if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added to your tray. Drag them onto frames or the canvas.`);
   commit(); showPanel(); dirty();
 });
+
+/* ---- Photo tray and drag and drop ---- */
+const trayPhotos = () => [...new Set((P.tray || []).concat(P.els.filter(e => e.src).map(e => e.src)))].filter(id => P.assets[id]);
+const uses = id => P.els.filter(e => e.src === id).length;
+function setPhoto(e, id){ e.src = id; e.cx = e.cy = 0; e.cz = 1; }
+function addPhotoAt(id, c){
+  const im = imgs[id], aw = im && im.naturalWidth || 4, ah = im && im.naturalHeight || 3, m = Math.min(W(), H()) * .6, k = Math.min(m / aw, m / ah);
+  const n = frame(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k, {src:id}); n.id = uid(); P.els.push(n);
+}
+function placeFromTray(id){
+  const s = curSlide(), e = P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => (a.x >= s * W() - 1 ? 0 : 1) - (b.x >= s * W() - 1 ? 0 : 1) || a.x - b.x || a.y - b.y)[0];
+  e ? setPhoto(e, id) : addPhotoAt(id, centerOfView()); commit(); showPanel(); dirty();
+}
+function fillEmpty(){
+  const free = trayPhotos().filter(id => !uses(id)); let n = 0;
+  for (const e of P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => a.x - b.x || a.y - b.y)) { const id = free.shift(); if (!id) break; e.src = id; n++; }
+  commit(); showPanel(); dirty(); toast(n ? `Filled ${n} ${n === 1 ? 'frame' : 'frames'}` : 'No unused photos in the tray');
+}
+let tdrag = null, dropHover = null;
+const frameAt = s => { for (let i = P.els.length - 1; i >= 0; i--) { const e = P.els[i]; if (e.t === 'img' && !e.lock && hitEl(e, s)) return e; } return null; };
+function overStage(cx, cy){ const r = cv.getBoundingClientRect(); return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom ? toScene({x:cx - r.left, y:cy - r.top}) : null; }
+function trayMove(ev){
+  const d = tdrag; if (!d || ev.pointerId !== d.pid) return;
+  const dx = ev.clientX - d.x0, dy = ev.clientY - d.y0;
+  if (!d.on) {
+    if (Math.hypot(dx, dy) < 7) return;
+    if (ev.pointerType !== 'mouse' && -dy < Math.abs(dx)) { tdrag = null; return; }   // sideways swipes scroll the tray
+    d.on = true; d.el.classList.add('lifted');
+    const g = document.createElement('div'); g.id = 'ghost'; g.innerHTML = `<img alt="" src="${P.assets[d.id]}">`; document.body.appendChild(g); d.g = g;
+    try { d.el.setPointerCapture(d.pid); } catch (e) {}
+  }
+  ev.preventDefault();
+  d.g.style.transform = `translate(${ev.clientX - 48}px, ${ev.clientY - 110}px)`;
+  const s = overStage(ev.clientX, ev.clientY), f = s && frameAt(s);
+  d.g.classList.toggle('over', !!f); d.g.classList.toggle('canvas', !!s && !f);
+  if ((f && f.id) !== dropHover) { dropHover = f && f.id; dirty(); }
+}
+function trayUp(ev){
+  const d = tdrag; if (!d || ev.pointerId !== d.pid) return; tdrag = null;
+  if (!d.on) { if (ev.type === 'pointerup') placeFromTray(d.id); return; }
+  d.el.classList.remove('lifted'); d.g.remove(); const hov = dropHover; dropHover = null;
+  const s = ev.type === 'pointerup' && overStage(ev.clientX, ev.clientY);
+  if (!s) { dirty(); return; }
+  const f = hov && P.els.find(o => o.id === hov);
+  f ? setPhoto(f, d.id) : addPhotoAt(d.id, s); commit(); showPanel(); dirty();
+}
+$('#panel').addEventListener('pointerdown', ev => { const t = ev.target.closest('[data-tray]'); if (!t) return; tdrag = {id:t.dataset.tray, pid:ev.pointerId, x0:ev.clientX, y0:ev.clientY, el:t, on:false}; });
+window.addEventListener('pointermove', trayMove, {passive:false});
+window.addEventListener('pointerup', trayUp); window.addEventListener('pointercancel', trayUp);
+
 function addPanorama(a){
   const e = frame(0, 0, TW(), H(), {src:a.id}); add(e); layer('bottom'); toast('Photo spread across all slides');
 }
@@ -940,10 +988,13 @@ const PANELS = {
     ${tr.length ? `<div class="row"><button class="btn s" data-act="retear">Tear again</button><button class="btn s" data-act="transoff">Remove transitions</button></div>` : ''}
     <div class="lbl">Photo edges</div><p class="note">Cut the edges of every photo. You can also set this on one photo.</p>
     <div class="chips">${EDGES.map(([k, l]) => `<button class="chip" data-alledge="${k}">${l}</button>`).join('')}</div>`; },
-  photo:() => `<div class="ph"><h3>Photos</h3></div>
+  photo:() => { const ph = trayPhotos(), empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = ph.filter(id => !uses(id)).length;
+    return `<div class="ph"><h3>Photos</h3></div>
     <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama across all slides</button></div>
-    <p class="note">Pick several at once. They fill empty layout frames first, starting from the slide you're looking at. A panorama photo is cut across every slide so it swipes as one picture.</p>
-    ${P.els.some(e => e.t === 'img' && !e.src) ? `<p class="note">${P.els.filter(e => e.t === 'img' && !e.src).length} empty frames are waiting for photos.</p>` : ''}`,
+    ${!ph.length ? `<p class="note">Bring in all the photos you want to post. They wait here in your tray, and you drag each one onto a frame or anywhere on the canvas.</p>` :
+    `<div class="lbl">Your photos · ${ph.length}</div><div class="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
+    <p class="note">Drag a photo up onto a frame to fill it, or onto any spot to place it. Tap one to fill the next empty frame.</p>
+    <div class="row">${empty && unused ? `<button class="btn s y" data-act="fillempty">Fill ${empty} empty ${empty === 1 ? 'frame' : 'frames'}</button>` : ''}${unused ? `<button class="btn s" data-act="clearunused">Clear unused</button>` : ''}</div>`}`; },
   text:() => `<div class="ph"><h3>Add text</h3></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TEXT_PRESETS).map(([k, t]) =>
     `<button class="card" data-text="${k}" style="height:64px;justify-content:center;color:var(--ink);font-family:'${t.p.font}';font-size:${clamp(t.p.fs / 4.5, 14, 26)}px;${t.p.it ? 'font-style:italic;' : ''}${t.p.bold === false ? '' : 'font-weight:700;'}${t.p.hollow ? '-webkit-text-stroke:1px #fff;color:transparent;' : ''}${t.p.sh === 'glow' ? 'text-shadow:0 0 8px #ff8fc7;' : ''}">${esc(t.label)}</button>`).join('')}</div>`,
   sticker:() => `<div class="ph"><h3>Stickers</h3></div><div class="lbl">Doodles</div><div class="grid sm">${DOODLES.map(([k, l]) => `<button class="card" data-shape="${k}" aria-label="${l}" title="${l}"><svg viewBox="-30 -30 60 60" style="height:34px">${shapeSvg(k)}</svg></button>`).join('')}</div>` +
@@ -1101,6 +1152,7 @@ panel.addEventListener('click', ev => {
     fxreset:() => { e.fx = {}; commit(); showPanel(); dirty(); },
     polaroid:() => { e.frame = e.frame === 'polaroid' ? 'none' : 'polaroid'; if (e.frame === 'polaroid' && e.h < e.w * 1.1) { const cy = e.y + e.h / 2; e.h = e.w * 1.18; e.y = cy - e.h / 2; } commit(); showPanel(); dirty(); },
     reblob:() => { e.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
+    fillempty:fillEmpty, clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); save(); },
     retear:() => { P.els.forEach(o => { if (o.t === 'trans') o.seed = Math.floor(Math.random() * 1e4); }); commit(); dirty(); },
     transoff:() => { P.els = P.els.filter(o => o.t !== 'trans'); sel = null; commit(); showPanel(); dirty(); },
     transall:() => { const b = e; P.els = P.els.filter(o => o.t !== 'trans' || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },

@@ -1,5 +1,15 @@
 package app.kainchi.ui
 
+import androidx.compose.foundation.layout.offset
+
+import androidx.compose.ui.graphics.asImageBitmap
+
+import androidx.compose.foundation.Image
+
+import androidx.compose.ui.layout.positionInRoot
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -184,6 +194,7 @@ fun EditorScreen(
             }
         }
         if (!wide) AddMenu(ed, onPick)
+        DragGhost(ed)
     }
     }
     confirm?.let { c ->
@@ -427,6 +438,25 @@ private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPi
 }
 
 private fun openTool(ed: Editor, k: String) { ed.select(null); if (ed.cropMode) ed.setCrop(false); ed.tab = k; if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF }
+
+/** The photo being carried from the tray, following the finger. It tilts and grows once it is over the canvas. */
+@Composable
+private fun DragGhost(ed: Editor) {
+    var root by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() })
+    val id = ed.trayDrag
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(id) { if (id != null) { shown.snapTo(0f); shown.animateTo(1f, spring(dampingRatio = .5f, stiffness = 500f)) } }
+    val over by animateFloatAsState(if (ed.dropHover != null) .82f else if (ed.dropOnCanvas) 1.08f else 1f, spring(dampingRatio = .55f, stiffness = 600f), label = "over")
+    val bmp = id?.let { app.kainchi.data.ImageCache.get(it) } ?: return
+    val size = 96.dp; val half = with(LocalDensity.current) { size.toPx() / 2 }
+    val pos = ed.dragPos - root
+    Surface(shape = RoundedCornerShape(18.dp), shadowElevation = 14.dp, border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
+        modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((pos.x - half).toInt(), (pos.y - half * 1.4f).toInt()) }.size(size)
+            .graphicsLayer { val k = (.6f + .4f * shown.value) * over; scaleX = k; scaleY = k; rotationZ = -6f * shown.value; alpha = shown.value.coerceIn(0f, 1f) }) {
+        Image(bmp.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    }
+}
 
 /** Tool rail on tablets, foldables and desktop windows. */
 @Composable

@@ -108,6 +108,8 @@ data class Project(
     /** asset id -> file name inside the project's asset folder */
     var assets: MutableMap<String, String> = mutableMapOf(),
     var tpl: String? = null,
+    /** Photos brought into the project, in the order they were added, whether placed yet or not. */
+    var tray: MutableList<String> = mutableListOf(),
 ) {
     val fmt get() = FORMATS[format] ?: FORMATS.getValue("portrait")
     val W get() = fmt.w.toFloat()
