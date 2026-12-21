@@ -1,0 +1,121 @@
+package app.kainchi.model
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.random.Random
+
+val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; coerceInputValues = true }
+
+fun uid(): String {
+    val chars = "abcdefghijklmnopqrstuvwxyz0123456789"
+    return (1..8).map { chars[Random.nextInt(chars.length)] }.joinToString("")
+}
+
+/** A size preset. Every slide is [w] x [h] pixels. */
+data class Format(val w: Int, val h: Int, val label: String, val sub: String, val n: Int)
+
+val FORMATS = linkedMapOf(
+    "square" to Format(1080, 1080, "Square", "1:1 carousel", 3),
+    "portrait" to Format(1080, 1350, "Portrait", "4:5 carousel", 3),
+    "story" to Format(1080, 1920, "Story", "9:16 stories", 3),
+    "post" to Format(1080, 1350, "Single post", "one 4:5 image", 1),
+    "wide" to Format(1080, 566, "Landscape", "1.91:1 carousel", 3),
+)
+
+@Serializable
+data class Bg(
+    var type: String = "solid",          // solid | linear | aurora
+    var c: MutableList<String> = mutableListOf("#f6f1ea", "#ffd6e0", "#c1f0e8", "#d4c1ff"),
+    var angle: Float = 30f,
+    var seed: Int = 7,
+    var pat: String = "none",            // none | grain | dots | grid | lines | stripes
+    var pc: String = "#000000",
+    var po: Float = .12f,
+    var img: String? = null,
+    var stops: Int? = null,
+)
+
+/**
+ * One thing on the canvas. Like the web app, a single class holds the fields of every kind:
+ * t = img (photo or empty frame), text, sticker (emoji) or shape (doodle).
+ */
+@Serializable
+data class El(
+    var id: String = "",
+    var t: String = "img",
+    var x: Float = 0f, var y: Float = 0f, var w: Float = 100f, var h: Float = 100f,
+    var r: Float = 0f,
+    var op: Float = 1f,
+    var lock: Boolean = false,
+    var flip: Boolean = false,
+    var shadow: Boolean = false,
+    /** Stretches across the whole strip when slides are added or removed. */
+    var sp: Int = 0,
+    var spm: Float = 0f,
+    // photo
+    var src: String? = null,
+    var mask: String = "rect",
+    var rad: Float = 0f,
+    var bw: Float = 0f,
+    var bc: String = "#ffffff",
+    var cz: Float = 1f, var cx: Float = 0f, var cy: Float = 0f,
+    var fp: String = "none",
+    var fx: MutableMap<String, Float> = mutableMapOf(),
+    var frame: String = "none",
+    var fc: String? = null,
+    // text
+    var text: String = "",
+    var font: String = "Inter",
+    var fs: Float = 80f,
+    var color: String = "#111111",
+    var al: String = "center",
+    var bold: Boolean = true,
+    var it: Boolean = false,
+    var lh: Float = 1.15f,
+    var ls: Float = 0f,
+    var up: Boolean = false,
+    var bg: String? = null,
+    var bgm: String = "none",
+    var sw: Float = 0f,
+    var sc: String = "#000000",
+    var sh: String = "none",
+    var hollow: Boolean = false,
+    // sticker
+    var emoji: String = "",
+    // shape
+    var shape: String = "rect",
+    var fill: String? = "#ffd23f",
+    var fill2: String? = null,
+    var seed: Int = 1,
+)
+
+@Serializable
+data class Project(
+    var id: String = uid(),
+    var name: String = "Untitled",
+    var format: String = "portrait",
+    var n: Int = 3,
+    var created: Long = System.currentTimeMillis(),
+    var updated: Long = System.currentTimeMillis(),
+    var bg: Bg = Bg(),
+    var els: MutableList<El> = mutableListOf(),
+    /** asset id -> file name inside the project's asset folder */
+    var assets: MutableMap<String, String> = mutableMapOf(),
+    var tpl: String? = null,
+) {
+    val fmt get() = FORMATS[format] ?: FORMATS.getValue("portrait")
+    val W get() = fmt.w.toFloat()
+    val H get() = fmt.h.toFloat()
+    val TW get() = W * n
+}
+
+/** The part of a project that undo and redo track. */
+@Serializable
+data class Snap(val format: String, val n: Int, val bg: Bg, val els: List<El>, val tpl: String? = null)
+
+fun newProject(format: String): Project {
+    val f = FORMATS.getValue(format)
+    return Project(name = "Untitled " + f.label.lowercase(), format = format, n = f.n)
+}
+
+fun El.copyDeep(): El = json.decodeFromString(El.serializer(), json.encodeToString(El.serializer(), this))

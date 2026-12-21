@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers class app.kainchi.** { *** Companion; }
+-keepclasseswithmembers class app.kainchi.** { kotlinx.serialization.KSerializer serializer(...); }
