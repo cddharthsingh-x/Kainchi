@@ -263,6 +263,12 @@ function drawImg(ctx, e, ph, hi){
     const f = filterOf(e);
     if (f.gr) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = f.gr / 100 * .7; ctx.fillStyle = grain(ctx); ctx.fillRect(-w / 2, -h / 2, w, h); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
     if (f.vi) { const g = ctx.createRadialGradient(0, 0, Math.min(w, h) * .3, 0, 0, Math.hypot(w, h) / 2); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${f.vi / 100 * .8})`); ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h); }
+  } else if (ph === 'sample') {
+    const SG = [['#ffd6a5','#ff7d5a'],['#bdf5e2','#3fa58b'],['#ffd6e8','#ff6fae'],['#cfe3ff','#4e7cf6'],['#fff1b8','#ffb547'],['#e6d8ff','#8e6cff']];
+    const k = [...String(e.x | 0) + (e.y | 0)].reduce((a, c) => a + c.charCodeAt(0), 0) % SG.length, g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    g.addColorStop(0, SG[k][0]); g.addColorStop(1, SG[k][1]); ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(w * .2, -h * .15, Math.min(w, h) * .14, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.moveTo(-w / 2, h / 2); ctx.lineTo(-w * .1, -h * .05); ctx.lineTo(w * .15, h * .2); ctx.lineTo(w * .3, h * .05); ctx.lineTo(w / 2, h / 2); ctx.fill();
   } else if (ph) {
     ctx.fillStyle = 'rgba(120,110,130,.28)'; ctx.fillRect(-w / 2, -h / 2, w, h);
     const s = Math.min(w, h) * .14; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = Math.max(3, s * .12); ctx.lineCap = 'round';
@@ -319,9 +325,10 @@ function fitView(slide, keep){
   view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
   if (slide == null) {
     const all = (sw - 32) / TW();
-    if (all * H() > 120 && P.n > 1) { view.z = Math.min(view.z, all); view.oy = padT + (sh - padT - padB - H() * view.z) / 2; }
-    view.ox = (sw - TW() * view.z) / 2;
-    if (TW() * view.z > sw) view.ox = 16;
+    if (P.n > 1 && all * H() >= (sh - padT - padB) * .4) view.z = Math.min(view.z, all);
+    else if (P.n > 1) view.z = Math.min(zH, sw * .8 / W());
+    view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
+    view.ox = TW() * view.z > sw ? 16 : (sw - TW() * view.z) / 2;
   } else view.ox = sw / 2 - (slide + .5) * W() * view.z;
   clampView(); dirty();
 }
@@ -365,6 +372,9 @@ function render(){
     ctx.restore();
   }
   $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`;
+  $('#pmeta').textContent = `${fmt().label} · ${P.n} ${P.n > 1 ? 'slides' : 'slide'} · ${W()}×${H()}`;
+  const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag;
+  if (sc.hidden === show) sc.hidden = !show;
 }
 function handles(e){
   const px = 1 / view.z, hs = [['br', e.w / 2, e.h / 2], ['rot', 0, -e.h / 2 - 34 * px]];
@@ -719,6 +729,7 @@ function askConfirm(msg, yes){
 
 /* ================= Panels ================= */
 const ICONS = {
+  spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
   photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
   text:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', sticker:'<path d="M20 12a8 8 0 11-8-8h8z"/><path d="M9 14s1 2 3 2 3-2 3-2M9 10h.01M15 10h.01"/>',
   shape:'<circle cx="8" cy="8" r="4"/><path d="M13 21l4-8 4 8z"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
@@ -731,7 +742,7 @@ const ICONS = {
   center:'<path d="M12 3v18M7 8h10M5 16h14"/>',
 };
 const ic = (k, s = 22) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[k]}</svg>`;
-const TOOLS = [['photo','Photos'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['bg','Background'],['tpl','Templates'],['canvas','Canvas']];
+const TOOLS = [['photo','Photos'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
 function drawTools(){ $('#tools').innerHTML = TOOLS.map(([k, l]) => `<button class="tool${tab === k && !sel ? ' on' : ''}" data-tool="${k}">${ic(k)}<span>${l}</span></button>`).join(''); }
 $('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; tab = tab === k && window.innerWidth < 900 ? null : k; showPanel(); dirty(); });
 
@@ -741,7 +752,7 @@ const seg = (k, cur, opts, scope = '') => `<div class="seg">${opts.map(([v, l]) 
 
 function showPanel(){
   drawTools(); const el = $('#panel'), e = selEl();
-  el.innerHTML = e ? editPanel(e) : tab ? PANELS[tab]() : '';
+  el.innerHTML = e || tab ? `<button class="grab" data-act="closepanel" aria-label="Close panel"></button>` + (e ? editPanel(e) : PANELS[tab]()) : '';
   if (e && e.t === 'text') { const t = $('#tText'); if (t) t.value = e.text; }
 }
 function syncPanelLive(){ const e = selEl(); if (!e) return; const r = $('#panel input[data-k="r"]'); if (r) { r.value = Math.round(e.r || 0); r.nextElementSibling.textContent = Math.round(e.r || 0); } }
@@ -781,8 +792,8 @@ const tplCache = {};
 function tplThumb(t){
   const key = t.k + P.format + P.n; if (tplCache[key]) return tplCache[key];
   const save = {bg:clone(P.bg), els:P.els, n:P.n, lay:clone(lay)}; P.els = []; if (t.k === 'ba' && P.n < 2) P.n = 2;
-  t.fn(); const s = 120 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 120;
-  const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:true});
+  t.fn(); const s = 240 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 240;
+  const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'sample'});
   P.bg = save.bg; P.els = save.els; P.n = save.n; lay = save.lay;
   return tplCache[key] = c.toDataURL('image/jpeg', .7);
 }
@@ -863,6 +874,7 @@ panel.addEventListener('click', ev => {
     shuffle:() => { const p = PALETTES[Math.floor(Math.random() * PALETTES.length)].slice().sort(() => Math.random() - .5); P.bg.c = p; P.bg.seed = Math.floor(Math.random() * 1e4); if (P.bg.type === 'solid') P.bg.type = Math.random() < .5 ? 'aurora' : 'linear'; P.bg.angle = Math.floor(Math.random() * 12) * 30; commit(); showPanel(); dirty(); },
     reseed:() => { P.bg.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
     nplus:() => setN(P.n + 1), nminus:() => setN(P.n - 1), ins:() => insertSlide(curSlide() + 1), rem:() => removeSlide(curSlide()),
+    closepanel:() => { if (sel) select(null); else { tab = null; showPanel(); } },
     del, dup, desel:() => select(null), lock:() => { e.lock = !e.lock; commit(); showPanel(); dirty(); },
     replace:() => pickPhotos(e.src ? 'replace:' + e.id : e.id), crop:() => setCrop(!cropMode),
     flip:() => { e.flip = !e.flip; commit(); dirty(); },
@@ -947,10 +959,10 @@ async function openExport(){
     sheet.innerHTML = `<div class="ph"><h3>Export ${P.n} ${P.n > 1 ? 'slides' : 'image'}</h3><button class="ib" data-x="close" aria-label="Close">${ic('x')}</button></div>
       <div class="thumbs">${urls.map((u, i) => `<img src="${u}" alt="Slide ${i + 1}">`).join('')}</div>
       <div class="row">${seg('t', type, [['image/jpeg','JPG'],['image/png','PNG']])}<span class="note" style="margin:0">${W()} × ${H()} px each, in posting order</span></div>
-      <div class="row" style="flex-direction:column;align-items:stretch">
-        ${canShare ? `<button class="btn p" data-ex="share">Share to Instagram or another app</button>` : ''}
-        <button class="btn ${canShare ? '' : 'p'}" data-ex="each">Save ${P.n > 1 ? 'all slides' : 'image'}</button>
-        ${P.n > 1 ? `<button class="btn" data-ex="zip">Save as one .zip</button><button class="btn" data-ex="strip">Save the full panorama</button>` : ''}
+      <div class="exopts">
+        ${canShare ? `<button class="btn p" data-ex="share">Share to Instagram<small>or any app</small></button>` : ''}
+        <button class="btn ${canShare ? '' : 'p'}" data-ex="each">Save ${P.n > 1 ? 'all slides' : 'image'}<small>${P.n} ${P.n > 1 ? 'files' : 'file'}</small></button>
+        ${P.n > 1 ? `<button class="btn" data-ex="zip">Save as one .zip<small>easy to send</small></button><button class="btn" data-ex="strip">Save the full panorama<small>one wide image</small></button>` : ''}
       </div>
       <p class="note">${canShare ? 'On your phone, Share opens Instagram with every slide already in order.' : 'Tip: open Kainchi on your phone to share slides straight to Instagram.'}</p>`;
     sheet.onclick = async ev => {
@@ -968,7 +980,7 @@ async function openExport(){
 }
 async function openPreview(){
   select(null);
-  const m = modal(`<div class="sheet" style="background:transparent;padding:0;width:min(400px,100%)"><p class="note" style="text-align:center">Rendering…</p></div>`);
+  const m = modal(`<div class="sheet bare" style="background:transparent;border:0;box-shadow:none;padding:0;width:min(400px,100%)"><p class="note" style="text-align:center">Rendering…</p></div>`);
   const blobs = await renderSlides('image/jpeg', .85), urls = blobs.map(b => URL.createObjectURL(b)); m._urls = urls;
   const story = P.format === 'story';
   const sheet = m.querySelector('.sheet'); if (!sheet) return;
@@ -989,17 +1001,35 @@ async function openPreview(){
 }
 
 /* ================= Home ================= */
-function shapeIcon(f){ const n = Math.min(f.n, 3), h = 56, w = h * f.w / f.h; return `<div class="shape">${Array.from({length:n}, () => `<span style="width:${Math.min(w, 40)}px;height:${Math.min(w, 40) * f.h / f.w}px"></span>`).join('')}</div>`; }
+function shapeIcon(f){ const n = Math.min(f.n, 3), mw = n === 1 ? 50 : 38, w = Math.min(mw, 56 * f.w / f.h); return `<div class="shape">${Array.from({length:n}, () => `<span style="width:${w}px;height:${Math.min(64, w * f.h / f.w)}px"></span>`).join('')}</div>`; }
+const BENTO = [
+  ['layout','Seamless carousels','Photos, text and stickers can cross slide edges, so the swipe looks like one long picture.','w'],
+  ['photo','Collage layouts','Grids for one slide, or layouts that span every slide.'],
+  ['bg','Film filters','Warm, film, noir, golden and more, with sliders to fine-tune.'],
+  ['text','Text that pops','14 fonts with glow, outline, highlight and retro styles.'],
+  ['sticker','Stickers and tape','Emoji, sparkles, arrows, blobs and washi tape.'],
+  ['canvas','Posts, stories, carousels','Square, 4:5, 9:16 stories and landscape, up to 20 slides.','w'],
+];
 async function showHome(){
   if (P) await saveNow();
   P = null; sel = null; $('#editor').hidden = true; $('#home').hidden = false;
-  $('#starts').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button class="start" data-new="${k}">${shapeIcon(f)}<b>${f.label}</b><small>${f.sub}</small></button>`).join('');
+  $('#starts').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button class="start" data-new="${k}"><span class="go">${ic('up', 14).replace('M12 19V5M5 12l7-7 7 7', 'M7 17L17 7M8 7h9v9')}</span>${shapeIcon(f)}<b>${f.label}</b><small>${f.sub}</small></button>`).join('');
   const all = ((await dbAll()) || []).sort((a, b) => b.updated - a.updated);
-  $('#projects').innerHTML = all.length ? all.map(p => `<div class="proj"><button class="open" data-open="${esc(p.id)}"><img alt="" src="${p.thumb && p.thumb.startsWith('data:image/') ? p.thumb : ''}"><div class="meta"><b>${esc(p.name)}</b><small>${p.n} ${p.n > 1 ? 'slides' : 'slide'} · ${new Date(p.updated).toLocaleDateString()}</small></div></button><button class="del" data-delp="${esc(p.id)}" aria-label="Delete project">${ic('trash', 18)}</button></div>`).join('') : `<div class="empty">Nothing yet. Pick a size above to start your first carousel.</div>`;
+  $('#recent').hidden = !all.length;
+  $('#projects').innerHTML = all.map(p => `<div class="proj"><button class="open" data-open="${esc(p.id)}"><img alt="" src="${p.thumb && p.thumb.startsWith('data:image/') ? p.thumb : ''}"><div class="meta"><b>${esc(p.name)}</b><small>${p.n} ${p.n > 1 ? 'slides' : 'slide'} · ${ago(p.updated)}</small></div></button><button class="del" data-delp="${esc(p.id)}" aria-label="Delete project">${ic('trash', 18)}</button></div>`).join('');
+  if (!$('#htpls').children.length) {
+    P = newProject('portrait');
+    $('#htpls').innerHTML = TEMPLATES.map(t => `<button class="htpl" data-htpl="${t.k}"><img alt="" src="${tplThumb(t)}"><div><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></div></button>`).join('');
+    P = null;
+  }
+  $('#bento').innerHTML = BENTO.map(([i, t, d, w]) => `<div class="${w || ''}"><span class="ico">${ic(i)}</span><b>${t}</b>${d}</div>`).join('');
 }
+function ago(t){ const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); }
 $('#home').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   if (b.dataset.new) openProject(newProject(b.dataset.new), true);
+  if (b.dataset.htpl) { openProject(newProject('portrait'), true); const t = TEMPLATES.find(x => x.k === b.dataset.htpl); requestAnimationFrame(() => requestAnimationFrame(() => applyTemplate2(t))); }
+  if (b.dataset.jump) document.getElementById(b.dataset.jump).scrollIntoView({behavior:'smooth'});
   if (b.dataset.open) { const p = await dbGet(b.dataset.open); if (p) openProject(p); }
   if (b.dataset.delp) askDelete(b.dataset.delp);
 });
@@ -1012,13 +1042,18 @@ function openProject(p, isNew){
   for (const k of Object.keys(imgs)) delete imgs[k]; fcache.clear();
   Object.keys(P.assets).forEach(loadImg);
   $('#home').hidden = true; $('#editor').hidden = false; $('#pname').value = P.name;
-  tab = isNew ? 'tpl' : null; if (isNew && window.innerWidth < 900) tab = 'tpl';
+  tab = null;
   undoBtns(); resize(); requestAnimationFrame(() => { fitIfNeeded(); showPanel(); });
   if (isNew) saveNow();
 }
 
 /* ================= Wiring ================= */
 let toastT; function toast(msg){ let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+$('#startcard').innerHTML = `<h3>What are we making?</h3><p>Pick a starting point. You can change everything later.</p><div class="opts">
+  <button class="o" data-sc="tpl"><span class="ic">${ic('spark')}</span><span><b>Use a template</b><small>Ready-made designs, just add photos</small></span></button>
+  <button class="o" data-sc="layout"><span class="ic">${ic('layout')}</span><span><b>Pick a collage layout</b><small>Frames across one or all slides</small></span></button>
+  <button class="o" data-sc="photo"><span class="ic">${ic('photo')}</span><span><b>Add photos</b><small>Drop them in and arrange freely</small></span></button></div>`;
+$('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
 $('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
 $('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
 $('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView();

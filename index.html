@@ -5,7 +5,7 @@
 <title>Kainchi</title>
 <meta name="claude:search" content="Kainchi is a mobile-first editor for making Instagram carousels, collages, posts and stories. You lay out photos, text, stickers and shapes on one long canvas that is cut into seamless swipeable slides, then export each slide as an image. It has collage layouts, photo filters, gradient backgrounds, templates and an Instagram-style preview, similar in genre to carousel and collage maker apps.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#141218">
+<meta name="theme-color" content="#09090d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,37 +14,64 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=Unbounded:wght@800&family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=Anton&family=Bebas+Neue&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;700&family=Permanent+Marker&family=Pacifico&family=Space+Grotesk:wght@400;700&family=Archivo+Black&family=Shrikhand&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@400;600&family=Unbounded:wght@700;800&family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=Anton&family=Bebas+Neue&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;700&family=Permanent+Marker&family=Pacifico&family=Space+Grotesk:wght@400;700&family=Archivo+Black&family=Shrikhand&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <!-- Home -->
 <main id="home">
-  <section class="hero">
-    <div class="strips" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-    <div class="in">
-      <h1 class="logo">Kainchi</h1>
-      <p>Design one long canvas, cut it into seamless slides, and post a carousel that swipes like a single picture.</p>
-    </div>
-  </section>
+  <div class="hbar">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i></span>Kainchi</div>
+    <span class="sp"></span>
+    <button class="btn s p" data-new="portrait">New carousel</button>
+  </div>
   <div class="wrap">
-    <h2>Start something new</h2>
-    <div class="starts" id="starts"></div>
-    <h2>Your projects</h2>
-    <div class="projects" id="projects"></div>
-    <h2>What you can do</h2>
-    <ul class="feats">
-      <li><b>Seamless carousels.</b> Photos and text can cross slide edges, so the swipe feels continuous.</li>
-      <li><b>Collage layouts.</b> Per-slide grids and layouts that span several slides.</li>
-      <li><b>Filters and frames.</b> Film-style presets, fine sliders, polaroid frames, circle, arch and heart masks.</li>
-      <li><b>Text that pops.</b> 14 fonts, outlines, glow, highlight pills and letter spacing.</li>
-      <li><b>Stickers and tape.</b> Emoji, sparkles, washi tape, arrows and blobs.</li>
-      <li><b>Backgrounds.</b> Solid, gradient, aurora blends, a photo across all slides, grain and patterns.</li>
-      <li><b>Stories too.</b> 9:16 story sequences, square posts and landscape.</li>
-      <li><b>Share straight out.</b> Preview like Instagram, then share or save every slide in order.</li>
-    </ul>
-    <p class="note">Projects stay on this device only.</p>
+    <section class="hero">
+      <div>
+        <span class="pill"><b>NEW</b> Seamless carousels, collages and stories</span>
+        <h1>Cut once.<br><span class="gt">Swipe forever.</span></h1>
+        <p class="lead">Design on one long canvas. Kainchi slices it into slides that flow into each other when your friends swipe.</p>
+        <div class="ctas">
+          <button class="btn l p" data-new="portrait">Start creating</button>
+          <button class="btn l" data-jump="tplsec">Browse templates</button>
+        </div>
+        <div class="stats"><span><b>20</b>slides per post</span><span><b>18</b>collage layouts</span><span><b>12</b>film filters</span></div>
+      </div>
+      <div class="mock" aria-hidden="true">
+        <div class="phone">
+          <span class="notch"></span>
+          <div class="ighead"><i></i>you</div>
+          <div class="win"><div class="reel"><div class="scene"></div><span class="ph1"></span><span class="ph2"></span><span class="ph3"></span><span class="hand">best weekend</span><span class="big">GOLDEN HOUR</span></div></div>
+          <div class="dotsm"><i></i><i></i><i></i></div>
+          <div class="igact"><i></i><i></i><i></i></div>
+          <div class="igl"></div><div class="igl s"></div>
+        </div>
+        <div class="float a"><em>✂</em>Auto-sliced into 3</div>
+        <div class="float b"><em>↗</em>Shared to Instagram</div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sh"><h2>Start with a size</h2><small>Change it any time</small></div>
+      <div class="starts" id="starts"></div>
+    </section>
+
+    <section class="sec" id="recent">
+      <div class="sh"><h2>Your projects</h2><small>Saved on this device</small></div>
+      <div class="projects" id="projects"></div>
+    </section>
+
+    <section class="sec" id="tplsec">
+      <div class="sh"><h2>Templates</h2><small>Tap one to start</small></div>
+      <div class="hscroll" id="htpls"></div>
+    </section>
+
+    <section class="sec">
+      <div class="sh"><h2>Everything you need</h2></div>
+      <div class="bento" id="bento"></div>
+    </section>
+    <p class="foot">Made with Kainchi. Your photos never leave your phone.</p>
   </div>
 </main>
 
@@ -52,9 +79,9 @@
 <div id="editor" hidden>
   <header class="top">
     <button class="ib" id="bHome" aria-label="Back to projects"><svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
-    <input id="pname" aria-label="Project name" maxlength="40">
-    <button class="ib" id="bUndo" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
-    <button class="ib" id="bRedo" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></svg></button>
+    <div class="namebox"><input id="pname" aria-label="Project name" maxlength="40"><small id="pmeta"></small></div>
+    <div class="grp"><button class="ib" id="bUndo" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
+    <button class="ib" id="bRedo" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></svg></button></div>
     <button class="ib" id="bPreview" aria-label="Preview" title="Preview"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
     <button class="btn p" id="bExport">Export</button>
   </header>
@@ -66,6 +93,7 @@
       <button id="nNext" aria-label="Next slide"><svg class="i" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
       <button id="nFit" aria-label="Fit all slides"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
+    <div class="startcard" id="startcard" hidden></div>
     <div class="hint" id="hint">Drag empty space to scroll. Pinch to zoom.</div>
   </div>
   <section id="panel" aria-live="polite"></section>
