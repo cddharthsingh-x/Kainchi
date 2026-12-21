@@ -1,0 +1,32 @@
+# Kainchi
+
+Kainchi is a web app for making Instagram carousels, collages, posts and stories. You design on one long canvas, Kainchi cuts it into seamless slides, and the swipe looks like one continuous picture.
+
+## Features
+
+- Carousels of 1 to 20 slides in square (1:1), portrait (4:5), story (9:16) or landscape (1.91:1) size
+- Photos, text and stickers can cross slide edges, with snapping guides at each seam
+- 12 single-slide collage layouts and 6 layouts that span all slides (panorama, bridge, stagger, hero spill, ribbon, steps)
+- 12 photo filters plus sliders for brightness, contrast, saturation, warmth, fade, vignette and grain
+- Photo shapes (circle, arch, heart, star, blob, hex), polaroid frames, borders and shadows
+- 14 fonts and 10 text styles, including highlight, outline, neon glow and retro offset
+- Emoji stickers, doodles and washi tape
+- Solid, gradient and aurora backgrounds, a photo stretched across every slide, and grain or pattern textures
+- 8 starter templates, undo and redo, and automatic saving on your device
+- Instagram-style preview, then export as JPG or PNG slides, a .zip, or one panorama image. On phones, Share sends every slide to Instagram in order.
+
+## Install on your phone
+
+Open the site in Chrome on Android, tap the ⋮ menu, then tap **Add to Home screen**. On iPhone, open it in Safari, tap Share, then tap **Add to Home Screen**.
+
+## Run it locally
+
+There's no build step. Serve the folder with any static web server:
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+Projects are stored in the browser's IndexedDB and never leave the device.
