@@ -10,7 +10,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import app.kainchi.model.Dims
+import app.kainchi.model.EDGES
+import app.kainchi.model.TRANS
+import app.kainchi.model.transEl
 import app.kainchi.data.ImageCache
 import app.kainchi.data.ProjectMeta
 import app.kainchi.data.Store
@@ -98,5 +104,41 @@ class ScreenshotTest {
         rule.waitForIdle(); shot("editor-added")
         rule.runOnIdle { ed.select(null); ed.tab = "bg" }
         rule.waitForIdle(); shot("editor-bg")
+    }
+
+    private fun fillPhotos(p: app.kainchi.model.Project, tag: String) {
+        var i = 0
+        for (e in p.els) if (e.t == "img") { val id = "ph$tag$i"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[i % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg"; e.src = id; i++ }
+    }
+
+    @Test fun transitions() {
+        for (k in listOf("torn", "zine")) {
+            val p = newProject("portrait"); p.n = 3; buildTemplate(p, TEMPLATES.first { it.k == k }); fillPhotos(p, k)
+            save(Render.renderBitmap(p, { ImageCache.get(it) }, .3f, 0f, p.TW, Ph.NONE), "strip-$k")
+        }
+        // every transition style, one per seam
+        val p = newProject("portrait"); p.n = TRANS.size + 1; buildTemplate(p, TEMPLATES.first { it.k == "bleed" }); fillPhotos(p, "all")
+        TRANS.forEachIndexed { i, (k, _) -> p.els += transEl(k, i + 1, Dims(p.W, p.H, p.n), 40 + i) }
+        save(Render.renderBitmap(p, { ImageCache.get(it) }, .2f, 0f, p.TW, Ph.NONE), "strip-trans")
+        // photo edges
+        val q = newProject("square"); q.n = 2; buildTemplate(q, TEMPLATES.first { it.k == "grid4" }); fillPhotos(q, "edge"); q.bg.c[0] = "#2b2d42"
+        q.els.filter { it.t == "img" }.forEachIndexed { i, e -> e.edge = EDGES[1 + i % 5].first; e.shadow = true; e.seed = 9 + i }
+        save(Render.renderBitmap(q, { ImageCache.get(it) }, .3f, 0f, q.TW, Ph.NONE), "strip-edges")
+
+        val ep = newProject("portrait"); buildTemplate(ep, TEMPLATES.first { it.k == "torn" }); fillPhotos(ep, "ed")
+        val ed = Editor(ep, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        shot("editor-torn")
+        rule.runOnIdle { ed.tab = "trans" }
+        rule.waitForIdle(); shot("editor-trans")
+        rule.runOnIdle { ed.applyTrans("scallop") }
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle(); shot("editor-trans2")
+        rule.runOnIdle { ed.select(ep.els.first { it.t == "trans" }.id) }
+        rule.waitForIdle(); shot("editor-trans-selected")
+        rule.runOnIdle { ed.select(null); ed.tab = null }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Add").performClick()
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle(); shot("editor-addmenu")
     }
 }

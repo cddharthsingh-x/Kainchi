@@ -296,23 +296,78 @@ object Render {
         }
     }
 
+    /* ---------------- Torn edges and transitions (same maths as the web app) ---------------- */
+    /** Points along an edge of length [len], each with an inward offset in [0, a]. */
+    fun edgePts(kind: String, len: Float, a: Float, seed: Int): List<FloatArray> {
+        val r = rng(seed); val p = ArrayList<FloatArray>()
+        when (kind) {
+            "zigzag" -> { val s = max(4f, a * .7f); var t = 0f; var i = 0; while (t < len) { p += floatArrayOf(t, if (i % 2 == 1) a else 0f); t += s; i++ } }
+            "wave" -> { val per = max(16f, a * 4); var t = 0f; while (t < len) { p += floatArrayOf(t, a / 2 * (1 + sin(2 * PI.toFloat() * t / per))); t += 4f } }
+            "scallop" -> { val per = max(12f, a * 2.2f); var t = 0f; while (t < len) { val u = t % per / per; p += floatArrayOf(t, a * (1 - sin(PI.toFloat() * u))); t += per / 10 } }
+            "deckle" -> { var off = a / 2; var t = 0f; while (t < len) { off = (off + (r() - .5f) * a * .5f).coerceIn(a * .2f, a * .8f); p += floatArrayOf(t, off); t += 3 + r() * 5 } }
+            "brush" -> { var off = a * .25f; var t = 0f; while (t < len) { off = (off + (r() - .5f) * a * .4f).coerceIn(0f, a * .5f); p += floatArrayOf(t, if (r() < .06f) a else off); t += 3 + r() * 6 } }
+            else -> { var off = a / 2; var t = 0f; while (t < len) { off = (off + (r() - .5f) * a * .9f).coerceIn(0f, a); if (r() < .12f) off = (off + (if (r() < .5f) -1 else 1) * a * .8f).coerceIn(0f, a); p += floatArrayOf(t, off); t += 6 + r() * 14 } }
+        }
+        p += floatArrayOf(len, if (p.isEmpty()) 0f else p.last()[1])
+        return p
+    }
+
+    /** A vertical strip w × h with both long sides cut. */
+    fun stripPath(kind: String, w: Float, h: Float, a: Float, seed: Int): Path {
+        val pth = Path(); var first = true
+        for (q in edgePts(kind, h, a, seed)) { val x = w / 2 - q[1]; val y = -h / 2 + q[0]; if (first) pth.moveTo(x, y) else pth.lineTo(x, y); first = false }
+        val l = edgePts(kind, h, a, seed + 1)
+        for (i in l.indices.reversed()) pth.lineTo(-w / 2 + l[i][1], -h / 2 + l[i][0])
+        pth.close(); return pth
+    }
+
+    /** A w × h rectangle whose sides listed in [sides] (t, r, b, l) are cut. */
+    fun edgeRect(kind: String, w: Float, h: Float, a: Float, seed: Int, sides: String): Path {
+        val x = -w / 2; val y = -h / 2; val p = Path(); p.moveTo(x, y)
+        if ('t' in sides) for (q in edgePts(kind, w, a, seed)) p.lineTo(x + q[0], y + q[1]) else p.lineTo(x + w, y)
+        if ('r' in sides) for (q in edgePts(kind, h, a, seed + 1)) p.lineTo(x + w - q[1], y + q[0]) else p.lineTo(x + w, y + h)
+        if ('b' in sides) for (q in edgePts(kind, w, a, seed + 2)) p.lineTo(x + w - q[0], y + h - q[1]) else p.lineTo(x, y + h)
+        if ('l' in sides) for (q in edgePts(kind, h, a, seed + 3)) p.lineTo(x + q[1], y + h - q[0]) else p.lineTo(x, y)
+        p.close(); return p
+    }
+
+    fun drawTrans(c: Canvas, e: El) {
+        val k = e.shape; val a = e.amp; val s = if (e.seed == 0) 1 else e.seed
+        c.save(); if (e.flip) c.scale(-1f, 1f)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (e.shadow) p.setShadowLayer(blurRadius(22f), 0f, 6f, withAlpha(0, .3f))
+        if (k == "ripped") {
+            p.color = parseColor(e.fill2 ?: "#d9c3a5"); c.drawPath(stripPath("torn", e.w, e.h, a, s), p)
+            c.drawPath(stripPath("torn", e.w * .6f, e.h, a * .55f, s + 7), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseColor(e.fill ?: "#ffffff") })
+        } else {
+            p.color = parseColor(e.fill ?: "#ffffff"); c.drawPath(stripPath(k, e.w, e.h, a, s), p)
+        }
+        c.restore()
+    }
+
     /* ---------------- Photos ---------------- */
     private val SG = listOf("#ffd6a5" to "#ff7d5a", "#bdf5e2" to "#3fa58b", "#ffd6e8" to "#ff6fae", "#cfe3ff" to "#4e7cf6", "#fff1b8" to "#ffb547", "#e6d8ff" to "#8e6cff")
 
     private fun drawImg(c: Canvas, e: El, ph: Ph, images: Images) {
         var w = e.w; var h = e.h; var cy = 0f
         val anti = Paint(Paint.ANTI_ALIAS_FLAG)
+        val ed = e.edge != "none" && e.frame != "polaroid" && e.mask == "rect"
+        val es = if (e.seed <= 1) 5 else e.seed
         if (e.frame == "polaroid") {
             val sp = Paint(anti).apply { color = parseColor(e.fc ?: "#ffffff"); setShadowLayer(blurRadius(w * .04f), 0f, w * .015f, withAlpha(0, .28f)) }
             c.drawPath(path("rect", w, h, w * .01f), sp)
             val pad = w * .055f
             w = e.w - pad * 2; h = e.h - pad - w * .25f; cy = -e.h / 2 + pad + h / 2
+        } else if (ed && e.edge == "torn") {
+            // white paper fibres show past the torn photo
+            val m = max(w, h)
+            c.drawPath(edgeRect("torn", w, h, e.ea * .5f, es + 11, e.es), Paint(anti).apply { color = parseColor("#f7f4ee"); if (e.shadow) setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         } else if (e.shadow) {
             val m = max(w, h)
-            c.drawPath(path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
+            c.drawPath(if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         }
         c.save(); c.translate(0f, cy)
-        val pth = path(if (e.frame == "polaroid") "rect" else e.mask, w, h, if (e.frame == "polaroid") 0f else e.rad, 5)
+        val pth = if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(if (e.frame == "polaroid") "rect" else e.mask, w, h, if (e.frame == "polaroid") 0f else e.rad, 5)
         c.save(); c.clipPath(pth)
         val src = e.src?.let { images.get(it) }
         if (src != null) {
@@ -362,6 +417,7 @@ object Render {
         when (e.t) {
             "img" -> drawImg(c, e, ph, images)
             "text" -> drawText(c, e)
+            "trans" -> drawTrans(c, e)
             "sticker" -> {
                 if (e.flip) c.scale(-1f, 1f)
                 val p = Paint(emojiPaint).apply { textSize = max(1f, e.h * .86f) }

@@ -87,6 +87,12 @@ data class El(
     var fill: String? = "#ffd23f",
     var fill2: String? = null,
     var seed: Int = 1,
+    // photo edges: none, torn, deckle, zigzag, wave, scallop; depth; which sides (t, r, b, l)
+    var edge: String = "none",
+    var ea: Float = 24f,
+    var es: String = "tblr",
+    // transition strip (t = "trans"): style in [shape], jag depth
+    var amp: Float = 30f,
 )
 
 @Serializable

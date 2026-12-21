@@ -1,5 +1,7 @@
 package app.kainchi.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.MoreVert
@@ -106,6 +109,7 @@ fun HomeScreen(
     val expanded by remember { derivedStateOf { list.firstVisibleItemIndex == 0 } }
     var askDelete by remember { mutableStateOf<String?>(null) }
     var tcat by remember { mutableStateOf("all") }
+    val seen = remember { mutableSetOf<Int>() }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
@@ -115,7 +119,7 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp), modifier = Modifier.fillMaxSize()) {
-            item {
+            item { Box(Modifier.enterUp(0, seen)) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BrandMark(); Spacer(Modifier.width(12.dp))
                     Text("Kainchi", style = MaterialTheme.typography.headlineSmall, fontFamily = brandDisplay(), modifier = Modifier.weight(1f))
@@ -128,18 +132,18 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
-            item { Hero(onStart = { onNew("portrait") }, onBrowse = { scope.launch { list.animateScrollToItem(if (projects.isEmpty()) 4 else 6) } }) }
+            } }
+            item { Box(Modifier.enterUp(1, seen)) { Hero(onStart = { onNew("portrait") }, onBrowse = { scope.launch { list.animateScrollToItem(if (projects.isEmpty()) 4 else 6) } }) } }
 
-            item { SectionHead("Start with a size", "Change it any time") }
-            item {
+            item { Box(Modifier.enterUp(2, seen)) { SectionHead("Start with a size", "Change it any time") } }
+            item { Box(Modifier.enterUp(3, seen)) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(FORMATS.entries.toList()) { (k, f) -> SizeCard(f) { onNew(k) } }
                 }
-            }
+            } }
             if (projects.isNotEmpty()) {
-                item { SectionHead("Your projects", "Saved on this device") }
-                item {
+                item { Box(Modifier.enterUp(4, seen)) { SectionHead("Your projects", "Saved on this device") } }
+                item { Box(Modifier.enterUp(5, seen)) {
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         projects.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -148,18 +152,20 @@ fun HomeScreen(
                             }
                         }
                     }
-                }
+                } }
             }
-            item { SectionHead("Templates", "Tap one to start") }
-            item {
+            item { Box(Modifier.enterUp(6, seen)) { SectionHead("Templates", "Tap one to start") } }
+            item { Box(Modifier.enterUp(7, seen)) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(TCATS) { (k, l) -> Chip(l, tcat == k) { tcat = k } }
                 }
-            }
-            item {
+            } }
+            item { Box(Modifier.enterUp(8, seen)) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(TEMPLATES.filter { tcat == "all" || it.cat == tcat }, key = { it.k }) { t ->
-                        Surface(onClick = { onTemplate(t.k) }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(232.dp)) {
+                        val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        Surface(onClick = { onTemplate(t.k) }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, interactionSource = src,
+                            modifier = Modifier.animateItem().width(232.dp).pressScale(src)) {
                             Column(Modifier.padding(10.dp)) {
                                 TemplateThumb(t, "portrait", 2, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)))
                                 Text(t.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
@@ -168,13 +174,13 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
-            item { SectionHead("Everything you need", null) }
-            item { Bento() }
-            item {
+            } }
+            item { Box(Modifier.enterUp(9, seen)) { SectionHead("Everything you need", null) } }
+            item { Box(Modifier.enterUp(10, seen)) { Bento() } }
+            item { Box(Modifier.enterUp(11, seen)) {
                 Text("Made with Kainchi. Your photos never leave your phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(24.dp).navigationBarsPadding(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
+            } }
         }
     }
     askDelete?.let { id ->
@@ -221,7 +227,7 @@ private fun Hero(onStart: () -> Unit, onBrowse: () -> Unit) {
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                    listOf("20" to "slides per post", "22" to "templates", "18" to "collage layouts").forEach { (n, l) ->
+                    listOf("20" to "slides per post", "24" to "templates", "18" to "collage layouts").forEach { (n, l) ->
                         Column { Text(n, style = MaterialTheme.typography.titleLarge, color = cs.onPrimaryContainer); Text(l, style = MaterialTheme.typography.labelSmall, color = cs.onPrimaryContainer.copy(alpha = .75f)) }
                     }
                 }
@@ -232,7 +238,8 @@ private fun Hero(onStart: () -> Unit, onBrowse: () -> Unit) {
 
 @Composable
 private fun SizeCard(f: Format, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.width(132.dp)) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, interactionSource = src, modifier = Modifier.width(132.dp).pressScale(src)) {
         Column(Modifier.padding(14.dp)) {
             Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
                 val n = minOf(f.n, 3); val mw = if (n == 1) 46f else 30f; val w = minOf(mw, 56f * f.w / f.h); val h = minOf(64f, w * f.h / f.w)
@@ -251,7 +258,8 @@ private fun SizeCard(f: Format, onClick: () -> Unit) {
 private fun ProjectCard(p: ProjectMeta, modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit) {
     var thumb by remember(p.thumb?.path, p.updated) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(p.thumb?.path, p.updated) { thumb = p.thumb?.let { f -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(f.path) } } }
-    Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, interactionSource = src, modifier = modifier.pressScale(src)) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1.4f).padding(8.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterStart) }
@@ -275,9 +283,10 @@ private val BENTO = listOf(
     BentoItem(Icons.Rounded.Palette, "Film filters", "Warm, film, noir, golden and more, with sliders to fine-tune."),
     BentoItem(Icons.Rounded.TextFields, "Text that pops", "14 fonts with glow, outline, highlight and retro styles."),
     BentoItem(Icons.Rounded.EmojiEmotions, "Stickers and tape", "Emoji, sparkles, arrows, blobs and washi tape."),
+    BentoItem(Icons.Rounded.ContentCut, "Torn paper and more", "Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.", true),
     BentoItem(Icons.Rounded.AspectRatio, "Posts, stories, carousels", "Square, 4:5, 9:16 stories and landscape, up to 20 slides.", true),
 )
-private val BENTO_SHAPES = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Pill, MaterialShapes.Flower, MaterialShapes.Cookie6Sided)
+private val BENTO_SHAPES = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Pill, MaterialShapes.Flower, MaterialShapes.Cookie6Sided, MaterialShapes.SoftBurst)
 
 @Composable
 private fun Bento() {
@@ -302,6 +311,17 @@ private fun Bento() {
             }
         }
     }
+}
+
+/** Rises and fades in once, a little after the item before it. */
+@Composable
+private fun Modifier.enterUp(index: Int, seen: MutableSet<Int>): Modifier {
+    val first = remember { index !in seen }
+    val a = remember { androidx.compose.animation.core.Animatable(if (first) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (first) { seen += index; kotlinx.coroutines.delay(40L + index * 55L); a.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .8f, stiffness = 200f)) }
+    }
+    return this.graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1 - a.value) * 36.dp.toPx() }
 }
 
 @Suppress("unused") private val bold = FontWeight.Bold

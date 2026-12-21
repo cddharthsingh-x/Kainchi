@@ -17,6 +17,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -137,7 +141,13 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val ed = vm.editor
-                AnimatedContent(ed, transitionSpec = { (fadeIn() + scaleIn(initialScale = .96f)) togetherWith fadeOut() }, label = "screen") { cur ->
+                AnimatedContent(ed, transitionSpec = {
+                    // opening a project rises up from the list; going back settles the list into place
+                    val opening = targetState != null
+                    val sp = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = .86f, stiffness = 340f)
+                    if (opening) (slideInVertically(sp) { it / 6 } + fadeIn(tween(240)) + scaleIn(initialScale = .94f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.03f))
+                    else (fadeIn(tween(240)) + scaleIn(initialScale = 1.04f)) togetherWith (slideOutVertically(tween(220)) { it / 6 } + fadeOut(tween(180)))
+                }, label = "screen") { cur ->
                     if (cur == null) HomeScreen(vm.projects, vm.dynamic, vm::changeDynamic, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete, snack)
                     else Box(Modifier.fillMaxSize()) {
                         EditorScreen(cur, onHome = vm::home, onPick = vm::pickPhotos,
