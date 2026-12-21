@@ -1,0 +1,545 @@
+package app.kainchi.editor
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import app.kainchi.data.ImageCache
+import app.kainchi.data.Imported
+import app.kainchi.data.Store
+import app.kainchi.model.El
+import app.kainchi.model.FORMATS
+import app.kainchi.model.L1
+import app.kainchi.model.LS
+import app.kainchi.model.Project
+import app.kainchi.model.Snap
+import app.kainchi.model.TEMPLATES
+import app.kainchi.model.TEXT_PRESETS
+import app.kainchi.model.Template
+import app.kainchi.model.buildTemplate
+import app.kainchi.model.copyDeep
+import app.kainchi.model.extendTemplate
+import app.kainchi.model.frameEl
+import app.kainchi.model.json
+import app.kainchi.model.uid
+import app.kainchi.render.Images
+import app.kainchi.render.Ph
+import app.kainchi.render.Render
+import app.kainchi.render.parseColor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** Things the editor needs from the screen around it. */
+interface EditorHost {
+    fun toast(msg: String)
+    fun pickPhotos(target: String?)
+    fun confirm(title: String, body: String, yes: String, action: () -> Unit)
+}
+
+class Guide(val x: Float? = null, val y: Float? = null)
+
+class Lay(var gap: Float = 16f, var rad: Float = 0f, var margin: Float = 0f, var clear: Boolean = true)
+
+enum class Sheet { MIN, HALF, FULL }
+
+/**
+ * The editor: the project being edited, selection, undo history, the view transform and all canvas gestures.
+ * This mirrors the web app's logic closely so both behave the same. Compose reads [tick] to know when to redraw.
+ */
+class Editor(val p: Project, private val store: Store, private val scope: CoroutineScope, val host: EditorHost) {
+    var tick by mutableIntStateOf(0); private set
+    var sel by mutableStateOf<String?>(null); private set
+    var cropMode by mutableStateOf(false); private set
+    var tab by mutableStateOf<String?>(null)
+    var sheet by mutableStateOf(Sheet.HALF)
+    var focusText by mutableIntStateOf(0)
+    var tcat by mutableStateOf("all")
+    val lay = Lay()
+
+    private val hist = ArrayDeque<String>(); private val fut = ArrayDeque<String>()
+    private var lastSnap = snap()
+    val canUndo get() = tick.let { hist.isNotEmpty() }
+    val canRedo get() = tick.let { fut.isNotEmpty() }
+
+    // view: scene units -> screen pixels
+    var z = .3f; var ox = 0f; var oy = 0f
+    var stageW = 0f; var stageH = 0f; var density = 1f
+    var guides = listOf<Guide>()
+    private var autoFit = true; private var fitArg: Int? = null; private var fitAll = false
+    private var lastFit = ""
+
+    val images = Images { id -> ImageCache.get(id) }
+
+    val W get() = p.W
+    val H get() = p.H
+    val TW get() = p.TW
+    fun selEl(): El? = p.els.find { it.id == sel }
+
+    fun dirty() { tick++ }
+
+    init {
+        lastFit = p.format + p.n
+        loadImages()
+    }
+
+    fun loadImages() {
+        val missing = p.assets.keys.filter { ImageCache.get(it) == null }
+        if (missing.isEmpty()) return
+        scope.launch {
+            for (id in missing) {
+                val f = store.assetFile(p, id) ?: continue
+                val b = withContext(Dispatchers.IO) { store.decode(f, ImageCache.PREVIEW) } ?: continue
+                ImageCache.putPreview(id, b); dirty()
+            }
+        }
+    }
+
+    /* ---------------- Undo / save ---------------- */
+    private fun snap() = json.encodeToString(Snap.serializer(), Snap(p.format, p.n, p.bg, p.els, p.tpl))
+
+    fun commit() {
+        val s = snap(); if (s == lastSnap) return
+        hist.addLast(lastSnap); if (hist.size > 60) hist.removeFirst(); fut.clear(); lastSnap = s; save(); dirty()
+    }
+
+    private fun restore(s: String) {
+        val o = json.decodeFromString(Snap.serializer(), s)
+        p.format = o.format; p.n = o.n; p.bg = o.bg; p.els = o.els.toMutableList(); p.tpl = o.tpl
+        lastSnap = s; if (sel != null && selEl() == null) sel = null
+        fitIfNeeded(); save(); dirty()
+    }
+    fun undo() { if (hist.isEmpty()) return; fut.addLast(lastSnap); restore(hist.removeLast()) }
+    fun redo() { if (fut.isEmpty()) return; hist.addLast(lastSnap); restore(fut.removeLast()) }
+
+    private var saveJob: Job? = null
+    fun save() { saveJob?.cancel(); saveJob = scope.launch { delay(700); saveNow() } }
+
+    suspend fun saveNow() {
+        saveJob?.cancel()
+        p.updated = System.currentTimeMillis()
+        pruneAssets()
+        val text = json.encodeToString(Project.serializer(), p)
+        val thumb = try { thumb() } catch (e: Exception) { null }
+        store.save(p.id, text, thumb, p.assets.values.toSet())
+    }
+
+    private fun pruneAssets() {
+        val used = HashSet<String>()
+        p.els.forEach { e -> e.src?.let { used += it } }; p.bg.img?.let { used += it }
+        for (h in hist + fut) {
+            val s = json.decodeFromString(Snap.serializer(), h)
+            s.els.forEach { e -> e.src?.let { used += it } }; s.bg.img?.let { used += it }
+        }
+        p.assets.keys.retainAll(used)
+    }
+
+    fun thumb() = Render.renderBitmap(p, images, 240f / H, 0f, min(TW, W * 2), Ph.NONE)
+
+    /* ---------------- View ---------------- */
+    fun setStage(w: Float, h: Float, d: Float) {
+        val changed = w != stageW || h != stageH
+        stageW = w; stageH = h; density = d
+        if (changed && w > 0 && h > 0) { if (autoFit) fitView(fitArg, fitAll, keep = true) else clampView(); dirty() }
+    }
+
+    fun fitView(slide: Int? = null, all: Boolean = false, keep: Boolean = false) {
+        if (stageW <= 0) return
+        if (!keep) { autoFit = true; fitArg = slide; fitAll = all }
+        val sw = stageW; val sh = stageH; val padT = 60 * density; val padB = 24 * density
+        val zH = max(.02f, (sh - padT - padB) / H); val zW = max(.02f, (sw - 32 * density) / W)
+        z = min(zH, zW)
+        oy = padT + (sh - padT - padB - H * z) / 2
+        if (slide == null) {
+            val ext = TW + (if (p.n < 20) W * .75f else 0f); val fitAllZ = (sw - 32 * density) / ext
+            if (p.n > 1 && (all || fitAllZ * H >= (sh - padT - padB) * .4f)) z = min(z, fitAllZ)
+            else if (p.n > 1) z = min(zH, sw * .8f / W)
+            z = max(.02f, z); oy = padT + (sh - padT - padB - H * z) / 2
+            ox = if (ext * z > sw) 16 * density else (sw - ext * z) / 2
+        } else ox = sw / 2 - (slide + .5f) * W * z
+        clampView(); dirty()
+    }
+
+    fun clampView() {
+        val sw = stageW; val sh = stageH
+        val tw = (TW + (if (p.n < 20) W * .5f + 60 * density / z else 0f)) * z; val th = H * z; val m = 80 * density
+        ox = if (tw < sw - 2 * m) ox.coerceIn(min(m, sw - m - tw), max(m, sw - m - tw)) else ox.coerceIn(sw - m - tw, m)
+        val lo = min(40 * density, sh - th - 20 * density) - (if (th > sh) th - sh + 60 * density else 0f)
+        val hi = max(40 * density, sh - th - 20 * density) + 40 * density
+        oy = oy.coerceIn(min(lo, hi), max(lo, hi))
+    }
+
+    fun fitIfNeeded() { val k = p.format + p.n; if (k != lastFit) { lastFit = k; fitView() } }
+
+    fun curSlide(): Int = floor((stageW / 2 - ox) / z / W).toInt().coerceIn(0, p.n - 1)
+
+    fun toScene(o: Offset) = Offset((o.x - ox) / z, (o.y - oy) / z)
+
+    class Tile(val x: Float, val y: Float, val w: Float, val h: Float)
+    fun addTile(): Tile { val w = min(W * .5f, 220 * density / z); return Tile(TW + 30 * density / z, 0f, w, H) }
+
+    fun handles(e: El): List<Triple<String, Float, Float>> {
+        val px = density / z
+        val hs = mutableListOf(Triple("br", e.w / 2, e.h / 2), Triple("rot", 0f, -e.h / 2 - 34 * px))
+        if (e.t != "sticker") hs += Triple("mr", e.w / 2, 0f)
+        if (e.t == "img" || e.t == "shape") hs += Triple("mb", 0f, e.h / 2)
+        return hs
+    }
+
+    private fun toLocal(e: El, s: Offset): Offset {
+        val cx = e.x + e.w / 2; val cy = e.y + e.h / 2; val a = -e.r * DEG; val dx = s.x - cx; val dy = s.y - cy
+        return Offset(dx * cos(a) - dy * sin(a), dx * sin(a) + dy * cos(a))
+    }
+    private fun hitEl(e: El, s: Offset, pad: Float = 0f): Boolean { val l = toLocal(e, s); return abs(l.x) <= e.w / 2 + pad && abs(l.y) <= e.h / 2 + pad }
+    private fun hitHandle(e: El, s: Offset): String? {
+        if (e.lock) return null
+        val l = toLocal(e, s); val r = 22 * density / z
+        return handles(e).firstOrNull { (_, hx, hy) -> hypot(l.x - hx, l.y - hy) < r }?.first
+    }
+    private fun hitTest(s: Offset): El? = p.els.lastOrNull { hitEl(it, s, 4 * density / z) }
+
+    /* ---------------- Gestures ---------------- */
+    private class Drag(
+        val kind: String, val s0: Offset = Offset.Zero, val p0: Offset = Offset.Zero, val el0: El? = null,
+        val h: String? = null, val ox0: Float = 0f, val oy0: Float = 0f, val z0: Float = 0f,
+        val target: String = "", val d0: Float = 0f, val a0: Float = 0f, val m0: Offset = Offset.Zero,
+        var moved: Boolean = false, var changed: Boolean = false, val tapEmpty: Boolean = false,
+    )
+    private val ptrs = LinkedHashMap<Long, Offset>()
+    private var drag: Drag? = null
+    private var lastTapT = 0L; private var lastTapId: String? = null
+    val dragging get() = drag != null
+
+    /** Shrinks the panel when the person starts working on the canvas. */
+    var onCanvasWork: () -> Unit = {}
+
+    fun pointerDown(id: Long, pt: Offset) {
+        ptrs[id] = pt
+        if (ptrs.size == 2) {
+            val (a, b) = ptrs.values.toList(); val e = selEl(); val d = drag
+            val onEl = d != null && (d.kind == "move" || d.kind == "crop") && e != null && !e.lock
+            drag = Drag("pinch", target = if (onEl) (if (d!!.kind == "crop") "crop" else "el") else "view",
+                d0 = hypot(a.x - b.x, a.y - b.y), a0 = atan2(b.y - a.y, b.x - a.x), m0 = Offset((a.x + b.x) / 2, (a.y + b.y) / 2),
+                z0 = z, ox0 = ox, oy0 = oy, el0 = e?.copyDeep())
+            return
+        }
+        if (ptrs.size > 2) return
+        val s = toScene(pt); val e = selEl()
+        if (e != null && !cropMode) { hitHandle(e, s)?.let { drag = Drag("handle", h = it, s0 = s, el0 = e.copyDeep()); return } }
+        if (cropMode && e != null && e.t == "img" && hitEl(e, s)) { drag = Drag("crop", s0 = s, el0 = e.copyDeep()); return }
+        val hit = hitTest(s)
+        if (hit != null) {
+            if (cropMode && hit.id != sel) setCrop(false)
+            if (sel != hit.id) select(hit.id)
+            drag = Drag("move", s0 = s, p0 = pt, el0 = hit.copyDeep())
+        } else {
+            if (cropMode) setCrop(false)
+            drag = Drag("pan", p0 = pt, ox0 = ox, oy0 = oy, tapEmpty = true)
+        }
+        dirty()
+    }
+
+    fun pointerMove(id: Long, pt: Offset) {
+        if (!ptrs.containsKey(id)) return
+        val d = drag ?: return
+        ptrs[id] = pt
+        val s = toScene(pt); val e = selEl()
+        if (d.kind == "pinch") {
+            if (ptrs.size < 2) return
+            val (a, b) = ptrs.values.toList()
+            val k = hypot(a.x - b.x, a.y - b.y) / max(1f, d.d0); val ang = atan2(b.y - a.y, b.x - a.x) - d.a0
+            when {
+                d.target == "view" -> {
+                    val m = Offset((a.x + b.x) / 2, (a.y + b.y) / 2); val nz = (d.z0 * k).coerceIn(.05f, 3f)
+                    autoFit = false; onCanvasWork()
+                    ox = m.x - (d.m0.x - d.ox0) * nz / d.z0; oy = m.y - (d.m0.y - d.oy0) * nz / d.z0; z = nz; clampView()
+                }
+                d.target == "crop" && e != null -> e.cz = ((d.el0?.cz ?: 1f) * k).coerceIn(1f, 6f)
+                e != null && d.el0 != null -> { scaleAbout(e, d.el0, k); e.r = snapAngle(d.el0.r + ang / DEG) }
+            }
+            d.changed = true; dirty(); return
+        }
+        if (d.kind == "pan") {
+            val dx = pt.x - d.p0.x; val dy = pt.y - d.p0.y
+            if (abs(dx) + abs(dy) > 6 * density) d.moved = true
+            ox = d.ox0 + dx; oy = d.oy0 + dy
+            if (d.moved) { autoFit = false; onCanvasWork() }
+            clampView(); dirty(); return
+        }
+        if (e == null) return
+        val o = d.el0 ?: return
+        val dx = s.x - d.s0.x; val dy = s.y - d.s0.y
+        when (d.kind) {
+            "move" -> {
+                if (!d.moved && hypot(pt.x - d.p0.x, pt.y - d.p0.y) < 6 * density) return
+                d.moved = true; if (e.lock) return
+                val r = snapMove(e, o.x + dx, o.y + dy); e.x = r.x; e.y = r.y
+            }
+            "crop" -> {
+                val src = e.src?.let { images.get(it) }
+                if (src != null) {
+                    val sc = max(e.w / src.width, e.h / src.height) * e.cz
+                    val ex = src.width * sc - e.w; val ey = src.height * sc - e.h; val l = rot(dx, dy, -e.r)
+                    e.cx = if (ex > 1) (o.cx - 2 * l.x / ex).coerceIn(-1f, 1f) else 0f
+                    e.cy = if (ey > 1) (o.cy - 2 * l.y / ey).coerceIn(-1f, 1f) else 0f
+                }
+            }
+            "handle" -> {
+                val cx = o.x + o.w / 2; val cy = o.y + o.h / 2
+                when (d.h) {
+                    "br" -> scaleAbout(e, o, hypot(s.x - cx, s.y - cy) / max(1f, hypot(d.s0.x - cx, d.s0.y - cy)))
+                    "rot" -> e.r = snapAngle(atan2(s.y - cy, s.x - cx) / DEG + 90)
+                    else -> {
+                        val l = toLocal(o, s)
+                        if (d.h == "mr") { e.w = max(30f, 2 * abs(l.x)); e.x = cx - e.w / 2 }
+                        if (d.h == "mb") { e.h = max(30f, 2 * abs(l.y)); e.y = cy - e.h / 2 }
+                    }
+                }
+            }
+        }
+        d.changed = true; dirty()
+    }
+
+    fun pointerUp(id: Long) {
+        if (!ptrs.containsKey(id)) return
+        ptrs.remove(id)
+        if (ptrs.isNotEmpty()) { if (drag?.kind == "pinch") drag = Drag("none"); return }
+        val d = drag; drag = null; guides = emptyList()
+        if (d == null) return
+        if (d.kind == "pan" && !d.moved && d.tapEmpty) {
+            val s = toScene(d.p0); val r = addTile()
+            if (p.n < 20 && s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h) addSlideEnd() else select(null)
+        }
+        if (d.kind == "move" && !d.moved) {
+            val e = selEl(); val now = System.currentTimeMillis()
+            if (e != null && e.t == "img" && e.src == null) host.pickPhotos(e.id)
+            else if (e != null && now - lastTapT < 350 && lastTapId == e.id) {
+                if (e.t == "text") { tab = null; if (sheet == Sheet.MIN) sheet = Sheet.HALF; focusText++ }
+                if (e.t == "img" && e.src != null) setCrop(true)
+            }
+            lastTapT = now; lastTapId = e?.id
+        }
+        if ((d.kind == "move" && d.moved) || d.changed) commit()
+        dirty()
+    }
+
+    fun pointerCancel() { ptrs.clear(); val d = drag; drag = null; guides = emptyList(); if (d != null && (d.moved || d.changed)) commit(); dirty() }
+
+    private fun rot(x: Float, y: Float, a0: Float): Offset { val a = a0 * DEG; return Offset(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)) }
+
+    private fun snapAngle(a0: Float): Float {
+        val a = ((a0 % 360) + 540) % 360 - 180
+        for (t in listOf(-180f, -90f, -45f, 0f, 45f, 90f, 180f)) if (abs(a - t) < 4) return t
+        return (a * 10).roundToInt() / 10f
+    }
+
+    private fun scaleAbout(e: El, o: El, k0: Float) {
+        val cx = o.x + o.w / 2; val cy = o.y + o.h / 2
+        val k = max(k0, 24 / min(o.w, if (o.h > 0) o.h else o.w))
+        e.w = o.w * k; e.h = o.h * k
+        if (e.t == "text") { e.fs = max(6f, o.fs * k); if (e.sw > 0) e.sw = o.sw * k }
+        if (e.t == "img" && e.bw > 0) e.bw = o.bw * k
+        e.x = cx - e.w / 2; e.y = cy - e.h / 2
+    }
+
+    private fun snapMove(e: El, x0: Float, y0: Float): Offset {
+        var x = x0; var y = y0
+        val gs = mutableListOf<Guide>(); val t = 9 * density / z
+        val xs = mutableListOf<Float>(); val ys = mutableListOf(0f, H / 2, H)
+        for (i in 0..p.n) { xs += i * W; if (i < p.n) xs += (i + .5f) * W }
+        for (o in p.els) if (o.id != e.id) { xs += listOf(o.x, o.x + o.w / 2, o.x + o.w); ys += listOf(o.y, o.y + o.h / 2, o.y + o.h) }
+        var bx: Pair<Float, Float>? = null; var by: Pair<Float, Float>? = null
+        for (off in listOf(0f, e.w / 2, e.w)) for (g in xs) { val dd = x + off - g; if (abs(dd) < t && (bx == null || abs(dd) < abs(bx.first))) bx = dd to g }
+        for (off in listOf(0f, e.h / 2, e.h)) for (g in ys) { val dd = y + off - g; if (abs(dd) < t && (by == null || abs(dd) < abs(by.first))) by = dd to g }
+        bx?.let { x -= it.first; gs += Guide(x = it.second) }
+        by?.let { y -= it.first; gs += Guide(y = it.second) }
+        guides = gs
+        return Offset(x, y)
+    }
+
+    /* ---------------- Element ops ---------------- */
+    fun add(e: El, noSel: Boolean = false): El { e.id = uid(); p.els += e; if (!noSel) select(e.id); commit(); return e }
+    private fun centerOfView(): Offset { val s = curSlide(); return Offset((s + .5f) * W, H / 2) }
+
+    fun select(id: String?) {
+        sel = id; if (cropMode && id == null) cropMode = false
+        if (id != null && sheet == Sheet.MIN) sheet = Sheet.HALF
+        dirty()
+    }
+    fun setCrop(on: Boolean) { cropMode = on; dirty(); if (on) host.toast("Drag to move the photo inside its frame. Pinch to zoom.") }
+    fun del() { val e = selEl() ?: return; p.els.remove(e); sel = null; cropMode = false; commit() }
+    fun dup() { val e = selEl() ?: return; val c = e.copyDeep(); c.x += 40; c.y += 40; add(c) }
+    fun layer(dir: Int?, top: Boolean = false, bottom: Boolean = false) {
+        val e = selEl() ?: return; val i = p.els.indexOf(e)
+        val j = if (top) p.els.size - 1 else if (bottom) 0 else (i + (dir ?: 0)).coerceIn(0, p.els.size - 1)
+        p.els.removeAt(i); p.els.add(j, e); commit()
+    }
+
+    fun isDark(): Boolean {
+        val c = parseColor(p.bg.c[0])
+        val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+        return (r * .299 + g * .587 + b * .114) < 120 || p.bg.img != null
+    }
+
+    fun addText(preset: String) {
+        val c = centerOfView()
+        val e = El(t = "text", text = "Your text", font = "Inter", fs = 90f, color = "#111111", al = "center", bold = true, lh = 1.15f, sc = "#000000", w = W * .8f, h = 100f)
+        TEXT_PRESETS[preset]?.apply?.invoke(e)
+        if (isDark() && e.color == "#111111") e.color = "#ffffff"
+        e.x = c.x - e.w / 2; e.y = c.y - 50; add(e)
+    }
+
+    fun addSticker(emoji: String) { val c = centerOfView(); val s = 260f; add(El(t = "sticker", emoji = emoji, x = c.x - s / 2, y = c.y - s / 2, w = s, h = s)) }
+
+    fun addShape(k: String) {
+        val c = centerOfView(); var w = 300f; var h = 300f
+        val e = El(t = "shape", shape = k, fill = "#ffd23f", fill2 = null, sw = 0f, sc = "#111111", seed = Random.nextInt(1000))
+        when (k) {
+            "tape" -> { w = 360f; h = 90f; e.fill = "#f4e9d8"; e.op = .85f; e.r = -8f }
+            "line" -> { w = 500f; h = 14f; e.fill = "#111111" }
+            "arrow" -> { w = 360f; h = 140f; e.fill = "#111111" }
+            "sparkle" -> e.fill = "#ffffff"
+            "heart" -> e.fill = "#ff5a4e"
+            "rect" -> e.rad = 30f
+        }
+        e.x = c.x - w / 2; e.y = c.y - h / 2; e.w = w; e.h = h; add(e)
+    }
+
+    /* ---------------- Photos ---------------- */
+    fun emptyFrames() = p.els.count { it.t == "img" && it.src == null }
+
+    /** Called with the photos the person picked. [target] is what they were picked for. */
+    fun onPhotos(done: List<Imported>, target: String?) {
+        if (done.isEmpty()) return
+        when {
+            target == "bg" -> { p.bg.img = done[0].id; commit(); return }
+            target == "pano" -> { addPanorama(done[0]); return }
+            target != null && target.startsWith("replace:") -> {
+                p.els.find { it.id == target.removePrefix("replace:") }?.let { e -> e.src = done[0].id; e.cx = 0f; e.cy = 0f; e.cz = 1f; commit() }
+                return
+            }
+        }
+        // fill the tapped frame first, then other empty frames in order, then add new photos
+        var empties = p.els.filter { it.t == "img" && it.src == null }
+        if (target != null) { val t = empties.find { it.id == target }; if (t != null) empties = listOf(t) + empties.filter { it !== t } }
+        else { val s = curSlide(); empties = empties.sortedWith(compareBy<El>({ if (it.x >= s * W - 1) 0 else 1 }, { it.x }, { it.y })) }
+        val queue = ArrayDeque(empties); var last: El? = null
+        for (a in done) {
+            val e = queue.removeFirstOrNull()
+            if (e != null) { e.src = a.id; last = e; continue }
+            val c = centerOfView(); val m = min(W, H) * .7f; val k = min(m / a.w, m / a.h); val off = (p.els.size % 5) * 30f
+            val n = frameEl(c.x - a.w * k / 2 + off, c.y - a.h * k / 2 + off, a.w * k, a.h * k) { src = a.id }
+            p.els += n; last = n
+        }
+        last?.let { sel = it.id }
+        commit()
+    }
+
+    private fun addPanorama(a: Imported) {
+        add(frameEl(0f, 0f, TW, H) { src = a.id }); layer(null, bottom = true); host.toast("Photo spread across all slides")
+    }
+
+    /* ---------------- Layouts ---------------- */
+    fun applyLayout(kind: String, key: String) {
+        val g = lay.gap; val m = lay.margin; val one = kind == "one"; val sl = curSlide()
+        if (lay.clear) {
+            if (one) p.els.removeAll { it.t == "img" && it.x >= sl * W - 2 && it.x + it.w <= (sl + 1) * W + 2 }
+            else p.els.removeAll { it.t == "img" }
+        }
+        val n = if (one) 1 else p.n
+        val ax = if (one) sl * W + m else m; val aw = (if (one) W else TW) - 2 * m; val ay = m; val ah = H - 2 * m; val ux = aw / n
+        val rects = if (one) L1.getValue(key) else LS.getValue(key)(p.n)
+        val tilt = key == "tilt2"; val eps = 1e-4f
+        rects.forEachIndexed { i, r ->
+            val l = if (r[0] < eps) g else g / 2; val t = if (r[1] < eps) g else g / 2
+            val rt = if (r[0] + r[2] > n - eps) g else g / 2; val b = if (r[1] + r[3] > 1 - eps) g else g / 2
+            val e = frameEl(ax + r[0] * ux + l, ay + r[1] * ah + t, max(40f, r[2] * ux - l - rt), max(40f, r[3] * ah - t - b)) { rad = lay.rad }
+            if (tilt) { e.r = if (i > 0) 4f else -4f; e.shadow = true; e.bw = 14f }
+            val lastImg = p.els.lastOrNull { it.t == "img" }
+            p.els.add(if (lastImg != null) p.els.indexOf(lastImg) + 1 else 0, e)
+        }
+        if (!one) p.tpl = null
+        sel = null; commit()
+        host.toast("Tap a frame to add a photo, or add several at once")
+    }
+
+    /* ---------------- Templates ---------------- */
+    fun applyTemplate(k: String) {
+        val t = TEMPLATES.find { it.k == k } ?: return
+        if (p.els.isNotEmpty()) host.confirm("Replace your current design with this template?", "You can undo this afterwards.", "Replace") { applyTemplate2(t) }
+        else applyTemplate2(t)
+    }
+    fun applyTemplate2(t: Template) {
+        if (t.k == "ba" && p.n < 2) p.n = 2
+        buildTemplate(p, t); sel = null; commit(); fitIfNeeded(); dirty()
+        host.toast("${t.name} added. Tap frames to add photos.")
+    }
+
+    /* ---------------- Slides and size ---------------- */
+    fun addSlideEnd() {
+        if (p.n >= 20) return host.toast("20 slides is the most Instagram allows")
+        p.n++; extendTemplate(p, p.n - 1); commit(); lastFit = p.format + p.n; fitView(p.n - 1); host.toast("Slide ${p.n} added")
+    }
+    fun setN(n0: Int) {
+        val n = n0.coerceIn(1, 20); if (n == p.n) return
+        if (n < p.n) return removeSlide(p.n - 1)
+        p.n = n; extendTemplate(p, n - 1); commit(); fitIfNeeded()
+    }
+    fun insertSlide(at: Int) {
+        if (p.n >= 20) return host.toast("20 slides is the most Instagram allows")
+        for (e in p.els) if (e.x >= at * W - 1 && e.sp == 0) e.x += W
+        p.n++; extendTemplate(p, at); commit(); fitIfNeeded(); fitView(at)
+    }
+    fun removeSlide(s: Int) {
+        if (p.n <= 1) return
+        val a = s * W; val b = a + W
+        p.els.removeAll { it.sp == 0 && it.x >= a - 1 && it.x + it.w <= b + 1 }
+        for (e in p.els) if (e.x >= b - 1) e.x -= W
+        p.n--; for (e in p.els) if (e.sp != 0) e.w = TW - e.x - e.spm
+        sel = null; commit(); fitIfNeeded()
+    }
+    fun changeFormat(k: String) {
+        val oh = H; val ow = W; p.format = k; val s = H / oh
+        if (s != 1f) for (e in p.els) {
+            val sl = floor((e.x + e.w / 2) / ow); val cx = e.x + e.w / 2 - sl * ow; val k2 = min(1f, s)
+            e.y = e.y * s
+            if (e.t == "img" && e.w >= ow - 2 && abs(e.h - oh) < 2) { e.h = H; e.y = 0f }
+            else if (k2 < 1) { val cy = e.y + e.h / 2; e.w *= k2; e.h *= k2; if (e.t == "text") e.fs *= k2; e.x = sl * ow + cx - e.w / 2; e.y = cy - e.h / 2 }
+        }
+        commit(); fitIfNeeded()
+    }
+
+    /* ---------------- Background ---------------- */
+    fun shuffle() {
+        val pal = app.kainchi.model.PALETTES.random().shuffled()
+        p.bg.c = pal.toMutableList(); p.bg.seed = Random.nextInt(10000)
+        if (p.bg.type == "solid") p.bg.type = if (Random.nextBoolean()) "aurora" else "linear"
+        p.bg.angle = (Random.nextInt(12) * 30).toFloat(); commit()
+    }
+
+    /** Edits through the panel: [live] edits redraw now and are committed to undo when the gesture ends. */
+    fun edit(live: Boolean = false, block: () -> Unit) { block(); if (live) dirty() else commit() }
+
+    fun setTextSize(e: El, v: Float) { val cy = e.y + e.h / 2; e.fs = v; e.h = Render.layoutText(e).h; e.y = cy - e.h / 2 }
+
+    fun keyNudge(dx: Float, dy: Float) { val e = selEl() ?: return; e.x += dx; e.y += dy; commit() }
+
+    companion object { const val DEG = (PI / 180).toFloat() }
+}
+
+val FORMAT_KEYS = FORMATS.keys.toList()

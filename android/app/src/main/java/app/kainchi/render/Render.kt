@@ -1,0 +1,400 @@
+package app.kainchi.render
+
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.BlendMode
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import app.kainchi.model.El
+import app.kainchi.model.FILTERS
+import app.kainchi.model.Project
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** How to draw photo frames that have no photo yet. */
+enum class Ph { NONE, PLACEHOLDER, SAMPLE }
+
+fun interface Images { fun get(id: String): Bitmap? }
+
+/** The same seeded random generator as the web app (mulberry32), so blobs and auroras match. */
+fun rng(seed: Int): () -> Float {
+    var a = seed
+    return {
+        a += 0x6D2B79F5
+        var t = (a xor (a ushr 15)) * (1 or a)
+        t = (t + ((t xor (t ushr 7)) * (61 or t))) xor t
+        (((t xor (t ushr 14)).toLong() and 0xffffffffL).toDouble() / 4294967296.0).toFloat()
+    }
+}
+
+/** Parses #rgb, #rrggbb and #rrggbbaa (CSS order) into an Android ARGB int. */
+fun parseColor(s: String?, fallback: Int = 0xff000000.toInt()): Int {
+    if (s == null) return fallback
+    val h = s.removePrefix("#")
+    return try {
+        when (h.length) {
+            3 -> (0xff000000.toInt()) or (h.map { "$it$it" }.joinToString("").toInt(16))
+            6 -> (0xff000000.toInt()) or h.toInt(16)
+            8 -> { val v = h.toLong(16); ((v and 0xff) shl 24 or (v ushr 8)).toInt() }
+            else -> fallback
+        }
+    } catch (e: Exception) { fallback }
+}
+
+fun withAlpha(c: Int, a: Float) = (c and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).roundToInt() shl 24)
+
+/** HTML canvas shadowBlur is about twice the Gaussian sigma; Android's shadow radius is about sigma / 0.57. */
+private fun blurRadius(b: Float) = max(.01f, b * .87f)
+
+object Render {
+    private const val DEG = (PI / 180).toFloat()
+
+    fun filterOf(e: El): Map<String, Float> = (FILTERS[e.fp] ?: emptyMap()) + e.fx
+
+    private var grainBmp: Bitmap? = null
+    @Synchronized private fun grainShader(): Shader {
+        val b = grainBmp ?: run {
+            val r = rng(3); val px = IntArray(200 * 200)
+            for (i in px.indices) { val v = (r() * 255).toInt(); px[i] = (0xff shl 24) or (v shl 16) or (v shl 8) or v }
+            Bitmap.createBitmap(px, 200, 200, Bitmap.Config.ARGB_8888).also { grainBmp = it }
+        }
+        return BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
+
+    /** Brightness, contrast, saturation, warmth and fade, as one color matrix (same math as the web app). */
+    private val matrixCache = HashMap<Map<String, Float>, ColorMatrixColorFilter?>()
+    @Synchronized fun colorFilter(f: Map<String, Float>): ColorMatrixColorFilter? = matrixCache.getOrPut(f) {
+        if (listOf("br", "co", "sa", "wa", "fa").none { (f[it] ?: 0f) != 0f }) return@getOrPut null
+        val br = (f["br"] ?: 0f) * 1.6f; val ct = (f["co"] ?: 0f) * 1.28f; val cf = (259 * (ct + 255)) / (255 * (259 - ct))
+        val sa = 1 + (f["sa"] ?: 0f) / 100; val wa = (f["wa"] ?: 0f) * .35f; val fa = (f["fa"] ?: 0f) / 100
+        val m = ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, br, 0f, 1f, 0f, 0f, br, 0f, 0f, 1f, 0f, br, 0f, 0f, 0f, 1f, 0f))
+        val o = 128 * (1 - cf)
+        m.postConcat(ColorMatrix(floatArrayOf(cf, 0f, 0f, 0f, o, 0f, cf, 0f, 0f, o, 0f, 0f, cf, 0f, o, 0f, 0f, 0f, 1f, 0f)))
+        val a = (1 - sa); val lr = .299f * a; val lg = .587f * a; val lb = .114f * a
+        m.postConcat(ColorMatrix(floatArrayOf(sa + lr, lg, lb, 0f, 0f, lr, sa + lg, lb, 0f, 0f, lr, lg, sa + lb, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
+        m.postConcat(ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, wa, 0f, 1f, 0f, 0f, wa * .25f, 0f, 0f, 1f, 0f, -wa, 0f, 0f, 0f, 1f, 0f)))
+        if (fa != 0f) {
+            val k = 1 - fa * .35f
+            m.postConcat(ColorMatrix(floatArrayOf(k, 0f, 0f, 0f, 70 * fa * .5f, 0f, k, 0f, 0f, 66 * fa * .5f, 0f, 0f, k, 0f, 74 * fa * .5f, 0f, 0f, 0f, 1f, 0f)))
+        }
+        ColorMatrixColorFilter(m)
+    }
+
+    /* ---------------- Paths ---------------- */
+    fun rr(p: Path, x: Float, y: Float, w: Float, h: Float, r: Float) {
+        val rad = max(0f, min(r, min(w / 2, h / 2)))
+        p.addRoundRect(RectF(x, y, x + w, y + h), rad, rad, Path.Direction.CW)
+    }
+
+    fun path(k: String, w: Float, h: Float, r: Float = 0f, seed: Int = 1): Path {
+        val x = -w / 2; val y = -h / 2; val p = Path()
+        when (k) {
+            "circle" -> p.addOval(RectF(x, y, -x, -y), Path.Direction.CW)
+            "arch" -> {
+                val ry = min(w / 2, h)
+                p.moveTo(x, y + h); p.lineTo(x, y + ry)
+                p.arcTo(RectF(x, y, x + w, y + 2 * ry), 180f, 180f, false)
+                p.lineTo(x + w, y + h); p.close()
+            }
+            "heart" -> {
+                p.moveTo(0f, y + h * .28f)
+                p.cubicTo(0f, y, x, y, x, y + h * .32f); p.cubicTo(x, y + h * .62f, -w * .1f, y + h * .78f, 0f, y + h)
+                p.cubicTo(w * .1f, y + h * .78f, w / 2, y + h * .62f, w / 2, y + h * .32f); p.cubicTo(w / 2, y, 0f, y, 0f, y + h * .28f); p.close()
+            }
+            "star" -> {
+                for (i in 0 until 10) {
+                    val a = -PI / 2 + i * PI / 5; val m = if (i % 2 == 1) .42f else 1f
+                    val px = cos(a).toFloat() * w / 2 * m; val py = sin(a).toFloat() * h / 2 * m
+                    if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                }
+                p.close()
+            }
+            "sparkle" -> {
+                p.moveTo(0f, y); p.quadTo(0f, 0f, w / 2, 0f); p.quadTo(0f, 0f, 0f, h / 2)
+                p.quadTo(0f, 0f, x, 0f); p.quadTo(0f, 0f, 0f, y); p.close()
+            }
+            "hex" -> {
+                for (i in 0 until 6) {
+                    val a = i * PI / 3; val px = cos(a).toFloat() * w / 2; val py = sin(a).toFloat() * h / 2
+                    if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                }
+                p.close()
+            }
+            "blob" -> {
+                val rnd = rng(seed); val n = 8
+                val pts = (0 until n).map { i -> val a = i.toDouble() / n * PI * 2; val m = .78f + rnd() * .22f; floatArrayOf(cos(a).toFloat() * w / 2 * m, sin(a).toFloat() * h / 2 * m) }
+                for (i in 0..n) {
+                    val p0 = pts[i % n]; val p1 = pts[(i + 1) % n]; val mx = (p0[0] + p1[0]) / 2; val my = (p0[1] + p1[1]) / 2
+                    if (i > 0) p.quadTo(p0[0], p0[1], mx, my) else p.moveTo(mx, my)
+                }
+                p.close()
+            }
+            "tape" -> {
+                val z = min(h / 4, 14f); val s = h / 6
+                p.moveTo(x, y); p.lineTo(x + w, y)
+                for (i in 1..6) p.lineTo(x + w - (if (i % 2 == 1) z else 0f), y + s * i)
+                p.lineTo(x, y + h)
+                for (i in 5 downTo 0) p.lineTo(x + (if (i % 2 == 1) z else 0f), y + s * i)
+                p.close()
+            }
+            "arrow" -> {
+                val t = h * .32f; val hw = min(w * .35f, h)
+                p.moveTo(x, -t / 2); p.lineTo(w / 2 - hw, -t / 2); p.lineTo(w / 2 - hw, y); p.lineTo(w / 2, 0f)
+                p.lineTo(w / 2 - hw, h / 2); p.lineTo(w / 2 - hw, t / 2); p.lineTo(x, t / 2); p.close()
+            }
+            "line" -> rr(p, x, y, w, h, h / 2)
+            else -> rr(p, x, y, w, h, r)
+        }
+        return p
+    }
+
+    private fun fillPaint(c1: String, c2: String?, w: Float, h: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        if (c2 == null) color = parseColor(c1)
+        else shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor(c1), parseColor(c2), Shader.TileMode.CLAMP)
+    }
+
+    /* ---------------- Background ---------------- */
+    fun drawBg(c: Canvas, p: Project, tw: Float, hh: Float, images: Images) {
+        val b = p.bg
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = parseColor(b.c[0]) }
+        c.drawRect(0f, 0f, tw, hh, paint)
+        if (b.type == "linear") {
+            val a = b.angle * DEG; val cx = tw / 2; val cy = hh / 2
+            val r = abs(tw / 2 * cos(a)) + abs(hh / 2 * sin(a))
+            val cs = b.c.take(b.stops ?: 3)
+            if (cs.size >= 2) {
+                val g = LinearGradient(cx - cos(a) * r, cy - sin(a) * r, cx + cos(a) * r, cy + sin(a) * r,
+                    cs.map { parseColor(it) }.toIntArray(), FloatArray(cs.size) { it.toFloat() / (cs.size - 1) }, Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, tw, hh, Paint().apply { shader = g })
+            }
+        } else if (b.type == "aurora") {
+            val rnd = rng(b.seed); val n = max(3, (tw / hh * 2.2f).roundToInt())
+            for (i in 0 until n) {
+                val x = (i + .5f) / n * tw + (rnd() - .5f) * tw / n; val y = rnd() * hh; val rad = hh * (.45f + rnd() * .5f)
+                val col = parseColor(b.c[1 + i % 3])
+                val g = RadialGradient(x, y, rad, col, withAlpha(col, 0f), Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, tw, hh, Paint().apply { shader = g })
+            }
+        }
+        b.img?.let { images.get(it) }?.let { im ->
+            val s = max(tw / im.width, hh / im.height)
+            val dw = im.width * s; val dh = im.height * s
+            c.drawBitmap(im, null, RectF((tw - dw) / 2, (hh - dh) / 2, (tw + dw) / 2, (hh + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        if (b.pat != "none") {
+            val pc = parseColor(b.pc); val g = 54f
+            if (b.pat == "grain") {
+                c.drawRect(0f, 0f, tw, hh, Paint().apply { shader = grainShader(); blendMode = BlendMode.OVERLAY; alpha = (min(1f, b.po * 2) * 255).roundToInt() })
+            } else {
+                val pp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(pc, b.po) }
+                when (b.pat) {
+                    "dots" -> { var x = g / 2; while (x < tw) { var y = g / 2; while (y < hh) { c.drawCircle(x, y, 5f, pp); y += g }; x += g } }
+                    "grid" -> { pp.strokeWidth = 2f; pp.style = Paint.Style.STROKE; val path = Path()
+                        var x = 0f; while (x < tw) { path.moveTo(x, 0f); path.lineTo(x, hh); x += g }
+                        var y = 0f; while (y < hh) { path.moveTo(0f, y); path.lineTo(tw, y); y += g }
+                        c.drawPath(path, pp) }
+                    "lines" -> { pp.strokeWidth = 2f; pp.style = Paint.Style.STROKE; val path = Path()
+                        var y = g; while (y < hh) { path.moveTo(0f, y); path.lineTo(tw, y); y += g }
+                        c.drawPath(path, pp) }
+                    "stripes" -> { pp.strokeWidth = 18f; pp.style = Paint.Style.STROKE; val path = Path()
+                        var x = -hh; while (x < tw) { path.moveTo(x, hh); path.lineTo(x + hh, 0f); x += g * 1.4f }
+                        c.drawPath(path, pp) }
+                }
+            }
+        }
+    }
+
+    /* ---------------- Text ---------------- */
+    class TextLayout(val lines: List<String>, val lh: Float, val pad: Float, val h: Float)
+
+    fun textPaint(e: El) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        textSize = max(1f, e.fs)
+        Fonts.apply(this, e.font, e.bold, e.it)
+        letterSpacing = if (e.fs > 0) e.ls / e.fs else 0f
+    }
+
+    fun layoutText(e: El, paint: Paint = textPaint(e)): TextLayout {
+        val pad = if (e.bg != null && e.bgm != "none") e.fs * .35f else 0f
+        val maxW = max(10f, e.w - pad * 2)
+        val raw = (if (e.up) e.text.uppercase() else e.text).ifEmpty { " " }
+        val lines = mutableListOf<String>()
+        for (para in raw.split('\n')) {
+            var cur = ""
+            for (word in para.split(' ')) {
+                val t = if (cur.isNotEmpty()) "$cur $word" else word
+                if (paint.measureText(t) > maxW && cur.isNotEmpty()) { lines += cur; cur = word } else cur = t
+            }
+            lines += cur
+        }
+        val lh = e.fs * (if (e.lh > 0) e.lh else 1.15f)
+        return TextLayout(lines, lh, pad, lines.size * lh + pad * 2)
+    }
+
+    private class Shadow(val color: Int, val blur: Float, val dx: Float, val dy: Float)
+
+    private fun drawText(c: Canvas, e: El) {
+        val paint = textPaint(e); val L = layoutText(e, paint); val w = e.w; val h = L.h
+        paint.textAlign = when (e.al) { "left" -> Paint.Align.LEFT; "right" -> Paint.Align.RIGHT; else -> Paint.Align.CENTER }
+        val tx = when (e.al) { "left" -> -w / 2 + L.pad; "right" -> w / 2 - L.pad; else -> 0f }
+        val fm = paint.fontMetrics; val mid = -(fm.ascent + fm.descent) / 2
+        val bgc = e.bg?.let { parseColor(it) }
+        if (bgc != null && e.bgm == "block") c.drawPath(path("rect", w, h, e.fs * .3f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgc })
+        val color = parseColor(e.color); val sc = parseColor(e.sc)
+        val shadow = when (e.sh) {
+            "soft" -> Shadow(withAlpha(0, .35f), e.fs * .25f, 0f, e.fs * .06f)
+            "hard" -> max(2f, e.fs * .07f).let { Shadow(sc, 0f, it, it) }
+            "glow" -> Shadow(color, e.fs * .45f, 0f, 0f)
+            else -> null
+        }
+        L.lines.forEachIndexed { i, ln ->
+            val y = -h / 2 + L.pad + L.lh * (i + .5f)
+            if (bgc != null && e.bgm == "line" && ln.isNotBlank()) {
+                val lw = paint.measureText(ln) + e.fs * .5f
+                val bx = when (e.al) { "left" -> tx - e.fs * .25f; "right" -> tx - lw + e.fs * .25f; else -> -lw / 2 }
+                val pth = Path(); rr(pth, bx, y - L.lh / 2, lw, L.lh + 1, e.fs * .22f)
+                c.drawPath(pth, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = bgc })
+            }
+            val base = y + mid
+            val fill = Paint(paint).apply { style = Paint.Style.FILL; this.color = color }
+            if (e.sw > 0) {
+                val stroke = Paint(paint).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeWidth = e.sw * 2; this.color = sc }
+                strokeText(c, ln, tx, base, stroke, shadow)
+                if (!e.hollow) fillText(c, ln, tx, base, fill, if (e.sh == "glow") shadow else null)
+            } else if (!e.hollow) fillText(c, ln, tx, base, fill, shadow)
+            if (e.sh == "glow" && !e.hollow) fillText(c, ln, tx, base, fill, Shadow(color, e.fs * .15f, 0f, 0f))
+        }
+    }
+
+    private fun fillText(c: Canvas, s: String, x: Float, y: Float, p: Paint, sh: Shadow?) = shadowed(c, sh, p) { pp, dx, dy -> c.drawText(s, x + dx, y + dy, pp) }
+    private fun strokeText(c: Canvas, s: String, x: Float, y: Float, p: Paint, sh: Shadow?) = shadowed(c, sh, p) { pp, dx, dy -> c.drawText(s, x + dx, y + dy, pp) }
+
+    /** Draws with a canvas-style shadow. Blurred shadows use the shadow layer; hard ones draw an offset copy. */
+    private fun shadowed(c: Canvas, s: Shadow?, p: Paint, draw: (Paint, Float, Float) -> Unit) {
+        when {
+            s == null -> draw(p, 0f, 0f)
+            s.blur <= 0f -> {
+                draw(Paint(p).apply { shader = null; color = s.color }, s.dx, s.dy)
+                draw(p, 0f, 0f)
+            }
+            else -> {
+                val q = Paint(p); q.setShadowLayer(blurRadius(s.blur), s.dx, s.dy, s.color); draw(q, 0f, 0f)
+            }
+        }
+    }
+
+    /* ---------------- Photos ---------------- */
+    private val SG = listOf("#ffd6a5" to "#ff7d5a", "#bdf5e2" to "#3fa58b", "#ffd6e8" to "#ff6fae", "#cfe3ff" to "#4e7cf6", "#fff1b8" to "#ffb547", "#e6d8ff" to "#8e6cff")
+
+    private fun drawImg(c: Canvas, e: El, ph: Ph, images: Images) {
+        var w = e.w; var h = e.h; var cy = 0f
+        val anti = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (e.frame == "polaroid") {
+            val sp = Paint(anti).apply { color = parseColor(e.fc ?: "#ffffff"); setShadowLayer(blurRadius(w * .04f), 0f, w * .015f, withAlpha(0, .28f)) }
+            c.drawPath(path("rect", w, h, w * .01f), sp)
+            val pad = w * .055f
+            w = e.w - pad * 2; h = e.h - pad - w * .25f; cy = -e.h / 2 + pad + h / 2
+        } else if (e.shadow) {
+            val m = max(w, h)
+            c.drawPath(path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
+        }
+        c.save(); c.translate(0f, cy)
+        val pth = path(if (e.frame == "polaroid") "rect" else e.mask, w, h, if (e.frame == "polaroid") 0f else e.rad, 5)
+        c.save(); c.clipPath(pth)
+        val src = e.src?.let { images.get(it) }
+        if (src != null) {
+            val sw = src.width.toFloat(); val sh = src.height.toFloat()
+            val s = max(w / sw, h / sh) * (if (e.cz > 0) e.cz else 1f); val dw = sw * s; val dh = sh * s
+            val dx = -dw / 2 - e.cx * (dw - w) / 2; val dy = -dh / 2 - e.cy * (dh - h) / 2
+            val f = filterOf(e)
+            c.save(); if (e.flip) c.scale(-1f, 1f)
+            c.drawBitmap(src, null, RectF(dx, dy, dx + dw, dy + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = colorFilter(f) })
+            c.restore()
+            val gr = f["gr"] ?: 0f; val vi = f["vi"] ?: 0f
+            if (gr > 0) c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = grainShader(); blendMode = BlendMode.OVERLAY; alpha = (gr / 100 * .7f * 255).roundToInt().coerceIn(0, 255) })
+            if (vi > 0) {
+                val r1 = hypot(w, h) / 2; val r0 = min(w, h) * .3f
+                val g = RadialGradient(0f, 0f, r1, intArrayOf(0, 0, withAlpha(0, vi / 100 * .8f)), floatArrayOf(0f, (r0 / r1).coerceIn(0f, .99f), 1f), Shader.TileMode.CLAMP)
+                c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = g })
+            }
+        } else if (ph == Ph.SAMPLE) {
+            val key = ((e.x.toInt()).toString() + (e.y.toInt()).toString()).sumOf { it.code } % SG.size
+            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor(SG[key].first), parseColor(SG[key].second), Shader.TileMode.CLAMP) })
+            c.drawCircle(w * .2f, -h * .15f, min(w, h) * .14f, Paint(anti).apply { color = withAlpha(-1, .35f) })
+            val m = Path().apply { moveTo(-w / 2, h / 2); lineTo(-w * .1f, -h * .05f); lineTo(w * .15f, h * .2f); lineTo(w * .3f, h * .05f); lineTo(w / 2, h / 2); close() }
+            c.drawPath(m, Paint(anti).apply { color = withAlpha(0, .18f) })
+        } else if (ph == Ph.PLACEHOLDER) {
+            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor("#d8d2df"), parseColor("#bdb5c6"), Shader.TileMode.CLAMP) })
+            val s = min(w, h) * .14f
+            val p = Paint(anti).apply { color = withAlpha(-1, .85f); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .12f); strokeCap = Paint.Cap.ROUND }
+            c.drawLine(-s / 2, 0f, s / 2, 0f, p); c.drawLine(0f, -s / 2, 0f, s / 2, p)
+        }
+        c.restore()
+        if (e.bw > 0 && e.frame != "polaroid") c.drawPath(pth, Paint(anti).apply { style = Paint.Style.STROKE; strokeWidth = e.bw; color = parseColor(e.bc) })
+        c.restore()
+    }
+
+    /* ---------------- Elements ---------------- */
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT; textAlign = Paint.Align.CENTER }
+
+    fun drawEl(c: Canvas, e: El, ph: Ph, images: Images) {
+        if (e.t == "text") e.h = layoutText(e).h
+        c.save()
+        c.translate(e.x + e.w / 2, e.y + e.h / 2); c.rotate(e.r)
+        val op = e.op.coerceIn(0f, 1f)
+        if (op < 1f) {
+            val m = max(e.w, e.h) * 1.5f + 200
+            c.saveLayerAlpha(-m, -m, m, m, (op * 255).roundToInt())
+        }
+        when (e.t) {
+            "img" -> drawImg(c, e, ph, images)
+            "text" -> drawText(c, e)
+            "sticker" -> {
+                if (e.flip) c.scale(-1f, 1f)
+                val p = Paint(emojiPaint).apply { textSize = max(1f, e.h * .86f) }
+                if (e.shadow) p.setShadowLayer(blurRadius(e.h * .08f), 0f, e.h * .03f, withAlpha(0, .3f))
+                val fm = p.fontMetrics
+                c.drawText(e.emoji, 0f, e.h * .04f - (fm.ascent + fm.descent) / 2, p)
+            }
+            "shape" -> {
+                if (e.flip) c.scale(-1f, 1f)
+                val pth = path(e.shape, e.w, e.h, e.rad, e.seed)
+                e.fill?.let { f ->
+                    val p = fillPaint(f, e.fill2, e.w, e.h)
+                    if (e.shadow) { val m = max(e.w, e.h); p.setShadowLayer(blurRadius(m * .05f), 0f, m * .02f, withAlpha(0, .3f)) }
+                    c.drawPath(pth, p)
+                }
+                if (e.sw > 0) c.drawPath(pth, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = e.sw; color = parseColor(e.sc); strokeJoin = Paint.Join.ROUND })
+            }
+        }
+        if (op < 1f) c.restore()
+        c.restore()
+    }
+
+    fun drawScene(c: Canvas, p: Project, images: Images, ph: Ph = Ph.PLACEHOLDER) {
+        drawBg(c, p, p.TW, p.H, images)
+        for (e in p.els) drawEl(c, e, ph, images)
+    }
+
+    /** Renders [p] at [scale] (relative to full size), cropped to [maxWidthSlides] slides, into a new bitmap. */
+    fun renderBitmap(p: Project, images: Images, scale: Float, fromX: Float = 0f, width: Float = p.TW, ph: Ph = Ph.NONE): Bitmap {
+        val bw = max(1, (width * scale).roundToInt()); val bh = max(1, (p.H * scale).roundToInt())
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); c.scale(scale, scale); c.translate(-fromX, 0f)
+        drawScene(c, p, images, ph)
+        return bmp
+    }
+}

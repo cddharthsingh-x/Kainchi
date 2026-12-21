@@ -1,0 +1,109 @@
+package app.kainchi.ui
+
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import app.kainchi.editor.Editor
+import app.kainchi.render.Ph
+import app.kainchi.render.Render
+import app.kainchi.render.withAlpha
+import kotlin.math.min
+
+/** The editing canvas: the whole strip of slides, seams, guides and the selection. */
+@Composable
+fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current.density
+    val cs = MaterialTheme.colorScheme
+    val stage = cs.surfaceContainerHighest.toArgb(); val seam = cs.onSurface.toArgb(); val mute = cs.onSurfaceVariant.toArgb()
+    val accent = 0xffff5a4e.toInt(); val sun = 0xffffd23f.toInt()
+    val uiFont = Render.textPaint(app.kainchi.model.El(font = "Plus Jakarta Sans", bold = true, fs = 14f)).typeface
+
+    Canvas(
+        modifier
+            .onSizeChanged { ed.setStage(it.width.toFloat(), it.height.toFloat(), density) }
+            .pointerInput(ed) {
+                awaitEachGesture {
+                    val first = awaitFirstDown(requireUnconsumed = false)
+                    ed.pointerDown(first.id.value, first.position)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        for (c in ev.changes) {
+                            when {
+                                c.pressed && !c.previousPressed -> ed.pointerDown(c.id.value, c.position)
+                                !c.pressed && c.previousPressed -> ed.pointerUp(c.id.value)
+                                c.pressed && c.position != c.previousPosition -> ed.pointerMove(c.id.value, c.position)
+                            }
+                            c.consume()
+                        }
+                        if (ev.type == PointerEventType.Exit && ev.changes.none { it.pressed }) break
+                        if (ev.changes.none { it.pressed }) break
+                    }
+                }
+            }
+    ) {
+        ed.tick // redraw on every change
+        drawIntoCanvas { cc ->
+            val c = cc.nativeCanvas; val p = ed.p; val z = ed.z; val px = density / z
+            c.drawColor(stage)
+            c.save(); c.translate(ed.ox, ed.oy); c.scale(z, z)
+            // strip shadow, then the design clipped to the strip
+            c.drawRect(0f, 0f, p.TW, p.H, Paint().apply { color = 0xff000000.toInt(); setShadowLayer(18 * px, 0f, 4 * px, withAlpha(0, .45f)) })
+            c.save(); c.clipRect(0f, 0f, p.TW, p.H); Render.drawScene(c, p, ed.images, Ph.PLACEHOLDER); c.restore()
+            // anything spilling past the edges shows faintly
+            c.save(); c.clipOutRect(0f, 0f, p.TW, p.H)
+            c.saveLayerAlpha(-p.TW, -p.H * 2, p.TW * 3, p.H * 3, 64)
+            for (e in p.els) Render.drawEl(c, e, Ph.PLACEHOLDER, ed.images)
+            c.restore(); c.restore()
+
+            // "Add slide" tile after the last slide
+            if (p.n < 20) {
+                val r = ed.addTile()
+                val tile = Path().apply { addRoundRect(RectF(r.x, r.y, r.x + r.w, r.y + r.h), 24 * px, 24 * px, Path.Direction.CW) }
+                c.drawPath(tile, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(seam, .05f) })
+                c.drawPath(tile, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(seam, .4f); style = Paint.Style.STROKE; strokeWidth = 2 * px; pathEffect = DashPathEffect(floatArrayOf(10 * px, 8 * px), 0f) })
+                val cx = r.x + r.w / 2; val cy = r.y + r.h / 2 - 14 * px; val k = min(r.w, r.h) * .12f
+                c.drawCircle(cx, cy, k, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
+                val plus = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff1a0b08.toInt(); strokeWidth = maxOf(3 * px, k * .16f); strokeCap = Paint.Cap.ROUND }
+                c.drawLine(cx - k * .45f, cy, cx + k * .45f, cy, plus); c.drawLine(cx, cy - k * .45f, cx, cy + k * .45f, plus)
+                c.drawText("Add slide", cx, cy + k + 24 * px, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mute; textSize = 14 * px; textAlign = Paint.Align.CENTER; typeface = uiFont })
+            }
+            // seams and slide numbers
+            val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(seam, .85f); style = Paint.Style.STROKE; strokeWidth = 2 * px; pathEffect = DashPathEffect(floatArrayOf(8 * px, 6 * px), 0f) }
+            for (i in 1 until p.n) c.drawLine(i * p.W, -14 * px, i * p.W, p.H + 14 * px, dash)
+            val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mute; textSize = 12 * px; textAlign = Paint.Align.CENTER; typeface = uiFont }
+            for (i in 0 until p.n) c.drawText((i + 1).toString(), (i + .5f) * p.W, -10 * px, num)
+            // snapping guides
+            val gp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; strokeWidth = 1.5f * px }
+            for (g in ed.guides) if (g.x != null) c.drawLine(g.x, -2e4f, g.x, 2e4f, gp) else if (g.y != null) c.drawLine(-2e4f, g.y, 2e4f, g.y, gp)
+            // selection box and handles
+            ed.selEl()?.let { e ->
+                c.save(); c.translate(e.x + e.w / 2, e.y + e.h / 2); c.rotate(e.r)
+                val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (ed.cropMode) sun else accent; style = Paint.Style.STROKE; strokeWidth = 2 * px }
+                c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, box)
+                if (!e.lock && !ed.cropMode) for ((k, hx, hy) in ed.handles(e)) {
+                    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; style = Paint.Style.STROKE; strokeWidth = 2 * px }
+                    if (k == "rot") c.drawLine(0f, -e.h / 2, 0f, hy, stroke)
+                    val rad = (if (k == "br" || k == "rot") 10 else 8) * px
+                    c.drawCircle(hx, hy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (k == "rot") sun else 0xffffffff.toInt(); setShadowLayer(3 * px, 0f, px, withAlpha(0, .3f)) })
+                    c.drawCircle(hx, hy, rad, stroke)
+                }
+                c.restore()
+            }
+            c.restore()
+        }
+    }
+}

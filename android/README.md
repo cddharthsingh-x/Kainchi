@@ -1,0 +1,27 @@
+# Kainchi for Android
+
+A native Android version of Kainchi, written in Kotlin with Jetpack Compose and Material 3 Expressive. It targets Android 17 (API 37) and runs on Android 10 and newer.
+
+It has the same features as the web app: one long canvas cut into seamless slides, 22 templates that continue onto new slides, 18 collage layouts, photo filters and fine-tune sliders, photo shapes and polaroid frames, 14 fonts with highlight, outline, glow and offset styles, emoji stickers and doodles, solid, gradient, aurora and photo backgrounds with textures, undo and redo, an Instagram-style preview, and export as JPG or PNG slides, a .zip, or one panorama. Share sends every slide to Instagram in order.
+
+What's different on Android:
+
+- Material 3 Expressive design with your wallpaper colors (Material You). You can switch back to Kainchi's coral colors from the ⋮ menu on the home screen.
+- Photos come from the system photo picker, so the app needs no storage permission.
+- Saved slides go to Pictures/Kainchi and zips to Download/Kainchi.
+- Share photos to Kainchi from your gallery to start a new carousel with them.
+- On tablets, foldables and desktop windows the tools sit in a side rail and the panel stays open on the right.
+- Projects are saved in the app's private storage on your phone.
+
+## Build
+
+You need JDK 17 or newer and the Android SDK with platform 37.2.
+
+```
+cd android
+./gradlew :app:assembleRelease
+```
+
+The APK is written to `app/build/outputs/apk/release/`. Release builds are signed with the key named in `keystore.properties` (not in git) if it exists, and with the debug key otherwise. GitHub Actions builds the APK on every change under `android/` and attaches it to the run.
+
+Fonts in `app/src/main/assets/fonts` are from Google Fonts and are licensed under the SIL Open Font License, except Permanent Marker, which is under the Apache License 2.0.

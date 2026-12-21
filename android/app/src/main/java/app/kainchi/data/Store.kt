@@ -1,0 +1,96 @@
+package app.kainchi.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.util.LruCache
+import app.kainchi.model.Project
+import app.kainchi.model.json
+import app.kainchi.model.uid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class ProjectMeta(val id: String, val name: String, val n: Int, val format: String, val updated: Long, val thumb: File?)
+
+class Imported(val id: String, val w: Int, val h: Int)
+
+/** Projects live in the app's private storage: one folder each, with project.json, thumb.jpg and the photos. */
+class Store(private val ctx: Context) {
+    private val root = File(ctx.filesDir, "projects").apply { mkdirs() }
+
+    fun dir(id: String) = File(root, id)
+    fun assetFile(p: Project, assetId: String): File? = p.assets[assetId]?.let { File(File(dir(p.id), "assets"), it) }
+
+    suspend fun list(): List<ProjectMeta> = withContext(Dispatchers.IO) {
+        (root.listFiles() ?: emptyArray()).mapNotNull { d ->
+            val f = File(d, "project.json"); if (!f.exists()) return@mapNotNull null
+            try {
+                val p = json.decodeFromString(Project.serializer(), f.readText())
+                ProjectMeta(p.id, p.name, p.n, p.format, p.updated, File(d, "thumb.jpg").takeIf { it.exists() })
+            } catch (e: Exception) { null }
+        }.sortedByDescending { it.updated }
+    }
+
+    suspend fun load(id: String): Project? = withContext(Dispatchers.IO) {
+        try { json.decodeFromString(Project.serializer(), File(dir(id), "project.json").readText()) } catch (e: Exception) { null }
+    }
+
+    /** [text] is the already-encoded project, taken on the main thread so it can't change mid-write. */
+    suspend fun save(id: String, text: String, thumb: Bitmap?, keepAssets: Set<String>) = withContext(Dispatchers.IO) {
+        val d = dir(id).apply { mkdirs() }
+        val tmp = File(d, "project.json.tmp"); tmp.writeText(text); tmp.renameTo(File(d, "project.json"))
+        thumb?.let { b -> File(d, "thumb.jpg").outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 75, it) } }
+        File(d, "assets").listFiles()?.forEach { if (it.name !in keepAssets) it.delete() }
+    }
+
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) { dir(id).deleteRecursively() }
+
+    /** Copies a picked photo into the project, shrunk to at most 2048 px on its long side. */
+    suspend fun importImage(p: Project, uri: Uri): Imported? = withContext(Dispatchers.IO) {
+        try {
+            val mime = ctx.contentResolver.getType(uri) ?: ""
+            val src = ImageDecoder.createSource(ctx.contentResolver, uri)
+            val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+                val s = min(1f, 2048f / max(info.size.width, info.size.height))
+                dec.setTargetSize(max(1, (info.size.width * s).roundToInt()), max(1, (info.size.height * s).roundToInt()))
+                dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            val png = Regex("png|webp|gif").containsMatchIn(mime)
+            val id = uid(); val name = id + if (png) ".png" else ".jpg"
+            val d = File(dir(p.id), "assets").apply { mkdirs() }
+            File(d, name).outputStream().use { bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it) }
+            val w = bmp.width; val h = bmp.height
+            Imported(id, w, h).also { p.assets[id] = name; ImageCache.putPreview(id, scaleDown(bmp, ImageCache.PREVIEW)) }
+        } catch (e: Exception) { null }
+    }
+
+    fun decode(file: File, maxDim: Int): Bitmap? = try {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, o)
+        var s = 1; while (max(o.outWidth, o.outHeight) / (s * 2) >= maxDim) s *= 2
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = s })?.let { scaleDown(it, maxDim) }
+    } catch (e: Exception) { null }
+}
+
+fun scaleDown(b: Bitmap, maxDim: Int): Bitmap {
+    val s = maxDim.toFloat() / max(b.width, b.height)
+    if (s >= 1f) return b
+    return Bitmap.createScaledBitmap(b, max(1, (b.width * s).roundToInt()), max(1, (b.height * s).roundToInt()), true)
+}
+
+/** Photos at editing size, shared by the editor canvas and thumbnails. */
+object ImageCache {
+    const val PREVIEW = 1400
+    private val cache = object : LruCache<String, Bitmap>(160 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    fun get(id: String): Bitmap? = cache.get(id)
+    fun putPreview(id: String, b: Bitmap) { cache.put(id, b) }
+    fun clear() = cache.evictAll()
+}

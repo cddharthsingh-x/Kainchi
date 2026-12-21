@@ -1,0 +1,484 @@
+package app.kainchi.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Panorama
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.ZoomOutMap
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.kainchi.editor.Editor
+import app.kainchi.model.ADJ
+import app.kainchi.model.DOODLES
+import app.kainchi.model.DOODLE_ICON_FILL
+import app.kainchi.model.El
+import app.kainchi.model.EMOJI
+import app.kainchi.model.FILTERS
+import app.kainchi.model.FONTS
+import app.kainchi.model.FORMATS
+import app.kainchi.model.L1
+import app.kainchi.model.L1N
+import app.kainchi.model.LS
+import app.kainchi.model.LSN
+import app.kainchi.model.MASKS
+import app.kainchi.model.PALETTES
+import app.kainchi.model.Rects
+import app.kainchi.model.TCATS
+import app.kainchi.model.TEMPLATES
+import app.kainchi.model.TEXT_PRESETS
+import app.kainchi.render.Render
+import app.kainchi.render.parseColor
+import kotlinx.coroutines.delay
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/* ---------------- Shared bits ---------------- */
+
+@Composable
+fun PanelTitle(title: String, actions: @Composable () -> Unit = {}) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1)
+        actions()
+    }
+}
+
+/** Lays out [count] items in as many columns of at least [min] width as fit. */
+@Composable
+fun Grid(count: Int, min: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp = 8.dp, item: @Composable (Int, Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = maxOf(1, ((maxWidth + gap) / (min + gap)).toInt())
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (r in 0 until (count + cols - 1) / cols) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (c in 0 until cols) { val i = r * cols + c; if (i < count) item(i, Modifier.weight(1f)) else Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun PickCard(modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Surface(
+        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp),
+        color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) { content() }
+}
+
+@Composable
+private fun LayoutDiagram(rects: Rects, n: Int, modifier: Modifier = Modifier) {
+    val acc = MaterialTheme.colorScheme.primary; val base = MaterialTheme.colorScheme.surfaceContainerHighest; val line = MaterialTheme.colorScheme.outline
+    Canvas(modifier.aspectRatio(n.toFloat()).clip(RoundedCornerShape(6.dp)).background(base)) {
+        val s = size.height
+        for (i in 1 until n) drawLine(line, androidx.compose.ui.geometry.Offset(i * s, 0f), androidx.compose.ui.geometry.Offset(i * s, s), 1.5f,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+        for (r in rects) drawRoundRect(acc, androidx.compose.ui.geometry.Offset(r[0] * s + 2.5f, r[1] * s + 2.5f),
+            androidx.compose.ui.geometry.Size(r[2] * s - 5f, r[3] * s - 5f), androidx.compose.ui.geometry.CornerRadius(4f))
+    }
+}
+
+@Composable
+fun DoodleIcon(k: String, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        drawIntoCanvas { c ->
+            val n = c.nativeCanvas; val s = min(size.width, size.height) / 60f
+            n.save(); n.translate(size.width / 2, size.height / 2); n.scale(s, s)
+            val (w, h) = when (k) { "tape" -> 56f to 18f; "line" -> 52f to 6f; "arrow" -> 52f to 32f; else -> 50f to 50f }
+            n.drawPath(Render.path(k, w, h, 8f, 3), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = parseColor(DOODLE_ICON_FILL[k]); if (k == "sparkle" || k == "arrow" || k == "line") setShadowLayer(2f, 0f, 0f, 0x66000000)
+            })
+            n.restore()
+        }
+    }
+}
+
+/* ---------------- Tool panels ---------------- */
+
+@Composable
+fun ToolPanel(ed: Editor, tab: String, onPick: (String?) -> Unit) {
+    ed.tick
+    when (tab) {
+        "photo" -> PhotoPanel(ed, onPick)
+        "text" -> TextAddPanel(ed)
+        "sticker" -> StickerPanel(ed)
+        "layout" -> LayoutPanel(ed)
+        "bg" -> BgPanel(ed, onPick)
+        "tpl" -> TemplatePanel(ed)
+        "canvas" -> CanvasPanel(ed)
+    }
+}
+
+fun toolTitle(tab: String) = mapOf("photo" to "Photos", "text" to "Add text", "sticker" to "Stickers", "layout" to "Collage layouts",
+    "bg" to "Background", "tpl" to "Templates", "canvas" to "Canvas")[tab] ?: ""
+
+@Composable
+private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button({ onPick(null) }) { Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add photos") }
+        OutlinedButton({ onPick("pano") }) { Icon(Icons.Rounded.Panorama, null); Spacer(Modifier.width(8.dp)); Text("Panorama") }
+    }
+    Note("Pick several at once. They fill empty layout frames first, starting from the slide you're looking at. A panorama photo is cut across every slide so it swipes as one picture.")
+    val n = ed.emptyFrames()
+    if (n > 0) Note("$n empty ${if (n == 1) "frame is" else "frames are"} waiting for photos.")
+}
+
+@Composable
+private fun TextAddPanel(ed: Editor) {
+    val list = TEXT_PRESETS.entries.toList()
+    Grid(list.size, 140.dp) { i, m ->
+        val (k, t) = list[i]; val e = El().apply(t.apply)
+        PickCard(m.height(68.dp), onClick = { ed.addText(k) }) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(t.label, fontFamily = canvasFont(e.font, e.bold, e.it), fontSize = (e.fs / 4.5f).coerceIn(14f, 26f).sp,
+                    fontStyle = if (e.it) FontStyle.Italic else FontStyle.Normal, fontWeight = if (e.bold) FontWeight.Bold else FontWeight.Normal,
+                    color = if (e.sh == "glow") Color(0xFFFF8FC7) else MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp).then(if (e.bg != null) Modifier.background(hexColor(e.bg), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp) else Modifier))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickerPanel(ed: Editor) {
+    SectionLabel("Doodles")
+    Grid(DOODLES.size, 54.dp) { i, m ->
+        PickCard(m.height(54.dp), onClick = { ed.addShape(DOODLES[i].first) }) { DoodleIcon(DOODLES[i].first, Modifier.padding(10.dp)) }
+    }
+    EMOJI.forEach { (cat, list) ->
+        SectionLabel(cat)
+        val items = list.split(' ')
+        Grid(items.size, 44.dp, 4.dp) { i, m ->
+            Box(m.height(48.dp).clip(RoundedCornerShape(12.dp)).clickable { ed.addSticker(items[i]) }, contentAlignment = Alignment.Center) { Text(items[i], fontSize = 28.sp) }
+        }
+    }
+}
+
+@Composable
+private fun LayoutPanel(ed: Editor) {
+    val p = ed.p
+    if (p.n > 1) {
+        SectionLabel("Seamless, across all ${p.n} slides")
+        val keys = LS.keys.toList()
+        Grid(keys.size, 130.dp) { i, m ->
+            PickCard(m, onClick = { ed.applyLayout("all", keys[i]) }) {
+                Column(Modifier.padding(8.dp)) { LayoutDiagram(LS.getValue(keys[i])(p.n), p.n, Modifier.fillMaxWidth()); Text(LSN.getValue(keys[i]), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        }
+    }
+    SectionLabel("One slide (applies to slide ${ed.curSlide() + 1})")
+    val keys = L1.keys.toList()
+    Grid(keys.size, 76.dp) { i, m ->
+        PickCard(m, onClick = { ed.applyLayout("one", keys[i]) }) {
+            Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) { LayoutDiagram(L1.getValue(keys[i]), 1, Modifier.fillMaxWidth()); Text(L1N.getValue(keys[i]), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp), maxLines = 1) }
+        }
+    }
+    SectionLabel("Spacing")
+    var tick by remember { mutableStateOf(0) }; tick
+    LabeledSlider("Gap", ed.lay.gap, 0f..80f, 2f, { ed.lay.gap = it; tick++ }, {})
+    LabeledSlider("Margin", ed.lay.margin, 0f..140f, 2f, { ed.lay.margin = it; tick++ }, {})
+    LabeledSlider("Corners", ed.lay.rad, 0f..120f, 2f, { ed.lay.rad = it; tick++ }, {})
+    SwitchRow("Replace existing photo frames", ed.lay.clear) { ed.lay.clear = it; tick++ }
+}
+
+@Composable
+private fun BgPanel(ed: Editor, onPick: (String?) -> Unit) {
+    val b = ed.p.bg
+    Chips {
+        listOf("solid" to "Solid", "linear" to "Gradient", "aurora" to "Aurora").forEach { (k, l) -> Chip(l, b.type == k) { ed.edit { b.type = k } } }
+        Chip(if (b.img != null) "Change photo" else "Photo", b.img != null) { onPick("bg") }
+        if (b.img != null) Chip("Remove photo", false) { ed.edit { b.img = null } }
+    }
+    SectionLabel(if (b.type == "solid") "Color" else "Base color")
+    Swatches(b.c[0]) { c -> ed.edit { b.c[0] = c ?: "#ffffff" } }
+    if (b.type != "solid") {
+        SectionLabel("Blend colors")
+        var pick by remember { mutableStateOf(-1) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (i in 1..3) Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(hexColor(b.c[i]))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)).clickable { pick = i })
+        }
+        if (pick > 0) ColorPickerDialog(b.c[pick], { pick = -1 }) { c -> ed.edit { b.c[pick] = c }; pick = -1 }
+    }
+    if (b.type == "linear") {
+        LabeledSlider("Angle", b.angle, 0f..360f, 5f, { ed.edit(true) { b.angle = it } }, ed::commit)
+        Choice(listOf(2 to "2 colors", 3 to "3 colors", 4 to "4 colors"), b.stops ?: 3, { v -> ed.edit { b.stops = v } }, Modifier.fillMaxWidth())
+    }
+    if (b.type == "aurora") FilledTonalButton({ ed.edit { b.seed = Random.nextInt(10000) } }, Modifier.padding(top = 8.dp)) { Icon(Icons.Rounded.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text("New blend") }
+    SectionLabel("Palettes")
+    Grid(PALETTES.size, 64.dp) { i, m ->
+        Box(m.height(44.dp).clip(RoundedCornerShape(12.dp)).background(Brush.horizontalGradient(PALETTES[i].map { hexColor(it) }))
+            .clickable { ed.edit { b.c = PALETTES[i].toMutableList(); if (b.type == "solid") b.type = "aurora" } })
+    }
+    SectionLabel("Texture")
+    Chips { listOf("none" to "None", "grain" to "Film grain", "dots" to "Dots", "grid" to "Grid", "lines" to "Lines", "stripes" to "Stripes").forEach { (k, l) -> Chip(l, b.pat == k) { ed.edit { b.pat = k } } } }
+    if (b.pat != "none") {
+        LabeledSlider("Strength", b.po, .02f..0.6f, .01f, { ed.edit(true) { b.po = it } }, ed::commit)
+        if (b.pat != "grain") Swatches(b.pc) { c -> ed.edit { b.pc = c ?: "#000000" } }
+    }
+}
+
+@Composable
+private fun TemplatePanel(ed: Editor) {
+    Chips { TCATS.forEach { (k, l) -> Chip(l, ed.tcat == k) { ed.tcat = k } } }
+    Spacer(Modifier.height(10.dp))
+    val list = TEMPLATES.filter { ed.tcat == "all" || it.cat == ed.tcat }
+    Grid(list.size, 150.dp, 10.dp) { i, m ->
+        val t = list[i]
+        PickCard(m, onClick = { ed.applyTemplate(t.k) }) {
+            Column(Modifier.padding(8.dp)) {
+                TemplateThumb(t, ed.p.format, ed.p.n, Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(10.dp)))
+                Text(t.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+                Text(t.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    Note("Templates use your current size and slide count. Add a slide later and the design continues onto it.")
+}
+
+@Composable
+fun TemplateThumb(t: app.kainchi.model.Template, format: String, n: Int, modifier: Modifier) {
+    var img by remember(t.k, format, n) { mutableStateOf(Thumbs.cached(t, format, n)) }
+    LaunchedEffect(t.k, format, n) { if (img == null) img = Thumbs.get(t, format, n) }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        img?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, alignment = Alignment.CenterStart, modifier = Modifier.matchParentSize()) }
+    }
+}
+
+@Composable
+private fun CanvasPanel(ed: Editor) {
+    val p = ed.p
+    SectionLabel("Size")
+    Chips { FORMATS.filter { it.key != "post" }.forEach { (k, f) -> Chip("${f.label} · ${f.sub.split(' ')[0]}", p.format == k) { ed.changeFormat(k) } } }
+    SectionLabel("Slides")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ ed.setN(p.n - 1) }, enabled = p.n > 1) { Icon(Icons.Rounded.Remove, "Fewer slides") }
+                Text("${p.n}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(32.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                IconButton({ ed.setN(p.n + 1) }, enabled = p.n < 20) { Icon(Icons.Rounded.Add, "More slides") }
+            }
+        }
+        FilledTonalButton({ ed.insertSlide(ed.curSlide() + 1) }) { Text("Insert after ${ed.curSlide() + 1}") }
+        if (p.n > 1) OutlinedButton({ ed.removeSlide(ed.curSlide()) }) { Text("Delete slide ${ed.curSlide() + 1}") }
+    }
+    Note("Instagram allows up to 20 slides in one carousel. Each slide exports at ${p.fmt.w} × ${p.fmt.h} px.")
+}
+
+/* ---------------- Element panels ---------------- */
+
+fun elTitle(e: El) = when (e.t) { "img" -> if (e.src != null) "Photo" else "Photo frame"; "text" -> "Text"; "sticker" -> "Sticker"; else -> "Shape" }
+
+@Composable
+fun ElementActions(ed: Editor, e: El) {
+    val small = Modifier.size(40.dp)
+    IconButton({ ed.layer(1) }, small) { Icon(Icons.Rounded.ArrowUpward, "Bring forward") }
+    IconButton({ ed.layer(-1) }, small) { Icon(Icons.Rounded.ArrowDownward, "Send backward") }
+    IconButton(ed::dup, small) { Icon(Icons.Rounded.ContentCopy, "Duplicate") }
+    IconButton({ ed.edit { e.lock = !e.lock } }, small) { Icon(if (e.lock) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (e.lock) "Unlock" else "Lock", tint = if (e.lock) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant) }
+    IconButton(ed::del, small) { Icon(Icons.Rounded.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.error) }
+    FilledTonalIconButton({ ed.select(null) }, shapes = IconButtonDefaults.shapes(), modifier = small) { Icon(Icons.Rounded.Check, "Done") }
+}
+
+@Composable
+fun ElementPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
+    ed.tick
+    when (e.t) {
+        "img" -> ImgPanel(ed, e, onPick)
+        "text" -> TextPanel(ed, e)
+        "sticker" -> StickerElPanel(ed, e)
+        else -> ShapePanel(ed, e)
+    }
+    SectionLabel("Arrange")
+    LabeledSlider("Opacity", e.op, .05f..1f, .01f, { ed.edit(true) { e.op = it } }, ed::commit)
+    LabeledSlider("Rotate", e.r.roundToInt().toFloat(), -180f..180f, 1f, { ed.edit(true) { e.r = it } }, ed::commit)
+}
+
+@Composable
+private fun ActionButton(label: String, icon: ImageVector?, on: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
+    when {
+        primary -> Button(onClick, contentPadding = ButtonDefaults.SmallContentPadding) { icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }; Text(label) }
+        else -> ToggleButton(on, { onClick() }) { icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }; Text(label) }
+    }
+}
+
+@Composable
+private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton(if (e.src != null) "Replace photo" else "Choose photo", Icons.Rounded.AddPhotoAlternate, primary = true) { onPick(if (e.src != null) "replace:" + e.id else e.id) }
+        if (e.src != null) {
+            ActionButton(if (ed.cropMode) "Done adjusting" else "Adjust", Icons.Rounded.Crop, on = ed.cropMode) { ed.setCrop(!ed.cropMode) }
+            ActionButton("Flip", Icons.Rounded.Flip) { ed.edit { e.flip = !e.flip } }
+        }
+        ActionButton("Fill slide", Icons.Rounded.ZoomOutMap) {
+            ed.edit { val s = ((e.x + e.w / 2) / ed.W).toInt().coerceIn(0, ed.p.n - 1); e.x = s * ed.W; e.y = 0f; e.w = ed.W; e.h = ed.H; e.r = 0f }
+        }
+    }
+    if (ed.cropMode) LabeledSlider("Zoom", e.cz, 1f..6f, .01f, { ed.edit(true) { e.cz = it } }, ed::commit)
+    if (e.src != null) {
+        SectionLabel("Filters")
+        Chips { FILTERS.keys.forEach { k -> Chip(k.replaceFirstChar { it.uppercase() }, e.fp == k) { ed.edit { e.fp = k; e.fx = mutableMapOf() } } } }
+        var open by remember { mutableStateOf(false) }
+        TextButton({ open = !open }) { Text("Fine-tune"); Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null) }
+        if (open) {
+            ADJ.forEach { (k, l) ->
+                val lo = if (k == "vi" || k == "gr" || k == "fa") 0f else -100f
+                LabeledSlider(l, e.fx[k] ?: 0f, lo..100f, 1f, { v -> ed.edit(true) { e.fx = e.fx.toMutableMap().also { it[k] = v } } }, ed::commit)
+            }
+            TextButton({ ed.edit { e.fx = mutableMapOf() } }) { Text("Reset") }
+        }
+    }
+    SectionLabel("Shape")
+    Chips {
+        MASKS.forEach { (k, l) -> Chip(l, e.mask == k && e.frame != "polaroid") { ed.edit { e.mask = k; e.frame = "none" } } }
+        Chip("Polaroid", e.frame == "polaroid") {
+            ed.edit {
+                e.frame = if (e.frame == "polaroid") "none" else "polaroid"
+                if (e.frame == "polaroid" && e.h < e.w * 1.1f) { val cy = e.y + e.h / 2; e.h = e.w * 1.18f; e.y = cy - e.h / 2 }
+            }
+        }
+    }
+    if (e.mask == "rect" && e.frame != "polaroid") LabeledSlider("Corners", e.rad, 0f..maxOf(1f, (min(e.w, e.h) / 2).roundToInt().toFloat()), 1f, { ed.edit(true) { e.rad = it } }, ed::commit)
+    LabeledSlider("Border", e.bw, 0f..60f, 1f, { ed.edit(true) { e.bw = it } }, ed::commit)
+    if (e.bw > 0) Swatches(e.bc) { c -> ed.edit { e.bc = c ?: "#ffffff" } }
+    SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
+}
+
+@Composable
+private fun TextPanel(ed: Editor, e: El) {
+    var text by remember(e.id) { mutableStateOf(e.text) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(ed.focusText) { if (ed.focusText > 0) runCatching { focus.requestFocus() } }
+    LaunchedEffect(text) { delay(600); ed.commit() }
+    OutlinedTextField(text, { t -> text = t; e.text = t; ed.dirty() }, label = { Text("Text") }, minLines = 2, maxLines = 5,
+        modifier = Modifier.fillMaxWidth().focusRequester(focus))
+    SectionLabel("Font")
+    Grid(FONTS.size, 92.dp, 6.dp) { i, m ->
+        val f = FONTS[i].first
+        PickCard(m.height(44.dp), on = e.font == f, onClick = { ed.edit { e.font = f } }) {
+            Box(contentAlignment = Alignment.Center) { Text(f.split(' ')[0], fontFamily = canvasFont(f), fontSize = 17.sp, maxLines = 1) }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Choice(listOf("left" to "Left", "center" to "Center", "right" to "Right"), e.al, { v -> ed.edit { e.al = v } }, Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ToggleButton(e.bold, { ed.edit { e.bold = it } }) { Text("B", fontWeight = FontWeight.ExtraBold) }
+        ToggleButton(e.it, { ed.edit { e.it = it } }) { Text("I", fontStyle = FontStyle.Italic) }
+        ToggleButton(e.up, { ed.edit { e.up = it } }) { Text("AA") }
+    }
+    LabeledSlider("Size", e.fs.roundToInt().toFloat(), 12f..600f, 1f, { v -> ed.edit(true) { ed.setTextSize(e, v) } }, ed::commit)
+    SectionLabel("Color")
+    Swatches(e.color) { c -> ed.edit { e.color = c ?: "#111111" } }
+    SectionLabel("Highlight")
+    Choice(listOf("none" to "None", "line" to "Per line", "block" to "Box"), e.bgm, { v -> ed.edit { e.bgm = v; if (v != "none" && e.bg == null) e.bg = "#ffd23f" } }, Modifier.fillMaxWidth())
+    if (e.bgm != "none") { Spacer(Modifier.height(8.dp)); Swatches(e.bg ?: "#ffd23f") { c -> ed.edit { e.bg = c ?: "#ffd23f" } } }
+    SectionLabel("Effect")
+    Choice(listOf("none" to "None", "soft" to "Shadow", "hard" to "Offset", "glow" to "Glow"), e.sh, { v -> ed.edit { e.sh = v } }, Modifier.fillMaxWidth())
+    LabeledSlider("Outline", e.sw, 0f..20f, .5f, { ed.edit(true) { e.sw = it } }, ed::commit)
+    if (e.sw > 0 || e.sh == "hard") { SectionLabel("Outline / offset color"); Swatches(e.sc) { c -> ed.edit { e.sc = c ?: "#000000" } } }
+    if (e.sw > 0) SwitchRow("Outline only", e.hollow) { ed.edit { e.hollow = it } }
+    LabeledSlider("Spacing", e.ls, -10f..60f, 1f, { ed.edit(true) { e.ls = it } }, ed::commit)
+    LabeledSlider("Line height", e.lh, .7f..2.2f, .01f, { ed.edit(true) { e.lh = it } }, ed::commit)
+}
+
+@Composable
+private fun StickerElPanel(ed: Editor, e: El) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ActionButton("Flip", Icons.Rounded.Flip) { ed.edit { e.flip = !e.flip } } }
+    SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
+    SectionLabel("Swap emoji")
+    val items = EMOJI.getValue("Fun").split(' ') + EMOJI.getValue("Love").split(' ').take(8)
+    Grid(items.size, 44.dp, 4.dp) { i, m ->
+        Box(m.height(48.dp).clip(RoundedCornerShape(12.dp)).clickable { ed.edit { e.emoji = items[i] } }, contentAlignment = Alignment.Center) { Text(items[i], fontSize = 28.sp) }
+    }
+}
+
+@Composable
+private fun ShapePanel(ed: Editor, e: El) {
+    SectionLabel("Shape")
+    Chips { DOODLES.forEach { (k, l) -> Chip(l, e.shape == k) { ed.edit { e.shape = k } } } }
+    SectionLabel("Fill")
+    Swatches(e.fill, allowNone = true) { c -> ed.edit { e.fill = c } }
+    SectionLabel("Gradient to")
+    Swatches(e.fill2, allowNone = true) { c -> ed.edit { e.fill2 = c } }
+    if (e.shape == "rect") LabeledSlider("Corners", e.rad, 0f..maxOf(1f, (min(e.w, e.h) / 2).roundToInt().toFloat()), 1f, { ed.edit(true) { e.rad = it } }, ed::commit)
+    LabeledSlider("Outline", e.sw, 0f..40f, 1f, { ed.edit(true) { e.sw = it } }, ed::commit)
+    if (e.sw > 0) Swatches(e.sc) { c -> ed.edit { e.sc = c ?: "#111111" } }
+    SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton("Flip", Icons.Rounded.Flip) { ed.edit { e.flip = !e.flip } }
+        if (e.shape == "blob") ActionButton("New shape", Icons.Rounded.Shuffle) { ed.edit { e.seed = Random.nextInt(10000) } }
+    }
+}
+
