@@ -79,7 +79,7 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
                 c.drawCircle(cx, cy, k, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent })
                 val plus = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff1a0b08.toInt(); strokeWidth = maxOf(3 * px, k * .16f); strokeCap = Paint.Cap.ROUND }
                 c.drawLine(cx - k * .45f, cy, cx + k * .45f, cy, plus); c.drawLine(cx, cy - k * .45f, cx, cy + k * .45f, plus)
-                c.drawText("Add slide", cx, cy + k + 24 * px, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mute; textSize = 14 * px; textAlign = Paint.Align.CENTER; typeface = uiFont })
+                c.drawText("Add slide", cx, cy + k + 24 * px, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mute; textSize = minOf(14 * px, r.w * .13f); textAlign = Paint.Align.CENTER; typeface = uiFont })
             }
             // seams and slide numbers
             val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(seam, .85f); style = Paint.Style.STROKE; strokeWidth = 2 * px; pathEffect = DashPathEffect(floatArrayOf(8 * px, 6 * px), 0f) }

@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.kainchi.editor.Editor
 import app.kainchi.editor.Sheet
 import kotlinx.coroutines.delay
@@ -169,7 +170,7 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
         HorizontalFloatingToolbar(expanded = true, modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors()) {
             IconButton({ ed.fitView(maxOf(0, ed.curSlide() - 1)) }) { Icon(Icons.Rounded.ChevronLeft, "Previous slide") }
-            Text("${ed.curSlide() + 1} / ${ed.p.n}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.width(52.dp))
+            Text("${ed.curSlide() + 1} / ${ed.p.n}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.width(52.dp).align(Alignment.CenterVertically))
             IconButton({ ed.fitView(minOf(ed.p.n - 1, ed.curSlide() + 1)) }) { Icon(Icons.Rounded.ChevronRight, "Next slide") }
             IconButton(ed::addSlideEnd) { Icon(Icons.Rounded.Add, "Add a slide", tint = MaterialTheme.colorScheme.primary) }
             IconButton({ ed.fitView(null, all = true) }) { Icon(Icons.Rounded.FitScreen, "Fit all slides") }
@@ -301,7 +302,7 @@ private fun ToolItem(icon: ImageVector, label: String, on: Boolean, modifier: Mo
             Icon(icon, null, tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, fontSize = 10.5.sp), softWrap = false, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             modifier = Modifier.alpha(1f))
     }
 }

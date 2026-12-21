@@ -1,0 +1,102 @@
+package app.kainchi
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import app.kainchi.data.ImageCache
+import app.kainchi.data.ProjectMeta
+import app.kainchi.data.Store
+import app.kainchi.editor.Editor
+import app.kainchi.editor.EditorHost
+import app.kainchi.model.TEMPLATES
+import app.kainchi.model.buildTemplate
+import app.kainchi.model.newProject
+import app.kainchi.render.Ph
+import app.kainchi.render.Render
+import app.kainchi.ui.EditorScreen
+import app.kainchi.ui.HomeScreen
+import app.kainchi.ui.KainchiTheme
+import kotlinx.coroutines.MainScope
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Renders screens and slides to PNGs in build/shots so they can be looked at without a device. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val out = File("build/shots").apply { mkdirs() }
+    private fun save(b: Bitmap, name: String) = File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    private fun shot(name: String) = save(rule.onRoot().captureToImage().asAndroidBitmap(), name)
+
+    private val host = object : EditorHost {
+        override fun toast(msg: String) {}
+        override fun pickPhotos(target: String?) {}
+        override fun confirm(title: String, body: String, yes: String, action: () -> Unit) {}
+    }
+
+    private fun fakePhoto(id: String, a: Int, b: Int) {
+        val bmp = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawRect(0f, 0f, 800f, 600f, Paint().apply { shader = LinearGradient(0f, 0f, 800f, 600f, a, b, Shader.TileMode.CLAMP) })
+        c.drawCircle(560f, 200f, 90f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xfffff3c4.toInt() })
+        ImageCache.putPreview(id, bmp)
+    }
+
+    @Test fun home() {
+        rule.setContent {
+            KainchiTheme(false) {
+                HomeScreen(listOf(ProjectMeta("a", "Goa trip", 5, "portrait", System.currentTimeMillis() - 3600_000, null)), false, {}, {}, {}, {}, {}, SnackbarHostState())
+            }
+        }
+        rule.waitForIdle(); Thread.sleep(1500); rule.waitForIdle()
+        shot("home")
+    }
+
+    @Test fun editorTemplates() {
+        val store = Store(rule.activity)
+        for (k in listOf("dump", "scrap", "news")) {
+            val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == k })
+            var i = 0
+            for (e in p.els) if (e.t == "img") { val id = "ph$k$i"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[i % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg"; e.src = id; i++ }
+            p.els.firstOrNull { it.t == "img" }?.fp = "golden"
+            // full-size slides
+            for (s in 0 until p.n) save(Render.renderBitmap(p, { ImageCache.get(it) }, .5f, s * p.W, p.W, Ph.NONE), "slide-$k-${s + 1}")
+            save(Render.renderBitmap(p, { ImageCache.get(it) }, .3f, 0f, p.TW, Ph.NONE), "strip-$k")
+        }
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "scrap" })
+        val ed = Editor(p, store, MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle(); Thread.sleep(500); rule.waitForIdle()
+        shot("editor")
+        rule.runOnIdle { ed.tab = "tpl" }
+        rule.waitForIdle(); Thread.sleep(2500); rule.waitForIdle()
+        shot("editor-templates")
+        rule.runOnIdle { ed.tab = null; ed.select(p.els.first { it.t == "text" }.id) }
+        rule.waitForIdle(); shot("editor-text")
+    }
+
+    @Test fun emptyEditor() {
+        val ed = Editor(newProject("story"), Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle(); shot("editor-empty")
+        rule.runOnIdle { ed.addText("retro"); ed.addShape("star"); ed.addSticker("🔥") }
+        rule.waitForIdle(); shot("editor-added")
+        rule.runOnIdle { ed.select(null); ed.tab = "bg" }
+        rule.waitForIdle(); shot("editor-bg")
+    }
+}
