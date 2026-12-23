@@ -72,7 +72,7 @@ function newProject(format){
   const f = FORMATS[format];
   return {id:uid(), name:'Untitled ' + f.label.toLowerCase(), format, n:f.n, created:Date.now(), updated:Date.now(),
     bg:{type:'solid', c:['#f6f1ea','#ffd6e0','#c1f0e8','#d4c1ff'], angle:30, seed:7, pat:'none', pc:'#000000', po:.12, img:null},
-    els:[], assets:{}};
+    els:[], assets:{}, tray:[]};
 }
 
 /* ================= Assets ================= */
@@ -97,10 +97,12 @@ async function importFile(file){
   await loadImg(id);
   return {id, w:c.width, h:c.height};
 }
+const srcs = e => [e.src, e.cut && e.cut.src].filter(Boolean);
 function pruneAssets(){
-  const used = new Set(P.els.filter(e => e.src).map(e => e.src));
+  const used = new Set(P.els.flatMap(srcs));
   if (P.bg.img) used.add(P.bg.img);
-  for (const h of hist.concat(fut)) { const s = JSON.parse(h); s.els.forEach(e => e.src && used.add(e.src)); s.bg.img && used.add(s.bg.img); }
+  for (const id of P.tray || []) used.add(id);
+  for (const h of hist.concat(fut)) { const s = JSON.parse(h); s.els.flatMap(srcs).forEach(id => used.add(id)); s.bg.img && used.add(s.bg.img); }
   for (const k of Object.keys(P.assets)) if (!used.has(k)) { delete P.assets[k]; delete imgs[k]; }
 }
 
@@ -186,6 +188,7 @@ function edgePts(kind, len, A, seed){
   if (kind === 'zigzag') { const s = Math.max(4, A * .7); for (let t = 0, i = 0; t < len; t += s, i++) p.push([t, i % 2 ? A : 0]); }
   else if (kind === 'wave') { const per = Math.max(16, A * 4); for (let t = 0; t < len; t += 4) p.push([t, A / 2 * (1 + Math.sin(2 * Math.PI * t / per))]); }
   else if (kind === 'scallop') { const per = Math.max(12, A * 2.2); for (let t = 0; t < len; t += per / 10) { const u = t % per / per; p.push([t, A * (1 - Math.sin(Math.PI * u))]); } }
+  else if (kind === 'perf') { const per = len / Math.max(1, Math.round(len / Math.max(8, A * 3.2))); for (let t = 0; t < len; t += per / 20) { const v = (t % per / per - .5) / .31; p.push([t, Math.abs(v) < 1 ? A * Math.sqrt(1 - v * v) : 0]); } }
   else if (kind === 'deckle') { let off = A / 2; for (let t = 0; t < len; t += 3 + R() * 5) { off = clamp(off + (R() - .5) * A * .5, A * .2, A * .8); p.push([t, off]); } }
   else if (kind === 'brush') { let off = A * .25; for (let t = 0; t < len; t += 3 + R() * 6) { off = clamp(off + (R() - .5) * A * .4, 0, A * .5); p.push([t, R() < .06 ? A : off]); } }
   else { let off = A / 2; for (let t = 0; t < len; t += 6 + R() * 14) { off = clamp(off + (R() - .5) * A * .9, 0, A); if (R() < .12) off = clamp(off + (R() < .5 ? -1 : 1) * A * .8, 0, A); p.push([t, off]); } }
@@ -294,14 +297,120 @@ function drawText(ctx, e){
     ctx.restore();
   });
 }
+/* ---- Photo frames ----
+   Each frame is a set of photo properties. The ones with a `frame` kind also draw something around or over the photo.
+   Keep in sync with Frames.kt in the Android app. */
+const FRAMES = [
+  ['plain','Plain',{}], ['line','Thin line',{bw:10}], ['polaroid','Instant',{frame:'polaroid', shadow:true}], ['torn','Torn',{edge:'torn', ea:30, shadow:true}],
+  ['ripmat','Torn paper',{frame:'ripmat', shadow:true}], ['tornlr','Torn sides',{edge:'torn', ea:34, es:'lr'}], ['deckle','Old print',{edge:'deckle', ea:20, shadow:true}], ['taped','Taped',{frame:'taped', shadow:true}],
+  ['stamp','Stamp',{frame:'stamp', shadow:true}], ['mat','Gallery',{frame:'mat', shadow:true}], ['film','Film',{frame:'film', shadow:true}], ['corners','Album',{frame:'corners', shadow:true}],
+  ['ink','Ink',{frame:'ink'}], ['sketch','Pen line',{frame:'sketch'}], ['double','Double line',{frame:'double'}], ['finder','Viewfinder',{frame:'finder'}],
+  ['notebook','Notebook',{frame:'notebook', shadow:true}], ['check','Checkers',{frame:'check', shadow:true}], ['round','Rounded',{rad:70}], ['arch','Arch',{mask:'arch', bw:14}],
+];
+const FRAME_C = {polaroid:'#ffffff', ripmat:'#ffffff', taped:'#ffffff', stamp:'#ffffff', mat:'#f4ecdf', film:'#161616', corners:'#efe4d2', ink:'#111111', sketch:'#111111', double:'#ffffff', finder:'#ffffff', notebook:'#fffdf6', check:'#ff5a4e'};
+const framed = e => !!e.frame && e.frame !== 'none';
+const frameM = e => Math.min(e.w, e.h) * .06 * (e.ft || 1);
+// where the photo sits inside its frame: size and offset from the middle
+function frameBox(e){
+  const w = e.w, h = e.h, m = frameM(e), side = (l, t, r, b) => ({w:Math.max(8, w - l - r), h:Math.max(8, h - t - b), x:(l - r) / 2, y:(t - b) / 2});
+  switch (e.frame) {
+    case 'polaroid': return side(w * .055, w * .055, w * .055, w * .25);
+    case 'ripmat': case 'check': return side(m * 1.5, m * 1.5, m * 1.5, m * 1.5);
+    case 'mat': return side(m * 1.7, m * 1.7, m * 1.7, m * 1.7);
+    case 'stamp': return side(m * 1.3, m * 1.3, m * 1.3, m * 1.3);
+    case 'corners': return side(m * 1.2, m * 1.2, m * 1.2, m * 1.2);
+    case 'taped': case 'ink': case 'sketch': return side(m * .8, m * .8, m * .8, m * .8);
+    case 'film': return w >= h ? side(m * .5, m * 2.1, m * .5, m * 2.1) : side(m * 2.1, m * .5, m * 2.1, m * .5);
+    case 'notebook': return side(m * 2.7, m * .9, m * .9, m * .9);
+    default: return {w, h, x:0, y:0};
+  }
+}
+function drawFrameBack(ctx, e){
+  const w = e.w, h = e.h, m = frameM(e), s = e.seed > 1 ? e.seed : 5, c = e.fc || FRAME_C[e.frame], k = e.frame;
+  if (k === 'finder' || k === 'double' || k === 'sketch') return;
+  ctx.save();
+  if (e.shadow) { ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = w * .04; ctx.shadowOffsetY = w * .015; }
+  ctx.fillStyle = k === 'check' ? '#ffffff' : c;
+  if (k === 'ripmat') edgeRect(ctx, 'torn', w, h, m * .8, s, 'tblr');
+  else if (k === 'stamp') edgeRect(ctx, 'perf', w, h, m * .42, s, 'tblr');
+  else if (k === 'ink') edgeRect(ctx, 'brush', w, h, m * .7, s, 'tblr');
+  else path(ctx, 'rect', w, h, k === 'film' ? m * .3 : k === 'notebook' ? m * .4 : w * .01);
+  ctx.fill(); ctx.shadowColor = 'transparent';
+  if (k === 'mat') { const b = frameBox(e), o = m * .4; ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = Math.max(1, m * .07); ctx.strokeRect(-b.w / 2 - o, -b.h / 2 - o, b.w + o * 2, b.h + o * 2); }
+  if (k === 'film') {
+    const wide = w >= h, len = wide ? w : h, n = Math.max(2, Math.floor(len / (m * 1.7))), st = len / n;
+    ctx.fillStyle = '#f6f1ea'; ctx.beginPath();
+    for (let i = 0; i < n; i++) for (const sd of [-1, 1]) { const a = -len / 2 + st * (i + .5), b = sd * ((wide ? h : w) / 2 - m * 1.05); wide ? rr(ctx, a - m * .4, b - m * .5, m * .8, m, m * .2) : rr(ctx, b - m * .5, a - m * .4, m, m * .8, m * .2); }
+    ctx.fill();
+  }
+  if (k === 'notebook') {
+    ctx.beginPath(); for (let y = -h / 2 + m * 1.1; y < h / 2 - m * .3; y += m * 1.1) { ctx.moveTo(-w / 2, y); ctx.lineTo(w / 2, y); }
+    ctx.strokeStyle = 'rgba(110,150,205,.55)'; ctx.lineWidth = Math.max(1, m * .07); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-w / 2 + m * 2.1, -h / 2); ctx.lineTo(-w / 2 + m * 2.1, h / 2); ctx.strokeStyle = 'rgba(230,80,80,.6)'; ctx.stroke();
+    const n = Math.max(2, Math.round(h / (m * 4))); ctx.fillStyle = 'rgba(40,36,48,.75)'; ctx.beginPath();
+    for (let i = 0; i < n; i++) { const y = -h / 2 + h / n * (i + .5); ctx.moveTo(-w / 2 + m * 1.3, y); ctx.arc(-w / 2 + m * .95, y, m * .35, 0, Math.PI * 2); } ctx.fill();
+  }
+  if (k === 'check') {
+    const nx = Math.max(4, Math.round(w / (m * .75))), ny = Math.max(4, Math.round(h / (m * .75))), cw = w / nx, ch = h / ny; ctx.fillStyle = c; ctx.beginPath();
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if ((i + j) % 2 === 0 && (i < 3 || j < 3 || i >= nx - 3 || j >= ny - 3)) ctx.rect(-w / 2 + i * cw, -h / 2 + j * ch, cw, ch);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function drawFrameFront(ctx, e){
+  const w = e.w, h = e.h, m = frameM(e), k = e.frame, c = e.fc || FRAME_C[k], b = frameBox(e);
+  ctx.save(); ctx.strokeStyle = c; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (k === 'double') { ctx.lineJoin = 'miter'; for (const [o, l] of [[.8, .24], [1.3, .09]]) { ctx.lineWidth = Math.max(1, m * l); ctx.strokeRect(-w / 2 + m * o, -h / 2 + m * o, w - m * o * 2, h - m * o * 2); } }
+  if (k === 'finder') {
+    const x = w / 2 - m, y = h / 2 - m, l = m * 2.4; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.lineWidth = Math.max(1, m * .2); ctx.beginPath();
+    for (const a of [-1, 1]) for (const d of [-1, 1]) { ctx.moveTo(a * x, d * (y - l)); ctx.lineTo(a * x, d * y); ctx.lineTo(a * (x - l), d * y); }
+    ctx.moveTo(-m * .8, 0); ctx.lineTo(m * .8, 0); ctx.moveTo(0, -m * .8); ctx.lineTo(0, m * .8); ctx.stroke();
+    ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(-x + m * 1.1, -y + m * 1.1, m * .4, 0, Math.PI * 2); ctx.fill();
+  }
+  if (k === 'corners') {
+    const x = b.w / 2 + m * .2, y = b.h / 2 + m * .2, l = m * 2.4; ctx.fillStyle = '#2b2724'; ctx.beginPath();
+    for (const a of [-1, 1]) for (const d of [-1, 1]) { ctx.moveTo(a * x, d * y); ctx.lineTo(a * (x - l), d * y); ctx.lineTo(a * x, d * (y - l)); ctx.closePath(); } ctx.fill();
+  }
+  if (k === 'taped') for (const a of [-1, 1]) {
+    ctx.save(); ctx.translate(a * (w / 2 - m * .9), -h / 2 + m * .9); ctx.rotate(a * 42 * deg); ctx.fillStyle = 'rgba(240,224,176,.88)'; ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = m * .3; path(ctx, 'tape', m * 4.6, m * 1.5); ctx.fill(); ctx.restore(); }
+  if (k === 'sketch') {
+    const R = rng(e.seed > 1 ? e.seed : 5), st = m * 1.6; ctx.lineWidth = Math.max(1, m * .16);
+    for (let t = 0; t < 2; t++) {
+      const x = w / 2 - m * (.35 + t * .3), y = h / 2 - m * (.35 + t * .3), J = () => (R() - .5) * m * .3; ctx.beginPath(); ctx.moveTo(-x + J(), -y + J());
+      for (const [x0, y0, x1, y1] of [[-x, -y, x, -y], [x, -y, x, y], [x, y, -x, y], [-x, y, -x, -y]]) { const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / st)); for (let i = 1; i <= n; i++) ctx.lineTo(x0 + (x1 - x0) * i / n + J(), y0 + (y1 - y0) * i / n + J()); }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+/* ---- People cut out of a photo ---- */
+const ocache = new Map();
+// the cutout's shape in one color, grown by `bw` on every side: a sticker outline
+function outline(e){
+  const im = imgs[e.src]; if (!im || !im.naturalWidth) return null;
+  const s = Math.min(1, 700 / Math.max(im.naturalWidth, im.naturalHeight)), w = im.naturalWidth * s, h = im.naturalHeight * s, r = e.bw * w / e.w, key = [e.src, r.toFixed(1), e.bc].join();
+  if (ocache.has(key)) return ocache.get(key);
+  const c = document.createElement('canvas'); c.width = Math.ceil(w + r * 2); c.height = Math.ceil(h + r * 2); const x = c.getContext('2d');
+  for (let i = 0; i < 32; i++) x.drawImage(im, r + Math.cos(i * Math.PI / 16) * r, r + Math.sin(i * Math.PI / 16) * r, w, h);
+  x.drawImage(im, r, r, w, h); x.globalCompositeOperation = 'source-in'; x.fillStyle = e.bc || '#ffffff'; x.fillRect(0, 0, c.width, c.height);
+  ocache.set(key, c); if (ocache.size > 24) ocache.delete(ocache.keys().next().value);
+  return c;
+}
+function drawCut(ctx, e, hi){
+  const src = getSrc(e, hi); if (!src) return; const w = e.w, h = e.h, o = e.bw > 0 && outline(e);
+  ctx.save(); if (e.flip) ctx.scale(-1, 1);
+  if (e.shadow) { const m = Math.max(w, h); ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = m * .04; ctx.shadowOffsetY = m * .015; }
+  if (o) { ctx.drawImage(o, -w / 2 - e.bw, -h / 2 - e.bw, w + e.bw * 2, h + e.bw * 2); ctx.shadowColor = 'transparent'; }
+  ctx.drawImage(src, -w / 2, -h / 2, w, h); ctx.restore();
+}
 function drawImg(ctx, e, ph, hi){
-  let w = e.w, h = e.h, cy = 0;
-  const ed = e.edge && e.edge !== 'none' && e.frame !== 'polaroid' && (e.mask || 'rect') === 'rect', ea = e.ea || 24, es = e.seed || 5, sides = e.es || 'tblr';
-  if (e.frame === 'polaroid') {
-    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = w * .04; ctx.shadowOffsetY = w * .015;
-    ctx.fillStyle = e.fc || '#ffffff'; path(ctx, 'rect', w, h, w * .01); ctx.fill(); ctx.restore();
-    const pad = w * .055; cy = -(h - (h - pad - w * .2)) / 2 + pad / 2 - pad / 2; // image sits near top
-    w = e.w - pad * 2; h = e.h - pad - w * .25; cy = -e.h / 2 + pad + h / 2;
+  if (e.cut) return drawCut(ctx, e, hi);
+  let w = e.w, h = e.h; const fr = framed(e);
+  const ed = e.edge && e.edge !== 'none' && !fr && (e.mask || 'rect') === 'rect', ea = e.ea || 24, es = e.seed || 5, sides = e.es || 'tblr';
+  const fb = frameBox(e);
+  if (fr) {
+    drawFrameBack(ctx, e); w = fb.w; h = fb.h;
   } else if (ed && e.edge === 'torn') {
     // white paper fibres show past the torn photo
     ctx.save(); if (e.shadow) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = Math.max(w, h) * .04; ctx.shadowOffsetY = Math.max(w, h) * .02; }
@@ -310,9 +419,9 @@ function drawImg(ctx, e, ph, hi){
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = Math.max(w, h) * .04; ctx.shadowOffsetY = Math.max(w, h) * .02;
     ed ? edgeRect(ctx, e.edge, w, h, ea, es, sides) : path(ctx, e.mask, w, h, e.rad, 5); ctx.fillStyle = '#000'; ctx.fill(); ctx.restore();
   }
-  ctx.save(); ctx.translate(0, cy);
-  if (ed) edgeRect(ctx, e.edge, w, h, ea, es, sides);
-  else path(ctx, e.frame === 'polaroid' ? 'rect' : e.mask, w, h, e.frame === 'polaroid' ? 0 : e.rad, 5);
+  ctx.save(); ctx.translate(fb.x, fb.y);
+  const cutPath = () => ed ? edgeRect(ctx, e.edge, w, h, ea, es, sides) : e.frame === 'ink' ? edgeRect(ctx, 'deckle', w, h, frameM(e) * .3, es + 3, 'tblr') : path(ctx, fr ? 'rect' : e.mask, w, h, fr ? 0 : e.rad, 5);
+  cutPath();
   ctx.save(); ctx.clip();
   const src = e.src && getSrc(e, hi);
   if (src) {
@@ -335,8 +444,9 @@ function drawImg(ctx, e, ph, hi){
     ctx.beginPath(); ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke();
   }
   ctx.restore();
-  if (e.bw > 0 && e.frame !== 'polaroid') { ctx.lineWidth = e.bw; ctx.strokeStyle = e.bc || '#fff'; ctx.stroke(); }
+  if (e.bw > 0 && !fr) { cutPath(); ctx.lineWidth = e.bw; ctx.strokeStyle = e.bc || '#fff'; ctx.stroke(); }
   ctx.restore();
+  if (fr) drawFrameFront(ctx, e);
 }
 function drawEl(ctx, e, ph, hi){
   ctx.save();
@@ -421,6 +531,10 @@ function render(){
   ctx.setLineDash([]); ctx.fillStyle = '#a89fb0'; ctx.font = `600 ${12 * px}px Sora, sans-serif`; ctx.textAlign = 'center';
   for (let i = 0; i < P.n; i++) ctx.fillText(String(i + 1), (i + .5) * W(), -10 * px);
   ctx.restore();
+  // the frame a dragged photo will land in
+  const dh = dropHover && P.els.find(o => o.id === dropHover);
+  if (dh) { ctx.save(); ctx.translate(dh.x + dh.w / 2, dh.y + dh.h / 2); ctx.rotate((dh.r || 0) * deg); ctx.fillStyle = 'rgba(255,90,78,.28)'; ctx.fillRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h);
+    ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 4 / view.z; ctx.strokeRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h); ctx.restore(); }
   // guides
   ctx.save(); ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 1.5 * px;
   for (const g of guides) { ctx.beginPath(); g.x != null ? (ctx.moveTo(g.x, -2e4), ctx.lineTo(g.x, 2e4)) : (ctx.moveTo(-2e4, g.y), ctx.lineTo(2e4, g.y)); ctx.stroke(); }
@@ -445,6 +559,7 @@ function render(){
 function addTile(){ const w = Math.min(W() * .5, 220 / view.z); return {x:TW() + 30 / view.z, y:0, w, h:H()}; }
 function handles(e){
   const px = 1 / view.z, hs = [['br', e.w / 2, e.h / 2], ['rot', 0, -e.h / 2 - 34 * px]];
+  if (e.cut) return hs;
   if (e.t !== 'sticker') hs.push(['mr', e.w / 2, 0]);
   if (e.t === 'img' || e.t === 'shape' || e.t === 'trans') hs.push(['mb', 0, e.h / 2]);
   return hs;
@@ -510,7 +625,7 @@ cv.addEventListener('pointermove', ev => {
     drag.moved = true; if (e.lock) return;
     const r = snapMove(e, drag.el0.x + dx, drag.el0.y + dy); e.x = r.x; e.y = r.y;
   } else if (drag.kind === 'crop') {
-    const src = getSrc(e), w = e.w, h = e.h;
+    const src = getSrc(e), {w, h} = frameBox(e);
     if (src) { const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height, sc = Math.max(w / sw, h / sh) * (e.cz || 1);
       const ex = sw * sc - w, ey = sh * sc - h; const l = rot(dx, dy, -(e.r || 0));
       e.cx = ex > 1 ? clamp((drag.el0.cx || 0) - 2 * l.x / ex, -1, 1) : 0; e.cy = ey > 1 ? clamp((drag.el0.cy || 0) - 2 * l.y / ey, -1, 1) : 0; }
@@ -534,7 +649,7 @@ function endPtr(ev){
   if (d.kind === 'move' && !d.moved) {
     const e = selEl(), now = Date.now();
     if (e && e.t === 'img' && !e.src) pickPhotos(e.id);
-    else if (e && now - lastTap.t < 350 && lastTap.id === e.id) { if (e.t === 'text') { const t = $('#tText'); t && (t.focus(), t.select()); } if (e.t === 'img' && e.src) setCrop(true); }
+    else if (e && now - lastTap.t < 350 && lastTap.id === e.id) { if (e.t === 'text') { const t = $('#tText'); t && (t.focus(), t.select()); } if (e.t === 'img' && e.src && !e.cut) setCrop(true); }
     lastTap = {t:now, id:e && e.id};
   }
   if ((d.kind === 'move' && d.moved) || d.changed) commit();
@@ -561,8 +676,9 @@ function snapMove(e, x, y){
   for (let i = 0; i <= P.n; i++) { xs.push(i * Wd); if (i < P.n) xs.push((i + .5) * Wd); }
   for (const o of P.els) if (o.id !== e.id) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
   let bx = null, by = null;
-  for (const off of [0, e.w / 2, e.w]) for (const g of xs) if (Math.abs(x + off - g) < t && (bx == null || Math.abs(x + off - g) < Math.abs(bx.d))) bx = {d:x + off - g, g};
-  for (const off of [0, e.h / 2, e.h]) for (const g of ys) if (Math.abs(y + off - g) < t && (by == null || Math.abs(y + off - g) < Math.abs(by.d))) by = {d:y + off - g, g};
+  const ox = e.t === 'trans' ? [e.w / 2] : [0, e.w / 2, e.w], oy = e.t === 'trans' ? [e.h / 2] : [0, e.h / 2, e.h];   // strips line up by their middle
+  for (const off of ox) for (const g of xs) if (Math.abs(x + off - g) < t && (bx == null || Math.abs(x + off - g) < Math.abs(bx.d))) bx = {d:x + off - g, g};
+  for (const off of oy) for (const g of ys) if (Math.abs(y + off - g) < t && (by == null || Math.abs(y + off - g) < Math.abs(by.d))) by = {d:y + off - g, g};
   if (bx) { x -= bx.d; guides.push({x:bx.g}); }
   if (by) { y -= by.d; guides.push({y:by.g}); }
   return {x, y};
@@ -651,22 +767,122 @@ $('#file').addEventListener('change', async ev => {
   if (!done.length) return;
   if (target === 'bg') { P.bg.img = done[0].id; commit(); dirty(); showPanel(); return; }
   if (target === 'pano') { addPanorama(done[0]); return; }
-  if (target && target.startsWith && target.startsWith('replace:')) { const e = P.els.find(o => o.id === target.slice(8)); if (e) { e.src = done[0].id; e.cx = e.cy = 0; e.cz = 1; commit(); dirty(); showPanel(); } return; }
-  // fill tapped frame first, then other empty frames in order, then add new photos
-  let empties = P.els.filter(e => e.t === 'img' && !e.src);
-  if (target) { const t = empties.find(e => e.id === target); empties = t ? [t, ...empties.filter(e => e !== t)] : empties; }
-  else { const s = curSlide(); empties.sort((a, b) => (a.x >= s * W() - 1 ? 0 : 1) - (b.x >= s * W() - 1 ? 0 : 1) || a.x - b.x || a.y - b.y); }
-  let last = null;
-  for (const a of done) {
-    const e = empties.shift();
-    if (e) { e.src = a.id; last = e; continue; }
-    const c = centerOfView(), m = Math.min(W(), H()) * .7, k = Math.min(m / a.w, m / a.h), off = P.els.length % 5 * 30;
-    const n = frame(c.x - a.w * k / 2 + off, c.y - a.h * k / 2 + off, a.w * k, a.h * k, {src:a.id});
-    n.id = uid(); P.els.push(n); last = n;
-  }
-  if (last) sel = last.id;
+  // everything picked goes into the tray; a tapped frame gets the first photo
+  P.tray = P.tray || []; for (const a of done) if (!P.tray.includes(a.id)) P.tray.push(a.id);
+  const tid = target && (target.startsWith('replace:') ? target.slice(8) : target), te = tid && P.els.find(o => o.id === tid);
+  if (te) setPhoto(te, done[0].id);
+  sel = null; tab = 'photo'; if (sheet === 'min') sheet = 'half';
+  const n = te ? done.length - 1 : done.length;
+  if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added to your tray. Drag them onto frames or the canvas.`);
   commit(); showPanel(); dirty();
 });
+
+/* ---- Photo tray and drag and drop ---- */
+const trayPhotos = () => [...new Set((P.tray || []).concat(P.els.map(photoOf).filter(Boolean)))].filter(id => P.assets[id]);
+const photoOf = e => e.cut ? e.cut.src : e.src;   // the photo behind an element, also for cutouts
+const uses = id => P.els.filter(e => photoOf(e) === id).length;
+function setPhoto(e, id){ if (e.cut) uncut(e); e.src = id; e.cx = e.cy = 0; e.cz = 1; }
+function addPhotoAt(id, c){
+  const im = imgs[id], aw = im && im.naturalWidth || 4, ah = im && im.naturalHeight || 3, m = Math.min(W(), H()) * .6, k = Math.min(m / aw, m / ah);
+  const n = frame(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k, {src:id}); n.id = uid(); P.els.push(n);
+}
+function placeFromTray(id){
+  const se = selEl(); if (se && se.t === 'img') { setPhoto(se, id); commit(); showPanel(); dirty(); return; }
+  const s = curSlide(), e = P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => (a.x >= s * W() - 1 ? 0 : 1) - (b.x >= s * W() - 1 ? 0 : 1) || a.x - b.x || a.y - b.y)[0];
+  e ? setPhoto(e, id) : addPhotoAt(id, centerOfView()); commit(); showPanel(); dirty();
+}
+function fillEmpty(){
+  const free = trayPhotos().filter(id => !uses(id)); let n = 0;
+  for (const e of P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => a.x - b.x || a.y - b.y)) { const id = free.shift(); if (!id) break; e.src = id; n++; }
+  commit(); showPanel(); dirty(); toast(n ? `Filled ${n} ${n === 1 ? 'frame' : 'frames'}` : 'No unused photos in the tray');
+}
+/* ---- Cutouts ---- */
+let cutting = false, cutLib = null;
+// what a cutout remembers, so the background can come back
+const CUT_KEEP = ['w', 'h', 'cz', 'cx', 'cy', 'mask', 'rad', 'frame', 'edge', 'bw', 'bc', 'shadow', 'flip'];
+async function cutOut(pop){
+  const e = selEl(); if (cutting || !e || !e.src || e.cut) return;
+  const proj = P, src = e.src; cutting = true; cropMode = false; showPanel();
+  if (!cutLib) toast('Getting cutouts ready. The first time takes a moment to download.');
+  try {
+    if (!cutLib) cutLib = await import('./cutout/cutout.js');
+    const im = await loadImg(src), r = await cutLib.cutPeople(im);
+    if (P !== proj || !P.els.includes(e) && !P.els.some(o => o.id === e.id)) return;
+    const o = P.els.find(q => q.id === e.id); if (o.src !== src || o.cut) return;
+    if (!r) { toast('No person found in this photo'); return; }
+    const id = uid(); P.assets[id] = r.canvas.toDataURL('image/webp', .92); await loadImg(id);
+    // the person lands exactly where they are in the photo
+    const b = frameBox(o), iw = im.naturalWidth, ih = im.naturalHeight, s = Math.max(b.w / iw, b.h / ih) * (o.cz || 1), dw = iw * s, dh = ih * s;
+    let lx = -dw / 2 - (o.cx || 0) * (dw - b.w) / 2 + (r.x + r.w / 2) * s; const ly = -dh / 2 - (o.cy || 0) * (dh - b.h) / 2 + (r.y + r.h / 2) * s + b.y;
+    if (o.flip) lx = -lx; lx += b.x;
+    const d = rot(lx, ly, o.r || 0), cx = o.x + o.w / 2 + d.x, cy = o.y + o.h / 2 + d.y, w = r.w * s, h = r.h * s;
+    const cut = {src, lx, ly, cw:w}; for (const k of CUT_KEEP) cut[k] = o[k];
+    const n = {src:id, cut, x:cx - w / 2, y:cy - h / 2, w, h, cz:1, cx:0, cy:0, mask:'rect', rad:0, frame:'none', edge:'none', bw:0, bc:'#ffffff', shadow:false};
+    if (pop) { const c = Object.assign(clone(o), clone(n), {id:uid(), lock:false}); c.cut.pop = true; P.els.push(c); if (sel === o.id) sel = c.id; toast('The person is now their own layer on top. Drag them anywhere.'); }
+    else Object.assign(o, n);
+    commit();
+  } catch (err) { console.error(err); toast(navigator.onLine ? 'The cutout did not work on this photo' : 'Cutouts need a connection the first time'); }
+  finally { cutting = false; showPanel(); dirty(); }
+}
+// back to the whole photo, keeping the size and place the person has now
+function uncut(e){
+  const c = e.cut, k = e.w / c.cw, cx = e.x + e.w / 2, cy = e.y + e.h / 2, d = rot((!!e.flip === !!c.flip ? c.lx : -c.lx) * k, c.ly * k, e.r || 0), flip = e.flip;
+  for (const q of CUT_KEEP) c[q] === undefined ? delete e[q] : e[q] = c[q];
+  e.flip = flip; e.src = c.src; e.w *= k; e.h *= k; if (e.bw) e.bw *= k; e.x = cx - d.x - e.w / 2; e.y = cy - d.y - e.h / 2; delete e.cut;
+}
+
+/* ---- Frames ---- */
+const FRAME_RESET = {frame:'none', mask:'rect', edge:'none', es:'tblr', rad:0, bw:0, bc:'#ffffff', fc:null, ft:1, shadow:false};
+const frameOf = e => { const f = FRAMES.find(([, , o]) => { const q = Object.assign({}, FRAME_RESET, o); return q.frame === (e.frame || 'none') && (framed(e) || (q.mask === (e.mask || 'rect') && q.edge === (e.edge || 'none') && (q.edge === 'none' || q.es === (e.es || 'tblr')) && !!q.bw === !!e.bw && !!q.rad === !!e.rad)); }); return f && f[0]; };
+function dressFrame(e, k){
+  Object.assign(e, FRAME_RESET, FRAMES.find(f => f[0] === k)[2]); if (!(e.seed > 1)) e.seed = 2 + Math.floor(Math.random() * 1e4);
+  if (e.frame === 'polaroid' && e.h < e.w * 1.1) { const cy = e.y + e.h / 2; e.h = e.w * 1.18; e.y = cy - e.h / 2; }
+}
+function applyFrame(k){
+  const e = selEl();
+  if (e && e.t === 'img' && !e.cut) { dressFrame(e, k); commit(); showPanel(); dirty(); return; }
+  const c = centerOfView(), w = Math.min(W() * .62, H() * .62), h = k === 'film' ? w * .8 : w * 1.2, n = frame(c.x - w / 2, c.y - h / 2, w, h); dressFrame(n, k); add(n);
+}
+const frameCache = {};
+function frameThumb(k){
+  if (frameCache[k]) return frameCache[k];
+  const i = FRAMES.findIndex(f => f[0] === k), c = document.createElement('canvas'); c.width = 132; c.height = 156; const x = c.getContext('2d'); x.scale(.3, .3);
+  const e = frame(40 + i % 5, 40, 360, 440, {seed:9}); dressFrame(e, k); e.seed = 9; e.y = (520 - e.h) / 2; if (k === 'line') e.bw = 14; drawEl(x, e, 'sample');
+  return frameCache[k] = c.toDataURL('image/png');
+}
+const frameCard = (k, l, on) => `<button class="card fcard${on ? ' on' : ''}" data-frame="${k}"><img alt="" src="${frameThumb(k)}">${l}</button>`;
+let tdrag = null, dropHover = null;
+const frameAt = s => { for (let i = P.els.length - 1; i >= 0; i--) { const e = P.els[i]; if (e.t === 'img' && !e.cut && !e.lock && hitEl(e, s)) return e; } return null; };
+function overStage(cx, cy){ const r = cv.getBoundingClientRect(); return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom ? toScene({x:cx - r.left, y:cy - r.top}) : null; }
+function trayMove(ev){
+  const d = tdrag; if (!d || ev.pointerId !== d.pid) return;
+  const dx = ev.clientX - d.x0, dy = ev.clientY - d.y0;
+  if (!d.on) {
+    if (Math.hypot(dx, dy) < 7) return;
+    if (ev.pointerType !== 'mouse' && -dy < Math.abs(dx)) { tdrag = null; return; }   // sideways swipes scroll the tray
+    d.on = true; d.el.classList.add('lifted');
+    const g = document.createElement('div'); g.id = 'ghost'; g.innerHTML = `<img alt="" src="${P.assets[d.id]}">`; document.body.appendChild(g); d.g = g;
+    try { d.el.setPointerCapture(d.pid); } catch (e) {}
+  }
+  ev.preventDefault();
+  d.g.style.transform = `translate(${ev.clientX - 48}px, ${ev.clientY - 110}px)`;
+  const s = overStage(ev.clientX, ev.clientY), f = s && frameAt(s);
+  d.g.classList.toggle('over', !!f); d.g.classList.toggle('canvas', !!s && !f);
+  if ((f && f.id) !== dropHover) { dropHover = f && f.id; dirty(); }
+}
+function trayUp(ev){
+  const d = tdrag; if (!d || ev.pointerId !== d.pid) return; tdrag = null;
+  if (!d.on) { if (ev.type === 'pointerup') placeFromTray(d.id); return; }
+  d.el.classList.remove('lifted'); d.g.remove(); const hov = dropHover; dropHover = null;
+  const s = ev.type === 'pointerup' && overStage(ev.clientX, ev.clientY);
+  if (!s) { dirty(); return; }
+  const f = hov && P.els.find(o => o.id === hov);
+  f ? setPhoto(f, d.id) : addPhotoAt(d.id, s); commit(); showPanel(); dirty();
+}
+$('#panel').addEventListener('pointerdown', ev => { const t = ev.target.closest('[data-tray]'); if (!t) return; tdrag = {id:t.dataset.tray, pid:ev.pointerId, x0:ev.clientX, y0:ev.clientY, el:t, on:false}; });
+window.addEventListener('pointermove', trayMove, {passive:false});
+window.addEventListener('pointerup', trayUp); window.addEventListener('pointercancel', trayUp);
+
 function addPanorama(a){
   const e = frame(0, 0, TW(), H(), {src:a.id}); add(e); layer('bottom'); toast('Photo spread across all slides');
 }
@@ -694,8 +910,8 @@ let lay = {gap:16, rad:0, margin:0, clear:true};
 function applyLayout(kind, key){
   const Wd = W(), Hh = H(), g = lay.gap, m = lay.margin;
   if (lay.clear) {
-    if (kind === 'one') { const s = curSlide(); P.els = P.els.filter(e => !(e.t === 'img' && e.x >= s * Wd - 2 && e.x + e.w <= (s + 1) * Wd + 2)); }
-    else P.els = P.els.filter(e => e.t !== 'img');
+    if (kind === 'one') { const s = curSlide(); P.els = P.els.filter(e => !(e.t === 'img' && !e.cut && e.x >= s * Wd - 2 && e.x + e.w <= (s + 1) * Wd + 2)); }
+    else P.els = P.els.filter(e => e.t !== 'img' || e.cut);
   }
   const one = kind === 'one', sl = curSlide(), n = one ? 1 : P.n;
   const ax = one ? sl * Wd + m : m, aw = (one ? Wd : TW()) - 2 * m, ay = m, ah = Hh - 2 * m, ux = aw / n;
@@ -706,7 +922,7 @@ function applyLayout(kind, key){
     const fx = ax + r[0] * ux + l, fy = ay + r[1] * ah + t, fw = r[2] * ux - l - rt, fh = r[3] * ah - t - b;
     const e = frame(fx, fy, Math.max(40, fw), Math.max(40, fh), {rad:lay.rad});
     if (tilt) { e.r = i ? 4 : -4; e.shadow = true; e.bw = 14; }
-    e.id = uid(); P.els.splice(P.els.filter(o => o.t === 'img').length ? P.els.indexOf(P.els.filter(o => o.t === 'img').pop()) + 1 : 0, 0, e);
+    e.id = uid(); P.els.splice(P.els.filter(o => o.t === 'img' && !o.cut).length ? P.els.indexOf(P.els.filter(o => o.t === 'img' && !o.cut).pop()) + 1 : 0, 0, e);
   });
   if (!one) P.tpl = null; sel = null; commit(); showPanel(); dirty();
   toast('Tap a frame to add a photo, or add several at once');
@@ -852,10 +1068,31 @@ function buildTemplate(t){
 }
 /* ---- transitions on slide edges ---- */
 function transEl(k, i, seed){ const st = TSTYLE[k]; return {id:uid(), t:'trans', shape:k, x:i * W() - st.w / 2, y:-20, w:st.w, h:H() + 40, r:0, op:1, amp:st.amp, fill:st.fill, fill2:st.fill2 || null, shadow:st.shadow, seed:seed == null ? Math.floor(Math.random() * 1e4) : seed}; }
-const nearSeam = e => { const c = (e.x + e.w / 2) / W(), i = Math.round(c); return Math.abs(c - i) < .25 ? i : -1; };
+const nearSeam = e => { if (e.free) return -1; const c = (e.x + e.w / 2) / W(), i = Math.round(c); return Math.abs(c - i) < .25 ? i : -1; };
+const onSeam = e => e.t === 'trans' && !e.free;
+// where two photos on slide s meet, closest to the middle; or the middle itself
+function photoJoin(s, across){
+  const a0 = s * W(), mid = across ? H() / 2 : a0 + W() / 2, ims = P.els.filter(e => e.t === 'img' && !e.cut && Math.abs(e.r || 0) < 1 && e.x < a0 + W() - 1 && e.x + e.w > a0 + 1); let best = mid, bd = Infinity;
+  for (const a of ims) for (const b of ims) if (a !== b) {
+    const gap = across ? b.y - a.y - a.h : b.x - a.x - a.w, overlap = across ? Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) : Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    const at = across ? b.y - gap / 2 : b.x - gap / 2, d = Math.abs(at - mid);
+    if (Math.abs(gap) < 90 && overlap > 40 && d < bd && (across || (at > a0 + W() * .05 && at < a0 + W() * .95))) { best = at; bd = d; }
+  }
+  return best;
+}
+// one loose strip on the slide in view: across, down or corner to corner
+function addTear(dir){
+  const last = P.els.filter(e => e.t === 'trans').pop(), e = transEl(last ? last.shape : 'torn', 0), s = curSlide(), x0 = s * W(); e.free = true;
+  if (last) Object.assign(e, {fill:last.fill, fill2:last.fill2, amp:last.amp, shadow:last.shadow});
+  let cx = x0 + W() / 2, cy = H() / 2;
+  if (dir === 'h') { e.h = W() + 40; e.r = 90; cy = photoJoin(s, true); }
+  else if (dir === 'd') { e.h = Math.hypot(W(), H()) + 80; e.r = Math.round(Math.atan2(W(), H()) / deg * 10) / 10; }
+  else cx = photoJoin(s, false);
+  e.x = cx - e.w / 2; e.y = cy - e.h / 2; add(e);
+}
 function applyTrans(k){
   if (P.n < 2) { P.n = 2; extendTemplate(1); toast('Added a second slide so there is an edge to join'); }
-  P.els = P.els.filter(e => e.t !== 'trans');
+  P.els = P.els.filter(e => !onSeam(e));
   for (let i = 1; i < P.n; i++) P.els.push(transEl(k, i));
   sel = null; commit(); fitIfNeeded(); showPanel(); dirty();
 }
@@ -904,11 +1141,13 @@ const ICONS = {
   trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
   up:'<path d="M12 19V5M5 12l7-7 7 7"/>', down:'<path d="M12 5v14M5 12l7 7 7-7"/>', lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   flip:'<path d="M12 3v18M8 7L3 12l5 5M16 7l5 5-5 5"/>', crop:'<path d="M6 2v14a2 2 0 002 2h14M18 22V8a2 2 0 00-2-2H2"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  frame:'<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="8" rx="1"/>', person:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>',
+  tearh:'<path d="M3 12l3-2 3 3 3-2 3 2 3-3 3 2"/>', tearv:'<path d="M12 3l-2 3 3 3-2 3 2 3-3 3 2 3"/>', teard:'<path d="M19 4l-3 1-1 4-4 1-1 4-4 1-1 4"/>',
   center:'<path d="M12 3v18M7 8h10M5 16h14"/>',
   trans:'<path d="M3 4h6l-1.5 3 2 2.5-2 3 2 3-1.5 4.5H3z"/><path d="M21 4h-6l1.5 3-2 2.5 2 3-2 3 1.5 4.5H21z"/>',
 };
 const ic = (k, s = 22) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[k]}</svg>`;
-const TOOLS = [['photo','Photos'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['trans','Edges'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
+const TOOLS = [['photo','Photos'],['frame','Frames'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['trans','Edges'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
 function drawTools(){ $('#tools').innerHTML = TOOLS.map(([k, l]) => `<button class="tool${tab === k && !sel ? ' on' : ''}" data-tool="${k}">${ic(k)}<span>${l}</span></button>`).join(''); }
 $('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; if (tab === k && mobile()) { if (sheet === 'min') { sheet = 'half'; } else tab = null; } else { tab = k; if (sheet === 'min') sheet = 'half'; } showPanel(); dirty(); });
 
@@ -934,16 +1173,22 @@ function transThumb(k){
   return transCache[k] = c.toDataURL('image/png');
 }
 const PANELS = {
-  trans:() => { const tr = P.els.filter(e => e.t === 'trans'), cur = tr.length ? tr[0].shape : null; return `<div class="ph"><h3>Transitions</h3></div>
+  trans:() => { const tr = P.els.filter(onSeam), cur = tr.length ? tr[0].shape : null; return `<div class="ph"><h3>Transitions</h3></div>
     <p class="note">Tap a style to join every slide with it. Tap a strip on the canvas to change its color or tear it again.</p>
     <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${TRANS.map(([k, l]) => `<button class="card${cur === k ? ' on' : ''}" data-trans="${k}"><img alt="" src="${transThumb(k)}" style="width:100%;border-radius:8px;display:block">${l}</button>`).join('')}</div>
     ${tr.length ? `<div class="row"><button class="btn s" data-act="retear">Tear again</button><button class="btn s" data-act="transoff">Remove transitions</button></div>` : ''}
+    <div class="lbl">One tear, anywhere</div><p class="note">Adds a single strip to slide ${curSlide() + 1}. If two photos meet there, it lands on the join. Drag, turn or stretch it.</p>
+    <div class="row">${[['h','Across'],['v','Down'],['d','Diagonal']].map(([k, l]) => `<button class="btn s" data-tear="${k}">${ic('tear' + k, 18)} ${l}</button>`).join('')}</div>
     <div class="lbl">Photo edges</div><p class="note">Cut the edges of every photo. You can also set this on one photo.</p>
     <div class="chips">${EDGES.map(([k, l]) => `<button class="chip" data-alledge="${k}">${l}</button>`).join('')}</div>`; },
-  photo:() => `<div class="ph"><h3>Photos</h3></div>
+  photo:() => { const ph = trayPhotos(), empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = ph.filter(id => !uses(id)).length;
+    return `<div class="ph"><h3>Photos</h3></div>
     <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama across all slides</button></div>
-    <p class="note">Pick several at once. They fill empty layout frames first, starting from the slide you're looking at. A panorama photo is cut across every slide so it swipes as one picture.</p>
-    ${P.els.some(e => e.t === 'img' && !e.src) ? `<p class="note">${P.els.filter(e => e.t === 'img' && !e.src).length} empty frames are waiting for photos.</p>` : ''}`,
+    ${!ph.length ? `<p class="note">Bring in all the photos you want to post. They wait here in your tray, and you drag each one onto a frame or anywhere on the canvas.</p>` :
+    `<div class="lbl">Your photos · ${ph.length}</div><div class="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
+    <p class="note">Drag a photo up onto a frame to fill it, or onto any spot to place it. Tap one to fill the next empty frame.</p>
+    <div class="row">${empty && unused ? `<button class="btn s y" data-act="fillempty">Fill ${empty} empty ${empty === 1 ? 'frame' : 'frames'}</button>` : ''}${unused ? `<button class="btn s" data-act="clearunused">Clear unused</button>` : ''}</div>`}`; },
+  frame:() => `<div class="ph"><h3>Frames</h3></div><p class="note">Tap a frame to add it, then drop a photo in. To frame a photo you already placed, select it first.</p><div class="grid fgrid">${FRAMES.map(([k, l]) => frameCard(k, l)).join('')}</div>`,
   text:() => `<div class="ph"><h3>Add text</h3></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TEXT_PRESETS).map(([k, t]) =>
     `<button class="card" data-text="${k}" style="height:64px;justify-content:center;color:var(--ink);font-family:'${t.p.font}';font-size:${clamp(t.p.fs / 4.5, 14, 26)}px;${t.p.it ? 'font-style:italic;' : ''}${t.p.bold === false ? '' : 'font-weight:700;'}${t.p.hollow ? '-webkit-text-stroke:1px #fff;color:transparent;' : ''}${t.p.sh === 'glow' ? 'text-shadow:0 0 8px #ff8fc7;' : ''}">${esc(t.label)}</button>`).join('')}</div>`,
   sticker:() => `<div class="ph"><h3>Stickers</h3></div><div class="lbl">Doodles</div><div class="grid sm">${DOODLES.map(([k, l]) => `<button class="card" data-shape="${k}" aria-label="${l}" title="${l}"><svg viewBox="-30 -30 60 60" style="height:34px">${shapeSvg(k)}</svg></button>`).join('')}</div>` +
@@ -981,21 +1226,30 @@ function tplThumb(t){
 }
 
 function editPanel(e){
-  const top = `<div class="ph"><h3>${{img:e.src ? 'Photo' : 'Photo frame', text:'Text', sticker:'Sticker', shape:'Shape', trans:'Transition'}[e.t]}</h3><div class="row" style="margin:0;gap:2px">
+  const top = `<div class="ph"><h3>${{img:e.cut ? 'Cutout' : e.src ? 'Photo' : 'Photo frame', text:'Text', sticker:'Sticker', shape:'Shape', trans:e.free ? 'Tear' : 'Transition'}[e.t]}</h3><div class="row" style="margin:0;gap:2px">
     <button class="ib" data-act="layer:1" aria-label="Bring forward" title="Bring forward">${ic('up', 20)}</button><button class="ib" data-act="layer:-1" aria-label="Send backward" title="Send backward">${ic('down', 20)}</button>
     <button class="ib" data-act="dup" aria-label="Duplicate" title="Duplicate">${ic('copy', 20)}</button><button class="ib" data-act="lock" aria-label="${e.lock ? 'Unlock' : 'Lock'}" title="${e.lock ? 'Unlock' : 'Lock'}" style="${e.lock ? 'color:var(--acc2)' : ''}">${ic('lock', 20)}</button>
     <button class="ib" data-act="del" aria-label="Delete" title="Delete" style="color:var(--acc)">${ic('trash', 20)}</button><button class="ib" data-act="desel" aria-label="Done" title="Done">${ic('x', 20)}</button></div></div>`;
   const common = slider('op', 'Opacity', e.op == null ? 1 : e.op, .05, 1, .01) + slider('r', 'Rotate', Math.round(e.r || 0), -180, 180, 1);
+  if (e.t === 'img' && e.cut) return top + `<div class="row">${e.cut.pop ? '' : `<button class="btn s p" data-act="uncut">Bring background back</button>`}<button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button></div>
+    ${slider('bw', 'Outline', Math.round(e.bw || 0), 0, 60, 1)}${e.bw ? swatches('bc', e.bc) : ''}
+    <label class="row note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Drop shadow</label>
+    <div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>${common}`;
   if (e.t === 'img') {
-    const f = filterOf(e);
+    const cf = frameOf(e);
     return top + `<div class="row"><button class="btn s p" data-act="replace">${e.src ? 'Replace photo' : 'Choose photo'}</button>${e.src ? `<button class="btn s${cropMode ? ' y' : ''}" data-act="crop">${ic('crop', 18)} ${cropMode ? 'Done adjusting' : 'Adjust'}</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>` : ''}<button class="btn s" data-act="fill">Fill slide</button></div>
+    ${e.src ? `<div class="lbl">Cut out the person</div><div class="row"><button class="btn s y" data-act="cutout" ${cutting ? 'disabled' : ''}>${ic('person', 18)} ${cutting ? 'Cutting out…' : 'Remove background'}</button><button class="btn s" data-act="popout" ${cutting ? 'disabled' : ''}>Lift to the front</button></div>
+    <p class="note">Lift to the front keeps the photo and puts a copy of the person on top, so they can stand over tears and slide edges.</p>` : ''}
     ${cropMode ? slider('cz', 'Zoom', e.cz || 1, 1, 6, .01) : ''}
+    ${trayPhotos().length ? `<div class="lbl">Your photos</div><div class="tray">${trayPhotos().map(id => `<button class="tthumb" data-tray="${id}" aria-label="Photo. Tap to put it in this frame"><img alt="" draggable="false" src="${P.assets[id]}">${uses(id) ? `<span class="used">${uses(id) > 1 ? uses(id) : '✓'}</span>` : ''}</button>`).join('')}</div><p class="note">Tap one to put it in this frame, or drag it onto any frame.</p>` : ''}
     ${e.src ? `<div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <details><summary class="lbl" style="cursor:pointer">Fine-tune</summary>${ADJ.map(([k, l]) => slider('fx.' + k, l, (e.fx || {})[k] || 0, k === 'vi' || k === 'gr' || k === 'fa' ? 0 : -100, 100, 1)).join('')}<button class="btn s" data-act="fxreset">Reset</button></details>` : ''}
-    <div class="lbl">Shape</div><div class="chips">${MASKS.map(([k, l]) => `<button class="chip${e.mask === k && e.frame !== 'polaroid' ? ' on' : ''}" data-set="mask" data-v="${k}">${l}</button>`).join('')}<button class="chip${e.frame === 'polaroid' ? ' on' : ''}" data-act="polaroid">Polaroid</button></div>
-    ${e.mask === 'rect' && e.frame !== 'polaroid' ? `<div class="lbl">Edges</div><div class="chips">${EDGES.map(([k, l]) => `<button class="chip${(e.edge || 'none') === k ? ' on' : ''}" data-set="edge" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="lbl">Frames</div><div class="fstrip">${FRAMES.map(([k, l]) => frameCard(k, l, k === cf)).join('')}</div>
+    ${framed(e) ? (e.frame === 'polaroid' ? '' : slider('ft', 'Frame width', e.ft || 1, .4, 2.2, .01)) + `<div class="lbl">Frame color</div>${swatches('fc', e.fc || FRAME_C[e.frame])}` : ''}
+    <div class="lbl">Shape</div><div class="chips">${MASKS.map(([k, l]) => `<button class="chip${e.mask === k && !framed(e) ? ' on' : ''}" data-set="mask" data-v="${k}">${l}</button>`).join('')}</div>
+    ${e.mask === 'rect' && !framed(e) ? `<div class="lbl">Edges</div><div class="chips">${EDGES.map(([k, l]) => `<button class="chip${(e.edge || 'none') === k ? ' on' : ''}" data-set="edge" data-v="${k}">${l}</button>`).join('')}</div>
       ${e.edge && e.edge !== 'none' ? `<div class="row">${seg('es', e.es || 'tblr', [['tblr','All sides'],['lr','Left, right'],['tb','Top, bottom']])}<button class="btn s" data-act="reblob">Cut again</button></div>${slider('ea', 'Depth', e.ea || 24, 4, 80, 1)}` : slider('rad', 'Corners', e.rad || 0, 0, Math.round(Math.min(e.w, e.h) / 2), 1)}` : ''}
-    ${slider('bw', 'Border', e.bw || 0, 0, 60, 1)}${e.bw ? swatches('bc', e.bc) : ''}
+    ${framed(e) ? '' : slider('bw', 'Border', e.bw || 0, 0, 60, 1) + (e.bw ? swatches('bc', e.bc) : '')}
     <label class="row note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Drop shadow</label>${common}`;
   }
   if (e.t === 'text') return top + `<textarea class="tx" id="tText" data-k="text" aria-label="Text"></textarea>
@@ -1011,7 +1265,7 @@ function editPanel(e){
     <div class="lbl">${e.shape === 'brush' ? 'Paint' : 'Paper'} color</div>${swatches('fill', e.fill)}
     ${e.shape === 'ripped' ? `<div class="lbl">Under layer</div>${swatches('fill2', e.fill2 || '#d9c3a5')}` : ''}
     ${slider('amp', 'Roughness', e.amp == null ? 30 : e.amp, 4, 90, 1)}
-    <div class="row"><label class="note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Shadow</label><button class="btn s" data-act="reblob">Tear again</button><button class="btn s" data-act="transall">Use on every edge</button></div>${common}`;
+    <div class="row"><label class="note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Shadow</label><button class="btn s" data-act="reblob">Tear again</button>${e.free ? '' : '<button class="btn s" data-act="transall">Use on every edge</button>'}</div>${common}`;
   if (e.t === 'sticker') return top + `<div class="row"><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button></div><label class="row note"><input type="checkbox" data-k="shadow" ${e.shadow ? 'checked' : ''}> Drop shadow</label>${common}<div class="lbl">Swap emoji</div><div class="grid sm">${EMOJI.Fun.split(' ').concat(EMOJI.Love.split(' ').slice(0, 8)).map(x => `<button class="emo" data-swap="${x}">${x}</button>`).join('')}</div>`;
   return top + `<div class="lbl">Shape</div><div class="chips">${DOODLES.map(([k, l]) => `<button class="chip${e.shape === k ? ' on' : ''}" data-set="shape" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="lbl">Fill</div>${swatches('fill', e.fill, '', true)}<div class="lbl">Gradient to</div>${swatches('fill2', e.fill2, '', true)}
@@ -1083,7 +1337,9 @@ panel.addEventListener('click', ev => {
   if (d.lay) { const [kind, key] = d.lay.split(':'); return applyLayout(kind, key); }
   if (d.tpl) return applyTemplate(d.tpl);
   if (d.trans) return applyTrans(d.trans);
-  if (d.alledge) { const ims = P.els.filter(o => o.t === 'img' && o.frame !== 'polaroid'); if (!ims.length) return toast('Add some photos first');
+  if (d.tear) return addTear(d.tear);
+  if (d.frame) return applyFrame(d.frame);
+  if (d.alledge) { const ims = P.els.filter(o => o.t === 'img' && !framed(o) && !o.cut); if (!ims.length) return toast('Add some photos first');
     ims.forEach((o, i) => { o.edge = d.alledge; o.mask = 'rect'; if (!o.seed) o.seed = 5 + i * 13; }); commit(); dirty(); toast(d.alledge === 'none' ? 'Photo edges are straight again' : 'Edges added to every photo'); return; }
   if (d.tcat) { tcat = d.tcat; showPanel(); return; }
   if (d.pal) { const p = PALETTES[+d.pal]; P.bg.c = p.slice(); if (P.bg.type === 'solid') P.bg.type = 'aurora'; commit(); showPanel(); dirty(); return; }
@@ -1099,11 +1355,12 @@ panel.addEventListener('click', ev => {
     flip:() => { e.flip = !e.flip; commit(); dirty(); },
     fill:() => { const s = clamp(Math.floor((e.x + e.w / 2) / W()), 0, P.n - 1); Object.assign(e, {x:s * W(), y:0, w:W(), h:H(), r:0}); commit(); dirty(); },
     fxreset:() => { e.fx = {}; commit(); showPanel(); dirty(); },
-    polaroid:() => { e.frame = e.frame === 'polaroid' ? 'none' : 'polaroid'; if (e.frame === 'polaroid' && e.h < e.w * 1.1) { const cy = e.y + e.h / 2; e.h = e.w * 1.18; e.y = cy - e.h / 2; } commit(); showPanel(); dirty(); },
+    cutout:() => cutOut(false), popout:() => cutOut(true), uncut:() => { uncut(e); commit(); showPanel(); dirty(); },
     reblob:() => { e.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
+    fillempty:fillEmpty, clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); save(); },
     retear:() => { P.els.forEach(o => { if (o.t === 'trans') o.seed = Math.floor(Math.random() * 1e4); }); commit(); dirty(); },
-    transoff:() => { P.els = P.els.filter(o => o.t !== 'trans'); sel = null; commit(); showPanel(); dirty(); },
-    transall:() => { const b = e; P.els = P.els.filter(o => o.t !== 'trans' || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },
+    transoff:() => { P.els = P.els.filter(o => !onSeam(o)); sel = null; commit(); showPanel(); dirty(); },
+    transall:() => { const b = e; P.els = P.els.filter(o => !onSeam(o) || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },
   };
   if (a.startsWith('layer:')) return layer(+a.slice(6));
   acts[a] && acts[a]();
@@ -1235,7 +1492,9 @@ const BENTO = [
   ['text','Text that pops','14 fonts with glow, outline, highlight and retro styles.'],
   ['sticker','Stickers and tape','Emoji, sparkles, arrows, blobs and washi tape.'],
   ['trans','Torn paper and more','Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.','w'],
-  ['canvas','Posts, stories, carousels','Square, 4:5, 9:16 stories and landscape, up to 20 slides.','w'],
+  ['person','Cut out people','Remove the background, or lift someone in front of the photo so they stand over slide edges.','w'],
+  ['frame','20 photo frames','Torn paper, stamp, film, album corners, notebook, viewfinder and more.'],
+  ['canvas','Posts, stories, carousels','Square, 4:5, 9:16 stories and landscape, up to 20 slides.'],
 ];
 async function showHome(){
   if (P) await saveNow();

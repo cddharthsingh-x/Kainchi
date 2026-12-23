@@ -70,6 +70,19 @@ class Store(private val ctx: Context) {
         } catch (e: Exception) { null }
     }
 
+    /** Cuts the people out of photo [id] and saves them as the picture [into]. Null when nobody is found. */
+    suspend fun cutPeople(p: Project, id: String, into: String): CutPeople? {
+        val from = assetFile(p, id); val to = File(File(dir(p.id), "assets"), p.assets.getValue(into))
+        return withContext(Dispatchers.Default) {
+            val img = from?.let { decode(it, 2048) } ?: ImageCache.get(id) ?: throw java.io.IOException("photo is missing")
+            val r = Cutout.cut(ctx, img) ?: return@withContext null
+            to.parentFile?.mkdirs()
+            to.outputStream().use { r.bitmap.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.PNG, 92, it) }
+            ImageCache.putPreview(into, scaleDown(r.bitmap, ImageCache.PREVIEW))
+            r
+        }
+    }
+
     fun decode(file: File, maxDim: Int): Bitmap? = try {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, o)

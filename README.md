@@ -8,10 +8,12 @@ Kainchi is a web app for making Instagram carousels, collages, posts and stories
 - Photos, text and stickers can cross slide edges, with snapping guides at each seam
 - 12 single-slide collage layouts and 6 layouts that span all slides (panorama, bridge, stagger, hero spill, ribbon, steps)
 - 12 photo filters plus sliders for brightness, contrast, saturation, warmth, fade, vignette and grain
-- Photo shapes (circle, arch, heart, star, blob, hex), polaroid frames, borders and shadows
+- Photo shapes (circle, arch, heart, star, blob, hex), borders and shadows, and a gallery of 20 frames: torn paper, stamp, film, album corners, notebook, viewfinder and more
+- Person cutouts: remove the background behind people, or lift them in front of the photo so they stand over tears and slide edges. Add a sticker outline or a shadow. It runs on your device
+- A photo tray: bring in all your photos first, then drag them onto frames
 - 14 fonts and 10 text styles, including highlight, outline, neon glow and retro offset
 - Emoji stickers, doodles and washi tape
-- Transitions that join slides with torn paper, ripped layers, deckle, pinking, wave, scallop or brush edges, plus torn and cut edges for photos
+- Transitions that join slides with torn paper, ripped layers, deckle, pinking, wave, scallop or brush edges, plus single tears you can place anywhere, and torn and cut edges for photos
 - Solid, gradient and aurora backgrounds, a photo stretched across every slide, and grain or pattern textures
 - 24 templates, undo and redo, and automatic saving on your device
 - Instagram-style preview, then export as JPG or PNG slides, a .zip, or one panorama image. On phones, Share sends every slide to Instagram in order.
@@ -29,5 +31,7 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+Cutouts use a model in `cutout/`, which the browser downloads the first time you use it (about 20 MB). See `cutout/README.md`.
 
 Projects are stored in the browser's IndexedDB and never leave the device.

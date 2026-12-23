@@ -1,5 +1,15 @@
 package app.kainchi.ui
 
+import androidx.compose.foundation.layout.offset
+
+import androidx.compose.ui.graphics.asImageBitmap
+
+import androidx.compose.foundation.Image
+
+import androidx.compose.ui.layout.positionInRoot
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -85,6 +95,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.FilterFrames
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -133,7 +144,7 @@ val TOOLS = listOf(
     Triple("trans", "Edges", Icons.Rounded.ContentCut), Triple("bg", "Colors", Icons.Rounded.Palette), Triple("canvas", "Size", Icons.Rounded.AspectRatio),
 )
 val ADD_TOOLS = listOf(
-    Triple("photo", "Photos", Icons.Rounded.PhotoLibrary), Triple("text", "Text", Icons.Rounded.TextFields), Triple("sticker", "Stickers", Icons.Rounded.EmojiEmotions),
+    Triple("photo", "Photos", Icons.Rounded.PhotoLibrary), Triple("frame", "Frames", Icons.Rounded.FilterFrames), Triple("text", "Text", Icons.Rounded.TextFields), Triple("sticker", "Stickers", Icons.Rounded.EmojiEmotions),
 )
 /** Everything, for the side rail on big screens. */
 val RAIL_TOOLS = ADD_TOOLS + TOOLS
@@ -146,6 +157,7 @@ fun EditorScreen(
     confirm: ConfirmReq?, onConfirmDone: () -> Unit,
 ) {
     val sel = ed.selEl()
+    var addOpen by remember { mutableStateOf(false) }
     BackHandler {
         when {
             ed.cropMode -> ed.setCrop(false)
@@ -180,10 +192,11 @@ fun EditorScreen(
                     exit = shrinkVertically(spring(stiffness = 600f), shrinkTowards = Alignment.Top) + fadeOut(tween(120))) {
                     BottomPanel(ed, onPick, screenH)
                 }
-                Dock(ed)
+                Dock(ed, addOpen) { addOpen = it }
             }
         }
-        if (!wide) AddMenu(ed, onPick)
+        if (!wide) AddMenu(ed, onPick, addOpen) { addOpen = false }
+        DragGhost(ed)
     }
     }
     confirm?.let { c ->
@@ -344,7 +357,7 @@ private fun PanelBody(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier,
  * it turns into that item's quick actions. The + button beside it adds photos, text, stickers and slides.
  */
 @Composable
-private fun Dock(ed: Editor) {
+private fun Dock(ed: Editor, addOpen: Boolean, onAdd: (Boolean) -> Unit) {
     ed.tick
     val sel = ed.selEl()
     Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(84.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
@@ -362,8 +375,16 @@ private fun Dock(ed: Editor) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     FilledIconButton({ ed.select(null) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Check, "Done") }
                 }
-            } else DockPill(Modifier.fillMaxWidth().padding(end = 76.dp)) {
-                TOOLS.forEach { (k, l, icon) -> DockItem(icon, l, ed.tab == k && ed.selEl() == null, Modifier.weight(1f)) { toolClick(ed, k) } }
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                DockPill(Modifier.weight(1f)) {
+                    TOOLS.forEach { (k, l, icon) -> DockItem(icon, l, ed.tab == k && ed.selEl() == null, Modifier.weight(1f)) { toolClick(ed, k) } }
+                }
+                Spacer(Modifier.width(10.dp))
+                // the + lives in the dock row, so it leaves together with the tools when an item is selected
+                ToggleFloatingActionButton(checked = addOpen, onCheckedChange = onAdd, modifier = Modifier.semantics { contentDescription = if (addOpen) "Close add menu" else "Add" }) {
+                    val icon = if (checkedProgress > .5f) Icons.Rounded.Close else Icons.Rounded.Add
+                    Icon(icon, null, Modifier.animateIcon({ checkedProgress }))
+                }
             }
         }
     }
@@ -397,36 +418,63 @@ private fun DockItem(icon: ImageVector, label: String, on: Boolean, modifier: Mo
 
 /** The + button: opens a small menu to add photos, text, stickers or a slide. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPick: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val show = ed.selEl() == null
-    if (!show && open) open = false
-    BackHandler(open) { open = false }
+private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPick: (String?) -> Unit, open: Boolean, onClose: () -> Unit) {
+    if (open && ed.selEl() != null) onClose()
+    BackHandler(open) { onClose() }
     AnimatedVisibility(open, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .35f)).clickable(remember { MutableInteractionSource() }, indication = null) { open = false })
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose))
     }
-    AnimatedVisibility(show, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars),
-        enter = scaleIn(spring(dampingRatio = .5f, stiffness = 500f)) + fadeIn(), exit = scaleOut(tween(140)) + fadeOut(tween(140))) {
-        FloatingActionButtonMenu(
-            expanded = open,
-            button = {
-                ToggleFloatingActionButton(checked = open, onCheckedChange = { open = it }, modifier = Modifier.semantics { contentDescription = if (open) "Close add menu" else "Add" }) {
-                    val icon = if (checkedProgress > .5f) Icons.Rounded.Close else Icons.Rounded.Add
-                    Icon(icon, null, Modifier.animateIcon({ checkedProgress }))
+    val items = listOf(
+        Triple(Icons.Rounded.PhotoLibrary, "Photos") { openPhotos(ed, onPick) },
+        Triple(Icons.Rounded.Panorama, "Panorama photo") { onPick("pano") },
+        Triple(Icons.Rounded.FilterFrames, "Frame") { openTool(ed, "frame") },
+        Triple(Icons.Rounded.TextFields, "Text") { openTool(ed, "text") },
+        Triple(Icons.Rounded.EmojiEmotions, "Stickers") { openTool(ed, "sticker") },
+        Triple(Icons.Rounded.AddToPhotos, "Slide") { ed.addSlideEnd() },
+    )
+    Column(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(end = 12.dp, bottom = 90.dp),
+        horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEachIndexed { i, (icon, label, act) ->
+            val order = items.size - 1 - i // nearest the button comes first
+            AnimatedVisibility(open,
+                enter = fadeIn(tween(160, delayMillis = order * 35)) + slideInVertically(spring(dampingRatio = .7f, stiffness = 520f)) { it / 2 } +
+                    scaleIn(initialScale = .8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+                exit = fadeOut(tween(100)) + scaleOut(targetScale = .9f)) {
+                val src = remember { MutableInteractionSource() }
+                Surface(onClick = { onClose(); act() }, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 6.dp, interactionSource = src, modifier = Modifier.pressScale(src)) {
+                    Row(Modifier.height(56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, style = MaterialTheme.typography.titleMedium)
+                    }
                 }
-            },
-        ) {
-            fun go(block: () -> Unit) { open = false; block() }
-            FloatingActionButtonMenuItem({ go { onPick(null) } }, text = { Text("Photos") }, icon = { Icon(Icons.Rounded.PhotoLibrary, null) })
-            FloatingActionButtonMenuItem({ go { onPick("pano") } }, text = { Text("Panorama photo") }, icon = { Icon(Icons.Rounded.Panorama, null) })
-            FloatingActionButtonMenuItem({ go { openTool(ed, "text") } }, text = { Text("Text") }, icon = { Icon(Icons.Rounded.TextFields, null) })
-            FloatingActionButtonMenuItem({ go { openTool(ed, "sticker") } }, text = { Text("Stickers") }, icon = { Icon(Icons.Rounded.EmojiEmotions, null) })
-            FloatingActionButtonMenuItem({ go { ed.addSlideEnd() } }, text = { Text("Slide") }, icon = { Icon(Icons.Rounded.AddToPhotos, null) })
+            }
         }
     }
 }
 
+/** Photos opens your tray; with an empty tray it goes straight to the picker. */
+private fun openPhotos(ed: Editor, onPick: (String?) -> Unit) { if (ed.trayPhotos().isEmpty()) onPick(null) else openTool(ed, "photo") }
+
 private fun openTool(ed: Editor, k: String) { ed.select(null); if (ed.cropMode) ed.setCrop(false); ed.tab = k; if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF }
+
+/** The photo being carried from the tray, following the finger. It tilts and grows once it is over the canvas. */
+@Composable
+private fun DragGhost(ed: Editor) {
+    var root by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() })
+    val id = ed.trayDrag
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(id) { if (id != null) { shown.snapTo(0f); shown.animateTo(1f, spring(dampingRatio = .5f, stiffness = 500f)) } }
+    val over by animateFloatAsState(if (ed.dropHover != null) .82f else if (ed.dropOnCanvas) 1.08f else 1f, spring(dampingRatio = .55f, stiffness = 600f), label = "over")
+    val bmp = id?.let { app.kainchi.data.ImageCache.get(it) } ?: return
+    val size = 96.dp; val half = with(LocalDensity.current) { size.toPx() / 2 }
+    val pos = ed.dragPos - root
+    Surface(shape = RoundedCornerShape(18.dp), shadowElevation = 14.dp, border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
+        modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((pos.x - half).toInt(), (pos.y - half * 1.4f).toInt()) }.size(size)
+            .graphicsLayer { val k = (.6f + .4f * shown.value) * over; scaleX = k; scaleY = k; rotationZ = -6f * shown.value; alpha = shown.value.coerceIn(0f, 1f) }) {
+        Image(bmp.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    }
+}
 
 /** Tool rail on tablets, foldables and desktop windows. */
 @Composable
