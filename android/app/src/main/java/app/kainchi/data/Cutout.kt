@@ -10,6 +10,7 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -37,7 +38,11 @@ class LiteRtPersonModel(ctx: Context) : PersonModel {
         interpreter.run(inp, out)
         out.rewind()
         val f = out.asFloatBuffer()
-        return FloatArray(n * n) { 1 - f.get(it * classes) } // class 0 is the background
+        return FloatArray(n * n) { i -> // raw scores per class, where class 0 is the background
+            val bg = f.get(i * classes); var s = 0f
+            for (c in 1 until classes) s += exp(f.get(i * classes + c) - bg)
+            s / (1 + s)
+        }
     }
 }
 

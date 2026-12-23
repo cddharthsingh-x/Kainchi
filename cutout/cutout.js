@@ -3,10 +3,11 @@ import {loadLiteRt, loadAndCompile, Tensor} from './litert.js';
 
 const N = 256;
 const here = f => new URL(f, import.meta.url).href;
-let model = null;
+let runtime = null, model = null;
+// The runtime can only be loaded once, so a failed model download must not load it again.
 function load(){
-  if (!model) model = loadLiteRt(here('litert_wasm_compat_internal.js')).then(() => loadAndCompile(here('model/person.tflite'), {accelerator:'wasm'}));
-  model.catch(() => { model = null; });
+  if (!runtime) { runtime = loadLiteRt(here('litert_wasm_compat_internal.js')); runtime.catch(() => { runtime = null; }); }
+  if (!model) { model = runtime.then(() => loadAndCompile(here('model/person.tflite'), {accelerator:'wasm'})); model.catch(() => { model = null; }); }
   return model;
 }
 
@@ -20,7 +21,10 @@ async function personMask(m, img, x, y, w, h){
   for (let i = 0, j = 0; i < px.length; i += 4) { inp[j++] = px[i] / 255; inp[j++] = px[i + 1] / 255; inp[j++] = px[i + 2] / 255; }
   const t = new Tensor(inp, [1, N, N, 3]), [o] = await m.run(t);
   const v = o.toTypedArray(), k = v.length / (N * N), out = new Float32Array(N * N);
-  for (let i = 0; i < out.length; i++) out[i] = 1 - v[i * k];   // class 0 is the background
+  for (let i = 0; i < out.length; i++) { // raw scores per class, where class 0 is the background
+    let s = 0; for (let c = 1; c < k; c++) s += Math.exp(v[i * k + c] - v[i * k]);
+    out[i] = s / (1 + s);
+  }
   t.delete(); o.delete();
   return keepPeople(out);
 }
