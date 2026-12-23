@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.FilterFrames
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -284,6 +286,8 @@ private val BENTO = listOf(
     BentoItem(Icons.Rounded.TextFields, "Text that pops", "14 fonts with glow, outline, highlight and retro styles."),
     BentoItem(Icons.Rounded.EmojiEmotions, "Stickers and tape", "Emoji, sparkles, arrows, blobs and washi tape."),
     BentoItem(Icons.Rounded.ContentCut, "Torn paper and more", "Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.", true),
+    BentoItem(Icons.Rounded.PersonOutline, "Cut out people", "Remove the background, or lift someone in front of the photo so they stand over slide edges.", true),
+    BentoItem(Icons.Rounded.FilterFrames, "20 photo frames", "Torn paper, stamp, film, album corners, notebook, viewfinder and more."),
     BentoItem(Icons.Rounded.AspectRatio, "Posts, stories, carousels", "Square, 4:5, 9:16 stories and landscape, up to 20 slides.", true),
 )
 private val BENTO_SHAPES = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Pill, MaterialShapes.Flower, MaterialShapes.Cookie6Sided, MaterialShapes.SoftBurst)

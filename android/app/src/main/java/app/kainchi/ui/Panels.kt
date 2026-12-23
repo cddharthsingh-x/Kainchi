@@ -56,6 +56,8 @@ import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Panorama
+import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.FlipToFront
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -91,6 +93,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -119,6 +122,12 @@ import app.kainchi.model.TCATS
 import app.kainchi.model.TEMPLATES
 import app.kainchi.model.TEXT_PRESETS
 import app.kainchi.model.EDGES
+import app.kainchi.model.FRAMES
+import app.kainchi.model.FRAME_COLOR
+import app.kainchi.model.dress
+import app.kainchi.model.frameEl
+import app.kainchi.model.frameKey
+import app.kainchi.model.framed
 import app.kainchi.model.TRANS
 import app.kainchi.model.TSTYLE
 import app.kainchi.render.Render
@@ -202,11 +211,12 @@ fun ToolPanel(ed: Editor, tab: String, onPick: (String?) -> Unit) {
         "tpl" -> TemplatePanel(ed)
         "canvas" -> CanvasPanel(ed)
         "trans" -> TransPanel(ed)
+        "frame" -> FramePanel(ed)
     }
 }
 
 fun toolTitle(tab: String) = mapOf("photo" to "Photos", "text" to "Add text", "sticker" to "Stickers", "layout" to "Collage layouts",
-    "bg" to "Background", "tpl" to "Templates", "canvas" to "Canvas", "trans" to "Transitions")[tab] ?: ""
+    "bg" to "Background", "tpl" to "Templates", "canvas" to "Canvas", "trans" to "Transitions", "frame" to "Frames")[tab] ?: ""
 
 @Composable
 private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
@@ -322,9 +332,76 @@ private fun TransPanel(ed: Editor) {
         FilledTonalButton(ed::retearAll) { Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(8.dp)); Text("Tear again") }
         OutlinedButton(ed::removeTrans) { Text("Remove") }
     }
+    SectionLabel("One tear, anywhere")
+    Note("Adds a single strip to slide ${ed.curSlide() + 1}. If two photos meet there, it lands on the join. Drag, turn or stretch it.")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+        listOf("h" to "Across", "v" to "Down", "d" to "Diagonal").forEach { (k, l) ->
+            FilledTonalButton({ ed.addTear(k) }) { TearIcon(k, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(l) }
+        }
+    }
     SectionLabel("Photo edges")
     Note("Cut the edges of every photo. You can also set this on one photo.")
     Chips { EDGES.forEach { (k, l) -> Chip(l, false) { ed.edgesForAll(k) } } }
+}
+
+/** A little torn strip, turned the way it will land on the slide. */
+@Composable
+private fun TearIcon(dir: String, modifier: Modifier) {
+    val color = androidx.compose.material3.LocalContentColor.current
+    Canvas(modifier) {
+        val p = androidx.compose.ui.graphics.Path(); val s = size.minDimension
+        listOf(.04f to .5f, .18f to .36f, .34f to .62f, .5f to .4f, .66f to .6f, .82f to .38f, .96f to .5f).forEachIndexed { i, (x, y) -> if (i == 0) p.moveTo(x * s, y * s) else p.lineTo(x * s, y * s) }
+        rotate(when (dir) { "h" -> 0f; "v" -> 90f; else -> -45f }) {
+            drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(s * .1f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+    }
+}
+
+/** A frame from the gallery around a sample photo. */
+@Composable
+private fun FramePreview(key: String, index: Int, modifier: Modifier) {
+    val e = remember(key) { frameEl(40f + index % 5, 0f, 360f, 440f).apply { seed = 9; dress(key); if (key == "line") bw = 14f } }
+    Canvas(modifier) {
+        drawIntoCanvas { c ->
+            val n = c.nativeCanvas; val s = min(size.width / 440f, size.height / 520f)
+            n.save(); n.translate(size.width / 2, size.height / 2); n.scale(s, s); n.translate(-(e.x + e.w / 2), -(e.y + e.h / 2))
+            Render.drawEl(n, e, app.kainchi.render.Ph.SAMPLE, app.kainchi.render.Images { null })
+            n.restore()
+        }
+    }
+}
+
+@Composable
+private fun FrameCard(index: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val f = FRAMES[index]
+    PickCard(modifier, on = on, onClick = onClick) {
+        Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().aspectRatio(.85f).clip(RoundedCornerShape(11.dp)).background(Color(0xFFA9A3B3))) { FramePreview(f.key, index, Modifier.fillMaxSize()) }
+            Text(f.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 5.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun FramePanel(ed: Editor) {
+    ed.tick
+    Note("Tap a frame to add it, then drop a photo in. To frame a photo you already placed, select it first.")
+    Spacer(Modifier.height(8.dp))
+    Grid(FRAMES.size, 84.dp) { i, m -> FrameCard(i, false, m) { ed.applyFrame(FRAMES[i].key) } }
+}
+
+@Composable
+private fun CutPanel(ed: Editor, e: El) {
+    ed.tick
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (e.cut?.pop == false) ActionButton("Bring background back", Icons.Rounded.Wallpaper, primary = true) { ed.bringBackground() }
+        ActionButton("Flip", Icons.Rounded.Flip) { ed.edit { e.flip = !e.flip } }
+    }
+    LabeledSlider("Outline", e.bw, 0f..60f, 1f, { ed.edit(true) { e.bw = it } }, ed::commit)
+    if (e.bw > 0) Swatches(e.bc) { c -> ed.edit { e.bc = c ?: "#ffffff" } }
+    SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
+    SectionLabel("Filters")
+    Chips { FILTERS.keys.forEach { k -> Chip(k.replaceFirstChar { it.uppercase() }, e.fp == k) { ed.edit { e.fp = k; e.fx = mutableMapOf() } } } }
 }
 
 @Composable
@@ -339,7 +416,7 @@ private fun TransElPanel(ed: Editor, e: El) {
     SwitchRow("Shadow", e.shadow) { ed.edit { e.shadow = it } }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ActionButton("Tear again", Icons.Rounded.Shuffle) { ed.edit { e.seed = Random.nextInt(10000) } }
-        ActionButton("Use on every edge", Icons.Rounded.AutoAwesome) { ed.transEverywhere() }
+        if (!e.free) ActionButton("Use on every edge", Icons.Rounded.AutoAwesome) { ed.transEverywhere() }
     }
 }
 
@@ -495,7 +572,7 @@ private fun CanvasPanel(ed: Editor) {
 
 /* ---------------- Element panels ---------------- */
 
-fun elTitle(e: El) = when (e.t) { "img" -> if (e.src != null) "Photo" else "Photo frame"; "text" -> "Text"; "sticker" -> "Sticker"; "trans" -> "Transition"; else -> "Shape" }
+fun elTitle(e: El) = when (e.t) { "img" -> if (e.cut != null) "Cutout" else if (e.src != null) "Photo" else "Photo frame"; "text" -> "Text"; "sticker" -> "Sticker"; "trans" -> if (e.free) "Tear" else "Transition"; else -> "Shape" }
 
 @Composable
 fun ElementActions(ed: Editor, e: El) {
@@ -512,7 +589,7 @@ fun ElementActions(ed: Editor, e: El) {
 fun ElementPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
     ed.tick
     when (e.t) {
-        "img" -> ImgPanel(ed, e, onPick)
+        "img" -> if (e.cut != null) CutPanel(ed, e) else ImgPanel(ed, e, onPick)
         "text" -> TextPanel(ed, e)
         "sticker" -> StickerElPanel(ed, e)
         "trans" -> TransElPanel(ed, e)
@@ -544,6 +621,17 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
             ed.edit { val s = ((e.x + e.w / 2) / ed.W).toInt().coerceIn(0, ed.p.n - 1); e.x = s * ed.W; e.y = 0f; e.w = ed.W; e.h = ed.H; e.r = 0f }
         }
     }
+    if (e.src != null) {
+        SectionLabel("Cut out the person")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton({ ed.cutOut(false) }, enabled = !ed.cutting) {
+                if (ed.cutting) androidx.compose.material3.LoadingIndicator(Modifier.size(22.dp)) else Icon(Icons.Rounded.PersonOutline, null)
+                Spacer(Modifier.width(8.dp)); Text(if (ed.cutting) "Cutting out…" else "Remove background")
+            }
+            OutlinedButton({ ed.cutOut(true) }, enabled = !ed.cutting) { Icon(Icons.Rounded.FlipToFront, null); Spacer(Modifier.width(8.dp)); Text("Lift to the front") }
+        }
+        Note("Lift to the front keeps the photo and puts a copy of the person on top, so they can stand over tears and slide edges.")
+    }
     val tray = ed.trayPhotos()
     if (tray.isNotEmpty()) {
         SectionLabel("Your photos")
@@ -566,17 +654,19 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
             TextButton({ ed.edit { e.fx = mutableMapOf() } }) { Text("Reset") }
         }
     }
-    SectionLabel("Shape")
-    Chips {
-        MASKS.forEach { (k, l) -> Chip(l, e.mask == k && e.frame != "polaroid") { ed.edit { e.mask = k; e.frame = "none" } } }
-        Chip("Polaroid", e.frame == "polaroid") {
-            ed.edit {
-                e.frame = if (e.frame == "polaroid") "none" else "polaroid"
-                if (e.frame == "polaroid" && e.h < e.w * 1.1f) { val cy = e.y + e.h / 2; e.h = e.w * 1.18f; e.y = cy - e.h / 2 }
-            }
-        }
+    SectionLabel("Frames")
+    val current = e.frameKey()
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+        items(FRAMES.size, key = { FRAMES[it].key }) { i -> FrameCard(i, FRAMES[i].key == current, Modifier.width(88.dp)) { ed.applyFrame(FRAMES[i].key) } }
     }
-    if (e.mask == "rect" && e.frame != "polaroid") {
+    if (e.framed) {
+        if (e.frame != "polaroid") LabeledSlider("Frame width", e.ft, .4f..2.2f, .01f, { ed.edit(true) { e.ft = it } }, ed::commit)
+        SectionLabel("Frame color")
+        Swatches(e.fc ?: FRAME_COLOR[e.frame]) { c -> ed.edit { e.fc = c } }
+    }
+    SectionLabel("Shape")
+    Chips { MASKS.forEach { (k, l) -> Chip(l, e.mask == k && !e.framed) { ed.edit { e.mask = k; e.frame = "none" } } } }
+    if (e.mask == "rect" && !e.framed) {
         SectionLabel("Edges")
         Chips { EDGES.forEach { (k, l) -> Chip(l, e.edge == k) { ed.edit { e.edge = k; if (e.seed <= 1) e.seed = Random.nextInt(2, 10000) } } } }
         if (e.edge != "none") {
@@ -585,8 +675,8 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
             ActionButton("Cut again", Icons.Rounded.Shuffle) { ed.edit { e.seed = Random.nextInt(2, 10000) } }
         } else LabeledSlider("Corners", e.rad, 0f..maxOf(1f, (min(e.w, e.h) / 2).roundToInt().toFloat()), 1f, { ed.edit(true) { e.rad = it } }, ed::commit)
     }
-    LabeledSlider("Border", e.bw, 0f..60f, 1f, { ed.edit(true) { e.bw = it } }, ed::commit)
-    if (e.bw > 0) Swatches(e.bc) { c -> ed.edit { e.bc = c ?: "#ffffff" } }
+    if (!e.framed) LabeledSlider("Border", e.bw, 0f..60f, 1f, { ed.edit(true) { e.bw = it } }, ed::commit)
+    if (e.bw > 0 && !e.framed) Swatches(e.bc) { c -> ed.edit { e.bc = c ?: "#ffffff" } }
     SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
 }
 

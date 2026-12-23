@@ -9,7 +9,14 @@ import app.kainchi.data.ImageCache
 import app.kainchi.data.Imported
 import app.kainchi.data.Store
 import app.kainchi.model.Dims
+import app.kainchi.model.Cut
 import app.kainchi.model.El
+import app.kainchi.model.assets
+import app.kainchi.model.dress
+import app.kainchi.model.frameBox
+import app.kainchi.model.framed
+import app.kainchi.model.onSeam
+import app.kainchi.model.photo
 import app.kainchi.model.TSTYLE
 import app.kainchi.model.fillSeams
 import app.kainchi.model.transEl
@@ -152,12 +159,12 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
 
     private fun pruneAssets() {
         val used = HashSet<String>()
-        p.els.forEach { e -> e.src?.let { used += it } }; p.bg.img?.let { used += it }
+        p.els.forEach { used += it.assets }; p.bg.img?.let { used += it }
         for (h in hist + fut) {
             val s = json.decodeFromString(Snap.serializer(), h)
-            s.els.forEach { e -> e.src?.let { used += it } }; s.bg.img?.let { used += it }
+            s.els.forEach { used += it.assets }; s.bg.img?.let { used += it }
         }
-        used += p.tray
+        used += p.tray; used += pending
         p.assets.keys.retainAll(used)
     }
 
@@ -212,6 +219,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun handles(e: El): List<Triple<String, Float, Float>> {
         val px = density / z
         val hs = mutableListOf(Triple("br", e.w / 2, e.h / 2), Triple("rot", 0f, -e.h / 2 - 34 * px))
+        if (e.cut != null) return hs // cutouts keep their proportions
         if (e.t != "sticker") hs += Triple("mr", e.w / 2, 0f)
         if (e.t == "img" || e.t == "shape" || e.t == "trans") hs += Triple("mb", 0f, e.h / 2)
         return hs
@@ -309,8 +317,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             "crop" -> {
                 val src = e.src?.let { images.get(it) }
                 if (src != null) {
-                    val sc = max(e.w / src.width, e.h / src.height) * e.cz
-                    val ex = src.width * sc - e.w; val ey = src.height * sc - e.h; val l = rot(dx, dy, -e.r)
+                    val b = e.frameBox(); val sc = max(b.w / src.width, b.h / src.height) * e.cz
+                    val ex = src.width * sc - b.w; val ey = src.height * sc - b.h; val l = rot(dx, dy, -e.r)
                     e.cx = if (ex > 1) (o.cx - 2 * l.x / ex).coerceIn(-1f, 1f) else 0f
                     e.cy = if (ey > 1) (o.cy - 2 * l.y / ey).coerceIn(-1f, 1f) else 0f
                 }
@@ -346,7 +354,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             if (e != null && e.t == "img" && e.src == null) host.pickPhotos(e.id)
             else if (e != null && now - lastTapT < 350 && lastTapId == e.id) {
                 if (e.t == "text") { tab = null; if (sheet == Sheet.MIN) sheet = Sheet.HALF; focusText++ }
-                if (e.t == "img" && e.src != null) setCrop(true)
+                if (e.t == "img" && e.src != null && e.cut == null) setCrop(true)
             }
             lastTapT = now; lastTapId = e?.id
         }
@@ -380,8 +388,10 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         for (i in 0..p.n) { xs += i * W; if (i < p.n) xs += (i + .5f) * W }
         for (o in p.els) if (o.id != e.id) { xs += listOf(o.x, o.x + o.w / 2, o.x + o.w); ys += listOf(o.y, o.y + o.h / 2, o.y + o.h) }
         var bx: Pair<Float, Float>? = null; var by: Pair<Float, Float>? = null
-        for (off in listOf(0f, e.w / 2, e.w)) for (g in xs) { val dd = x + off - g; if (abs(dd) < t && (bx == null || abs(dd) < abs(bx.first))) bx = dd to g }
-        for (off in listOf(0f, e.h / 2, e.h)) for (g in ys) { val dd = y + off - g; if (abs(dd) < t && (by == null || abs(dd) < abs(by.first))) by = dd to g }
+        // strips line up by their middle
+        val offX = if (e.t == "trans") listOf(e.w / 2) else listOf(0f, e.w / 2, e.w); val offY = if (e.t == "trans") listOf(e.h / 2) else listOf(0f, e.h / 2, e.h)
+        for (off in offX) for (g in xs) { val dd = x + off - g; if (abs(dd) < t && (bx == null || abs(dd) < abs(bx.first))) bx = dd to g }
+        for (off in offY) for (g in ys) { val dd = y + off - g; if (abs(dd) < t && (by == null || abs(dd) < abs(by.first))) by = dd to g }
         bx?.let { x -= it.first; gs += Guide(x = it.second) }
         by?.let { y -= it.first; gs += Guide(y = it.second) }
         guides = gs
@@ -464,11 +474,11 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
 
     /* ---------------- Photo tray and drag and drop ---------------- */
     /** Every photo in the project: the tray first, then any placed photo the tray doesn't list. */
-    fun trayPhotos(): List<String> = (p.tray + p.els.mapNotNull { it.src }).distinct().filter { it in p.assets }
-    fun uses(id: String) = p.els.count { it.src == id }
+    fun trayPhotos(): List<String> = (p.tray + p.els.mapNotNull { it.photo }).distinct().filter { it in p.assets }
+    fun uses(id: String) = p.els.count { it.photo == id }
     fun removeFromTray(id: String) { p.tray.remove(id); dirty(); save() }
 
-    private fun setPhoto(e: El, id: String) { e.src = id; e.cx = 0f; e.cy = 0f; e.cz = 1f; pop(listOf(e)) }
+    private fun setPhoto(e: El, id: String) { restorePhoto(e); e.src = id; e.cx = 0f; e.cy = 0f; e.cz = 1f; pop(listOf(e)) }
 
     /** Tap on a tray photo: fill the next empty frame, starting from the slide in view, or place it on that slide. */
     fun placeFromTray(id: String) {
@@ -507,7 +517,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         val l = root - stageOrigin
         return if (l.x in 0f..stageW && l.y in 0f..stageH) toScene(l) else null
     }
-    private fun frameAt(s: Offset): El? = p.els.lastOrNull { it.t == "img" && !it.lock && hitEl(it, s) }
+    private fun frameAt(s: Offset): El? = p.els.lastOrNull { it.t == "img" && it.cut == null && !it.lock && hitEl(it, s) }
 
     fun trayDragStart(id: String, root: Offset) { trayDrag = id; trayDragMove(root) }
     fun trayDragMove(root: Offset) {
@@ -527,6 +537,69 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         commit()
     }
 
+    /* ---------------- Cutouts ---------------- */
+    /** True while a person is being cut out of a photo. */
+    var cutting by mutableStateOf(false); private set
+    /** Pictures being written that nothing on the canvas uses yet. */
+    private val pending = HashSet<String>()
+
+    /**
+     * Removes the background behind the people in the selected photo. With [lift], the photo stays and the
+     * person becomes a new layer on top, in exactly the same place.
+     */
+    fun cutOut(lift: Boolean) {
+        val id0 = selEl()?.takeIf { it.src != null && it.cut == null }?.id ?: return
+        if (cutting) return
+        val photo = selEl()!!.src!!; val into = uid()
+        cutting = true; cropMode = false; pending += into
+        p.assets[into] = "$into." + (if (android.os.Build.VERSION.SDK_INT >= 30) "webp" else "png")
+        scope.launch {
+            try {
+                val r = store.cutPeople(p, photo, into)
+                val o = p.els.find { it.id == id0 }
+                if (o == null || o.src != photo || o.cut != null) return@launch
+                if (r == null) { host.toast("No person found in this photo"); return@launch }
+                placeCut(o, into, r, lift)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Throwable) { android.util.Log.w("Kainchi", "cutout failed", e); host.toast("The cutout did not work on this photo")
+            } finally { cutting = false; pending -= into; dirty() }
+        }
+    }
+
+    private fun placeCut(o: El, into: String, r: app.kainchi.data.CutPeople, lift: Boolean) {
+        val b = o.frameBox(); val iw = r.photoW; val ih = r.photoH; val pw = r.bitmap.width; val ph = r.bitmap.height
+        val s = max(b.w / iw, b.h / ih) * o.cz; val dw = iw * s; val dh = ih * s
+        var lx = -dw / 2 - o.cx * (dw - b.w) / 2 + (r.x + pw / 2f) * s
+        val ly = -dh / 2 - o.cy * (dh - b.h) / 2 + (r.y + ph / 2f) * s + b.y
+        if (o.flip) lx = -lx
+        lx += b.x
+        val d = rot(lx, ly, o.r); val cx = o.x + o.w / 2 + d.x; val cy = o.y + o.h / 2 + d.y; val nw = pw * s; val nh = ph * s
+        val c = Cut(o.src!!, lx, ly, nw, lift, o.w, o.h, o.cz, o.cx, o.cy, o.mask, o.rad, o.frame, o.edge, o.bw, o.bc, o.shadow, o.flip)
+        val e = if (lift) o.copyDeep().apply { id = uid(); lock = false } else o
+        e.src = into; e.cut = c; e.w = nw; e.h = nh; e.x = cx - nw / 2; e.y = cy - nh / 2
+        e.cz = 1f; e.cx = 0f; e.cy = 0f; e.mask = "rect"; e.rad = 0f; e.frame = "none"; e.edge = "none"; e.bw = 0f; e.bc = "#ffffff"; e.shadow = false
+        if (lift) { p.els += e; if (sel == o.id) sel = e.id; host.toast("The person is now their own layer on top. Drag them anywhere.") }
+        pop(listOf(e)); commit()
+    }
+
+    /** Back to the whole photo, keeping the size and place the person has now. */
+    private fun restorePhoto(e: El) {
+        val c = e.cut ?: return; val k = e.w / c.cw; val cx = e.x + e.w / 2; val cy = e.y + e.h / 2
+        val d = rot((if (e.flip == c.flip) c.lx else -c.lx) * k, c.ly * k, e.r)
+        e.src = c.src; e.w = c.w * k; e.h = c.h * k; e.x = cx - d.x - e.w / 2; e.y = cy - d.y - e.h / 2
+        e.cz = c.cz; e.cx = c.cx; e.cy = c.cy; e.mask = c.mask; e.rad = c.rad; e.frame = c.frame; e.edge = c.edge; e.bw = c.bw * k; e.bc = c.bc; e.shadow = c.shadow
+        e.cut = null
+    }
+    fun bringBackground() { val e = selEl() ?: return; restorePhoto(e); commit() }
+
+    /* ---------------- Frames ---------------- */
+    /** Frames the selected photo, or adds an empty frame to fill. */
+    fun applyFrame(key: String) {
+        selEl()?.takeIf { it.t == "img" && it.cut == null }?.let { it.dress(key); pop(listOf(it)); commit(); return }
+        val c = centerOfView(); val w = min(W, H) * .62f; val h = if (key == "film") w * .8f else w * 1.2f
+        add(frameEl(c.x - w / 2, c.y - h / 2, w, h).apply { dress(key) })
+    }
+
     private fun addPanorama(a: Imported) {
         add(frameEl(0f, 0f, TW, H) { src = a.id }); layer(null, bottom = true); host.toast("Photo spread across all slides")
     }
@@ -535,8 +608,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun applyLayout(kind: String, key: String) {
         val g = lay.gap; val m = lay.margin; val one = kind == "one"; val sl = curSlide()
         if (lay.clear) {
-            if (one) p.els.removeAll { it.t == "img" && it.x >= sl * W - 2 && it.x + it.w <= (sl + 1) * W + 2 }
-            else p.els.removeAll { it.t == "img" }
+            if (one) p.els.removeAll { it.t == "img" && it.cut == null && it.x >= sl * W - 2 && it.x + it.w <= (sl + 1) * W + 2 }
+            else p.els.removeAll { it.t == "img" && it.cut == null }
         }
         val n = if (one) 1 else p.n
         val ax = if (one) sl * W + m else m; val aw = (if (one) W else TW) - 2 * m; val ay = m; val ah = H - 2 * m; val ux = aw / n
@@ -548,7 +621,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             val e = frameEl(ax + r[0] * ux + l, ay + r[1] * ah + t, max(40f, r[2] * ux - l - rt), max(40f, r[3] * ah - t - b)) { rad = lay.rad }
             if (tilt) { e.r = if (i > 0) 4f else -4f; e.shadow = true; e.bw = 14f }
             added += e
-            val lastImg = p.els.lastOrNull { it.t == "img" }
+            val lastImg = p.els.lastOrNull { it.t == "img" && it.cut == null }
             p.els.add(if (lastImg != null) p.els.indexOf(lastImg) + 1 else 0, e)
         }
         if (!one) p.tpl = null
@@ -569,26 +642,51 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
 
     /* ---------------- Transitions and edges ---------------- */
-    fun transStyle(): String? = p.els.firstOrNull { it.t == "trans" }?.shape
+    fun transStyle(): String? = p.els.firstOrNull { it.onSeam }?.shape
     fun applyTrans(k: String) {
         if (p.n < 2) { p.n = 2; extendTemplate(p, 1); host.toast("Added a second slide so there is an edge to join") }
-        p.els.removeAll { it.t == "trans" }
+        p.els.removeAll { it.onSeam }
         val d = Dims(W, H, p.n)
         val added = (1 until p.n).map { transEl(k, it, d) }
         p.els += added; pop(added)
         sel = null; commit(); fitIfNeeded()
     }
+    /** Where two photos on slide [s] meet, closest to the middle; or the middle itself. */
+    private fun photoJoin(s: Int, across: Boolean): Float {
+        val a0 = s * W; val mid = if (across) H / 2 else a0 + W / 2; var best = mid; var bd = Float.MAX_VALUE
+        val ims = p.els.filter { it.t == "img" && it.cut == null && abs(it.r) < 1 && it.x < a0 + W - 1 && it.x + it.w > a0 + 1 }
+        for (a in ims) for (b in ims) if (a !== b) {
+            val gap = if (across) b.y - a.y - a.h else b.x - a.x - a.w
+            val overlap = if (across) min(a.x + a.w, b.x + b.w) - max(a.x, b.x) else min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+            val at = (if (across) b.y else b.x) - gap / 2; val d = abs(at - mid)
+            if (abs(gap) < 90 && overlap > 40 && d < bd && (across || (at > a0 + W * .05f && at < a0 + W * .95f))) { best = at; bd = d }
+        }
+        return best
+    }
+    /** Adds one loose strip to the slide in view: across ("h"), down ("v") or corner to corner ("d"). */
+    fun addTear(dir: String) {
+        val last = p.els.lastOrNull { it.t == "trans" }; val s = curSlide()
+        val e = transEl(last?.shape ?: "torn", 0, Dims(W, H, p.n)); e.free = true
+        if (last != null) { e.fill = last.fill; e.fill2 = last.fill2; e.amp = last.amp; e.shadow = last.shadow }
+        var cx = (s + .5f) * W; var cy = H / 2
+        when (dir) {
+            "h" -> { e.h = W + 40; e.r = 90f; cy = photoJoin(s, true) }
+            "d" -> { e.h = hypot(W, H) + 80; e.r = (atan2(W, H) / DEG * 10).roundToInt() / 10f }
+            else -> cx = photoJoin(s, false)
+        }
+        e.x = cx - e.w / 2; e.y = cy - e.h / 2; add(e)
+    }
     fun retearAll() { for (e in p.els) if (e.t == "trans") e.seed = Random.nextInt(10000); commit() }
-    fun removeTrans() { p.els.removeAll { it.t == "trans" }; sel = null; commit() }
+    fun removeTrans() { p.els.removeAll { it.onSeam }; sel = null; commit() }
     fun transEverywhere() {
         val b = selEl() ?: return
-        p.els.removeAll { it.t == "trans" && it !== b }
+        p.els.removeAll { it.onSeam && it !== b }
         for (i in 1 until p.n) if (abs(b.x + b.w / 2 - i * W) > W * .25f) p.els += b.copyDeep().apply { id = uid(); x = i * W - b.w / 2; seed = Random.nextInt(10000) }
         commit(); host.toast("Every slide edge now uses this style")
     }
     fun setTransStyle(e: El, k: String) { val st = TSTYLE[k] ?: return; e.shape = k; e.fill = st.fill; e.fill2 = st.fill2; e.amp = st.amp; e.shadow = st.shadow; commit() }
     fun edgesForAll(k: String) {
-        val ims = p.els.filter { it.t == "img" && it.frame != "polaroid" }
+        val ims = p.els.filter { it.t == "img" && !it.framed && it.cut == null }
         if (ims.isEmpty()) return host.toast("Add some photos first")
         ims.forEachIndexed { i, o -> o.edge = k; o.mask = "rect"; if (o.seed <= 1) o.seed = 5 + i * 13 }
         commit(); host.toast(if (k == "none") "Photo edges are straight again" else "Edges added to every photo")

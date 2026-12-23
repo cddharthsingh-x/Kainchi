@@ -93,7 +93,31 @@ data class El(
     var es: String = "tblr",
     // transition strip (t = "trans"): style in [shape], jag depth
     var amp: Float = 30f,
+    /** A single strip placed by hand. It isn't tied to a slide edge. */
+    var free: Boolean = false,
+    /** Frame width, as a multiple of the usual one. */
+    var ft: Float = 1f,
+    /** Set when [src] is a person cut out of a photo. */
+    var cut: Cut? = null,
 )
+
+/** What a cutout remembers about its photo, so the background can come back. [lx], [ly] is the person's place from the middle of the frame; [cw] their width then. */
+@Serializable
+data class Cut(
+    var src: String = "",
+    var lx: Float = 0f, var ly: Float = 0f, var cw: Float = 1f,
+    /** The photo is still on the canvas underneath; this is an extra layer. */
+    var pop: Boolean = false,
+    var w: Float = 0f, var h: Float = 0f,
+    var cz: Float = 1f, var cx: Float = 0f, var cy: Float = 0f,
+    var mask: String = "rect", var rad: Float = 0f, var frame: String = "none", var edge: String = "none",
+    var bw: Float = 0f, var bc: String = "#ffffff", var shadow: Boolean = false, var flip: Boolean = false,
+)
+
+/** The photo behind this element, also when it is a cutout. */
+val El.photo: String? get() = cut?.src ?: src
+/** Every stored picture this element needs. */
+val El.assets: List<String> get() = listOfNotNull(src, cut?.src)
 
 @Serializable
 data class Project(

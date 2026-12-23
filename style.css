@@ -274,3 +274,11 @@ details summary.lbl::after{content:" ▾"}
 #ghost.canvas img{transform:rotate(-6deg) scale(1.18)}
 #ghost.over img{transform:rotate(0) scale(.9)}
 @keyframes lift{from{opacity:0;scale:.6}}
+
+/* frames */
+.fgrid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
+.fstrip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:none}
+.fstrip::-webkit-scrollbar{display:none}
+.fstrip .fcard{flex:none;width:88px}
+.fcard{white-space:nowrap}
+.fcard img{width:72px;height:auto;display:block;background:#a9a3b3;border-radius:10px}

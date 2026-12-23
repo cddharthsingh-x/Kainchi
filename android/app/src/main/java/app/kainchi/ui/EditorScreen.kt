@@ -95,6 +95,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.FilterFrames
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -143,7 +144,7 @@ val TOOLS = listOf(
     Triple("trans", "Edges", Icons.Rounded.ContentCut), Triple("bg", "Colors", Icons.Rounded.Palette), Triple("canvas", "Size", Icons.Rounded.AspectRatio),
 )
 val ADD_TOOLS = listOf(
-    Triple("photo", "Photos", Icons.Rounded.PhotoLibrary), Triple("text", "Text", Icons.Rounded.TextFields), Triple("sticker", "Stickers", Icons.Rounded.EmojiEmotions),
+    Triple("photo", "Photos", Icons.Rounded.PhotoLibrary), Triple("frame", "Frames", Icons.Rounded.FilterFrames), Triple("text", "Text", Icons.Rounded.TextFields), Triple("sticker", "Stickers", Icons.Rounded.EmojiEmotions),
 )
 /** Everything, for the side rail on big screens. */
 val RAIL_TOOLS = ADD_TOOLS + TOOLS
@@ -426,6 +427,7 @@ private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPi
     val items = listOf(
         Triple(Icons.Rounded.PhotoLibrary, "Photos") { openPhotos(ed, onPick) },
         Triple(Icons.Rounded.Panorama, "Panorama photo") { onPick("pano") },
+        Triple(Icons.Rounded.FilterFrames, "Frame") { openTool(ed, "frame") },
         Triple(Icons.Rounded.TextFields, "Text") { openTool(ed, "text") },
         Triple(Icons.Rounded.EmojiEmotions, "Stickers") { openTool(ed, "sticker") },
         Triple(Icons.Rounded.AddToPhotos, "Slide") { ed.addSlideEnd() },

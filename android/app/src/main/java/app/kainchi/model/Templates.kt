@@ -294,8 +294,11 @@ fun transEl(k: String, i: Int, d: Dims, seed: Int = (0 until 10000).random()): E
     return El(id = uid(), t = "trans", shape = k, x = i * d.w - st.w / 2, y = -20f, w = st.w, h = d.h + 40, amp = st.amp, fill = st.fill, fill2 = st.fill2, shadow = st.shadow, seed = seed)
 }
 
+/** Whether [e] is a strip that joins slides, not a single tear placed by hand. */
+val El.onSeam get() = t == "trans" && !free
+
 /** Which slide edge [e] sits on, or -1 when it is not near one. */
-fun nearSeam(e: El, w: Float): Int { val c = (e.x + e.w / 2) / w; val i = kotlin.math.round(c).toInt(); return if (kotlin.math.abs(c - i) < .25f) i else -1 }
+fun nearSeam(e: El, w: Float): Int { if (e.free) return -1; val c = (e.x + e.w / 2) / w; val i = kotlin.math.round(c).toInt(); return if (kotlin.math.abs(c - i) < .25f) i else -1 }
 
 /** Keeps one strip on every slide edge after slides are added or removed. */
 fun fillSeams(p: Project) {
