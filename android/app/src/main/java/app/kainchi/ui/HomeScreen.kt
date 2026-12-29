@@ -105,6 +105,7 @@ fun HomeScreen(
     projects: List<ProjectMeta>, dynamic: Boolean, onDynamic: (Boolean) -> Unit,
     onNew: (String) -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit,
     snack: SnackbarHostState,
+    bucket: List<java.io.File> = emptyList(), onBucketPost: (List<java.io.File>) -> Unit = {}, onBucketRemove: (List<java.io.File>) -> Unit = {},
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -135,8 +136,11 @@ fun HomeScreen(
                     }
                 }
             } }
-            item { Box(Modifier.enterUp(1, seen)) { Hero(onStart = { onNew("portrait") }, onBrowse = { scope.launch { list.animateScrollToItem(if (projects.isEmpty()) 4 else 6) } }) } }
+            // waiting photos come first; with none, a hint sits below the welcome card
+            if (bucket.isNotEmpty()) item(key = "bucket") { Box(Modifier.animateItem()) { BucketCard(bucket, onBucketPost, onBucketRemove) } }
+            item { Box(Modifier.enterUp(1, seen)) { Hero(onStart = { onNew("portrait") }, onBrowse = { scope.launch { list.animateScrollToItem(if (projects.isEmpty()) 5 else 7) } }) } }
 
+            if (bucket.isEmpty()) item(key = "bucketHint") { Box(Modifier.animateItem()) { BucketHint() } }
             item { Box(Modifier.enterUp(2, seen)) { SectionHead("Start with a size", "Change it any time") } }
             item { Box(Modifier.enterUp(3, seen)) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

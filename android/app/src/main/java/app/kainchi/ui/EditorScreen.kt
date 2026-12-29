@@ -452,8 +452,8 @@ private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPi
     }
 }
 
-/** Photos opens your tray; with an empty tray it goes straight to the picker. */
-private fun openPhotos(ed: Editor, onPick: (String?) -> Unit) { if (ed.trayPhotos().isEmpty()) onPick(null) else openTool(ed, "photo") }
+/** Photos opens your tray and bucket; with nothing in either it goes straight to the picker. */
+private fun openPhotos(ed: Editor, onPick: (String?) -> Unit) { if (ed.trayPhotos().isEmpty() && ed.host.bucket.value.isEmpty()) onPick(null) else openTool(ed, "photo") }
 
 private fun openTool(ed: Editor, k: String) { ed.select(null); if (ed.cropMode) ed.setCrop(false); ed.tab = k; if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF }
 

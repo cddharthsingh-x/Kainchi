@@ -11,6 +11,7 @@ Kainchi is a web app for making Instagram carousels, collages, posts and stories
 - Photo shapes (circle, arch, heart, star, blob, hex), borders and shadows, and a gallery of 20 frames: torn paper, stamp, film, album corners, notebook, viewfinder and more
 - Person cutouts: remove the background behind people, or lift them in front of the photo so they stand over tears and slide edges. Add a sticker outline or a shadow. It runs on your device
 - A photo tray: bring in all your photos first, then drag them onto frames
+- A photo bucket: share photos to Kainchi from Google Photos or any gallery while you browse, and make the post later
 - 14 fonts and 10 text styles, including highlight, outline, neon glow and retro offset
 - Emoji stickers, doodles and washi tape
 - Transitions that join slides with torn paper, ripped layers, deckle, pinking, wave, scallop or brush edges, plus single tears you can place anywhere, and torn and cut edges for photos

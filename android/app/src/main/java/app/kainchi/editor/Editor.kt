@@ -60,8 +60,14 @@ import kotlin.random.Random
 interface EditorHost {
     fun toast(msg: String)
     fun pickPhotos(target: String?)
+    /** Photos shared to Kainchi that are not in a project yet. */
+    val bucket: kotlinx.coroutines.flow.StateFlow<List<java.io.File>> get() = NO_BUCKET
+    /** Moves photos from the bucket into the open project's tray. */
+    fun useBucket(files: List<java.io.File>) {}
     fun confirm(title: String, body: String, yes: String, action: () -> Unit)
 }
+
+private val NO_BUCKET = kotlinx.coroutines.flow.MutableStateFlow(emptyList<java.io.File>())
 
 class Guide(val x: Float? = null, val y: Float? = null)
 
@@ -542,6 +548,20 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     var cutting by mutableStateOf(false); private set
     /** Pictures being written that nothing on the canvas uses yet. */
     private val pending = HashSet<String>()
+
+    /** Brings photos in one by one. Autosave keeps them while the rest are still being read. */
+    suspend fun <T> bringIn(from: List<T>, target: String?, read: suspend (T, String) -> Imported?): List<T> {
+        val done = mutableListOf<Imported>(); val ok = mutableListOf<T>(); val ids = mutableListOf<String>()
+        try {
+            for (f in from) {
+                val id = uid(); ids += id; pending += id
+                val r = read(f, id)
+                if (r != null) { done += r; ok += f } else host.toast("One photo could not be read")
+            }
+            onPhotos(done, target)
+        } finally { pending -= ids.toSet() }
+        return ok
+    }
 
     /**
      * Removes the background behind the people in the selected photo. With [lift], the photo stays and the

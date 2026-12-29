@@ -3,6 +3,12 @@
     <style name="Theme.Kainchi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/splash_bg</item>
     </style>
+    <style name="Theme.Kainchi.Share" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+    </style>
     <color name="splash_bg">#FFF8F6</color>
     <color name="ic_bg">#FF5A4E</color>
 </resources>

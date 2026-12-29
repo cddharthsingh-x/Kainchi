@@ -9,7 +9,7 @@ What's different on Android:
 - Material 3 Expressive design with your wallpaper colors (Material You). You can switch back to Kainchi's coral colors from the ⋮ menu on the home screen.
 - Photos come from the system photo picker, so the app needs no storage permission.
 - Saved slides go to Pictures/Kainchi and zips to Download/Kainchi.
-- Share photos to Kainchi from your gallery to start a new carousel with them.
+- Share photos to Kainchi from Google Photos or any gallery. A small card says they are in your bucket and closes, so you can keep browsing. The bucket waits on the home screen and in the Photos panel until you make a post.
 - On tablets, foldables and desktop windows the tools sit in a side rail and the panel stays open on the right.
 - Projects are saved in the app's private storage on your phone.
 

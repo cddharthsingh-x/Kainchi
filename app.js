@@ -84,6 +84,7 @@ function loadImg(id){
   imgs[id] = im;
   return im.ready;
 }
+const importing = new Set();   // photos still being brought in, which autosave must not throw away
 async function importFile(file){
   const url = URL.createObjectURL(file);
   const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
@@ -92,7 +93,7 @@ async function importFile(file){
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
   URL.revokeObjectURL(url);
   const png = /png|webp|gif/.test(file.type);
-  const id = uid();
+  const id = uid(); importing.add(id);
   P.assets[id] = c.toDataURL(png ? 'image/png' : 'image/jpeg', .9);
   await loadImg(id);
   return {id, w:c.width, h:c.height};
@@ -102,6 +103,7 @@ function pruneAssets(){
   const used = new Set(P.els.flatMap(srcs));
   if (P.bg.img) used.add(P.bg.img);
   for (const id of P.tray || []) used.add(id);
+  for (const id of importing) used.add(id);
   for (const h of hist.concat(fut)) { const s = JSON.parse(h); s.els.flatMap(srcs).forEach(id => used.add(id)); s.bg.img && used.add(s.bg.img); }
   for (const k of Object.keys(P.assets)) if (!used.has(k)) { delete P.assets[k]; delete imgs[k]; }
 }
@@ -702,7 +704,7 @@ function save(){ clearTimeout(saveT); saveT = setTimeout(saveNow, 700); }
 async function saveNow(){
   if (!P) return; clearTimeout(saveT); P.updated = Date.now();
   try { pruneAssets(); P.thumb = await thumb(); } catch (e) {}
-  await dbPut(clone(P));
+  return await dbPut(clone(P)) != null;
 }
 async function thumb(){
   const s = 240 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 240;
@@ -762,8 +764,18 @@ $('#file').addEventListener('change', async ev => {
   const files = [...ev.target.files]; if (!files.length) return;
   toast(files.length > 1 ? `Adding ${files.length} photos…` : 'Adding photo…');
   const target = pickTarget; pickTarget = null;
-  const done = [];
-  for (const f of files) { try { done.push(await importFile(f)); } catch (e) { toast('One photo could not be read'); } }
+  await bringIn(files, target);
+});
+// Adds photo files to the open project. Gives back the ones that could be read.
+async function bringIn(files, target){
+  const p = P, done = [], ok = [];
+  for (const f of files) { if (P !== p) break; try { done.push(await importFile(f)); ok.push(f); } catch (e) { toast('One photo could not be read'); } }
+  importing.clear();
+  if (P !== p) return [];   // the project was closed meanwhile
+  placeImported(done, target);
+  return ok;
+}
+function placeImported(done, target){
   if (!done.length) return;
   if (target === 'bg') { P.bg.img = done[0].id; commit(); dirty(); showPanel(); return; }
   if (target === 'pano') { addPanorama(done[0]); return; }
@@ -775,7 +787,75 @@ $('#file').addEventListener('change', async ev => {
   const n = te ? done.length - 1 : done.length;
   if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added to your tray. Drag them onto frames or the canvas.`);
   commit(); showPanel(); dirty();
-});
+}
+
+/* ---- Bucket: photos shared to Kainchi from other apps, waiting for a post ---- */
+let bucket = [], bmarked = new Set(), bdb = null, bbusy = false;
+function bucketStore(mode, fn){
+  bdb = bdb || new Promise((res, rej) => { const r = indexedDB.open('kainchi-bucket', 1); r.onupgradeneeded = () => r.result.createObjectStore('b', {keyPath:'id', autoIncrement:true}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return bdb.then(d => new Promise((res, rej) => { const t = d.transaction('b', mode), r = fn(t.objectStore('b')); t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error); }));
+}
+// Reads the bucket. New photos are shrunk to 2048 px here, and repeats are dropped.
+let bload = Promise.resolve();
+const bnew = {added:0, already:0, failed:0};   // what came in since the last message about it
+const loadBucket = () => bload = bload.then(readBucket);   // one at a time, so nothing is counted twice
+async function readBucket(){
+  let all; try { all = await bucketStore('readonly', s => s.getAll()); } catch (e) { bdb = null; return; }
+  const r = bnew, seen = new Set(all.map(b => b.hash).filter(Boolean)), keep = [];
+  for (const b of all) {
+    if (!b.hash) {
+      try {
+        const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.photo.arrayBuffer()))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
+        if (seen.has(hash)) { r.already++; await bucketStore('readwrite', s => s.delete(b.id)); continue; }
+        const im = await createImageBitmap(b.photo), k = Math.min(1, 2048 / Math.max(im.width, im.height)), png = /png|webp|gif/.test(b.photo.type);
+        if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); b.photo = await new Promise(res => c.toBlob(res, png ? 'image/png' : 'image/jpeg', .9)); }
+        im.close(); b.hash = hash; seen.add(hash); await bucketStore('readwrite', s => s.put(b)); r.added++;
+      } catch (e) { r.failed++; await bucketStore('readwrite', s => s.delete(b.id)); continue; }
+    }
+    keep.push(b);
+  }
+  const old = new Map(bucket.map(b => [b.id, b.url]));
+  for (const b of keep) { b.url = old.get(b.id) || URL.createObjectURL(b.photo); old.delete(b.id); }
+  for (const u of old.values()) URL.revokeObjectURL(u);
+  bucket = keep; bmarked = new Set([...bmarked].filter(id => keep.some(b => b.id === id)));
+}
+const photosN = n => n === 1 ? '1 photo' : n + ' photos';
+async function dropFromBucket(list){ await bucketStore('readwrite', s => { list.forEach(b => s.delete(b.id)); }); await loadBucket(); }
+function showBucket(){
+  const el = $('#bucket'), n = bmarked.size, app = matchMedia('(display-mode: standalone)').matches && /Android/.test(navigator.userAgent);
+  el.hidden = !bucket.length && !app;
+  el.innerHTML = bucket.length ? `<div class="sh"><h2>Your bucket</h2><small>${n ? `${n} of ${bucket.length} picked` : photosN(bucket.length)}</small></div>
+    <div class="tray">${bucket.map((b, i) => `<button class="bthumb${bmarked.has(b.id) ? ' on' : ''}" data-bmark="${b.id}" aria-pressed="${bmarked.has(b.id)}" aria-label="Bucket photo ${i + 1}"><img alt="" src="${b.url}"><span class="used">✓</span></button>`).join('')}</div>
+    <div class="row"><button class="btn p" data-bgo>${n ? `Create post with ${n}` : 'Create post'}</button><button class="btn" data-brem>${n ? 'Remove' : 'Empty bucket'}</button></div>`
+    : `<b>Collect photos as you browse</b><p class="note">In Google Photos, tap Share and pick Kainchi. The photos wait here until you make a post.</p>`;
+}
+const pickedBucket = () => bmarked.size ? bucket.filter(b => bmarked.has(b.id)) : bucket.slice();
+// Moves bucket photos into the open project. They leave the bucket once the project is saved.
+async function useBucket(list){
+  if (bbusy || !P || !list.length) return; bbusy = true;
+  try {
+    const by = new Map(list.map(b => [b.photo, b])), ok = await bringIn(list.map(b => b.photo));
+    if (ok.length && await saveNow()) await dropFromBucket(ok.map(f => by.get(f)));
+    if (P) showPanel();
+  } finally { bbusy = false; }
+}
+function postFromBucket(){
+  const list = pickedBucket(); if (bbusy || !list.length) return;
+  bmarked.clear(); const p = newProject('portrait'); p.n = clamp(list.length, 1, 20); openProject(p, true); useBucket(list);
+}
+function askEmpty(){
+  const list = pickedBucket(), m = modal(`<div class="sheet"><h3>Remove ${photosN(list.length)} from the bucket?</h3><p class="note">The originals stay in your gallery.</p><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x="no">Keep ${list.length === 1 ? 'it' : 'them'}</button><button class="btn p" data-x="yes">Remove</button></div></div>`);
+  m.onclick = async ev => { const x = ev.target.closest('[data-x]'); if (ev.target === m || x) { closeModal(); if (x && x.dataset.x === 'yes') { await dropFromBucket(list); showBucket(); } } };
+}
+// The service worker opens the app here after a share.
+async function onShare(){
+  const how = location.hash; if (how !== '#shared' && how !== '#sharefail') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  await loadBucket(); const r = {...bnew}; Object.assign(bnew, {added:0, already:0, failed:0});
+  if (P) { tab = 'photo'; sel = null; showPanel(); } else showBucket();
+  toast(how === '#sharefail' ? 'Those photos could not be added' : r.added ? `Added ${photosN(r.added)} to your bucket` : r.failed ? 'Those photos could not be read' : 'Already in your bucket');
+}
+window.addEventListener('hashchange', onShare);
 
 /* ---- Photo tray and drag and drop ---- */
 const trayPhotos = () => [...new Set((P.tray || []).concat(P.els.map(photoOf).filter(Boolean)))].filter(id => P.assets[id]);
@@ -1184,6 +1264,7 @@ const PANELS = {
   photo:() => { const ph = trayPhotos(), empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = ph.filter(id => !uses(id)).length;
     return `<div class="ph"><h3>Photos</h3></div>
     <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama across all slides</button></div>
+    ${bucket.length ? `<div class="lbl brow">From your bucket · ${bucket.length}<button class="btn s" data-act="bucketall">Add all</button></div><div class="tray">${bucket.map((b, i) => `<button class="bthumb sm" data-buse="${b.id}" aria-label="Add bucket photo ${i + 1} to this project"><img alt="" src="${b.url}"></button>`).join('')}</div>` : ''}
     ${!ph.length ? `<p class="note">Bring in all the photos you want to post. They wait here in your tray, and you drag each one onto a frame or anywhere on the canvas.</p>` :
     `<div class="lbl">Your photos · ${ph.length}</div><div class="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
     <p class="note">Drag a photo up onto a frame to fill it, or onto any spot to place it. Tap one to fill the next empty frame.</p>
@@ -1331,6 +1412,7 @@ panel.addEventListener('click', ev => {
     if (d.set === 'fp') o.fx = {};
     commit(); showPanel(); dirty(); return; }
   if (d.text) return addText(d.text);
+  if (d.buse) return useBucket(bucket.filter(b => b.id === +d.buse));
   if (d.emoji) return addSticker(d.emoji);
   if (d.swap && e) { e.emoji = d.swap; commit(); dirty(); return; }
   if (d.shape) return addShape(d.shape);
@@ -1357,7 +1439,7 @@ panel.addEventListener('click', ev => {
     fxreset:() => { e.fx = {}; commit(); showPanel(); dirty(); },
     cutout:() => cutOut(false), popout:() => cutOut(true), uncut:() => { uncut(e); commit(); showPanel(); dirty(); },
     reblob:() => { e.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
-    fillempty:fillEmpty, clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); save(); },
+    bucketall:() => useBucket(bucket.slice()), fillempty:fillEmpty, clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); save(); },
     retear:() => { P.els.forEach(o => { if (o.t === 'trans') o.seed = Math.floor(Math.random() * 1e4); }); commit(); dirty(); },
     transoff:() => { P.els = P.els.filter(o => !onSeam(o)); sel = null; commit(); showPanel(); dirty(); },
     transall:() => { const b = e; P.els = P.els.filter(o => !onSeam(o) || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },
@@ -1494,11 +1576,13 @@ const BENTO = [
   ['trans','Torn paper and more','Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.','w'],
   ['person','Cut out people','Remove the background, or lift someone in front of the photo so they stand over slide edges.','w'],
   ['frame','20 photo frames','Torn paper, stamp, film, album corners, notebook, viewfinder and more.'],
+  ['photo','A bucket for photos','On your phone, share photos from any gallery to Kainchi while you browse, then make the post later.','w'],
   ['canvas','Posts, stories, carousels','Square, 4:5, 9:16 stories and landscape, up to 20 slides.'],
 ];
 async function showHome(){
   if (P) await saveNow();
   P = null; sel = null; $('#editor').hidden = true; $('#home').hidden = false;
+  showBucket(); loadBucket().then(() => { if (!P) showBucket(); });
   $('#starts').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button class="start" data-new="${k}"><span class="go">${ic('up', 14).replace('M12 19V5M5 12l7-7 7 7', 'M7 17L17 7M8 7h9v9')}</span>${shapeIcon(f)}<b>${f.label}</b><small>${f.sub}</small></button>`).join('');
   const all = ((await dbAll()) || []).sort((a, b) => b.updated - a.updated);
   $('#recent').hidden = !all.length;
@@ -1514,6 +1598,9 @@ async function showHome(){
 function ago(t){ const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); }
 $('#home').addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.bmark) { const id = +b.dataset.bmark, x = $('#bucket .tray').scrollLeft; bmarked.has(id) ? bmarked.delete(id) : bmarked.add(id); showBucket(); $('#bucket .tray').scrollLeft = x; }
+  if ('bgo' in b.dataset) postFromBucket();
+  if ('brem' in b.dataset) askEmpty();
   if (b.dataset.new) openProject(newProject(b.dataset.new), true);
   if (b.dataset.htpl) { openProject(newProject('portrait'), true); const t = TEMPLATES.find(x => x.k === b.dataset.htpl); requestAnimationFrame(() => requestAnimationFrame(() => applyTemplate2(t))); }
   if (b.dataset.hcat) { const c = b.dataset.hcat; document.querySelectorAll('#hcats .chip').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('#htpls .htpl').forEach(x => x.hidden = c !== 'all' && x.dataset.cat !== c); $('#htpls').scrollLeft = 0; }
@@ -1568,5 +1655,5 @@ stage.addEventListener('drop', async ev => { ev.preventDefault(); const fs = [..
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.host)) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 
 window.__k = {get P(){ return P; }, openProject, newProject, applyTemplate2, TEMPLATES, renderSlides, applyLayout, addText, select};
-showHome();
+showHome(); onShare();
 }

@@ -226,6 +226,7 @@ private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
         Button({ onPick(null) }) { Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add photos") }
         OutlinedButton({ onPick("pano") }) { Icon(Icons.Rounded.Panorama, null); Spacer(Modifier.width(8.dp)); Text("Panorama") }
     }
+    BucketRow(ed)
     if (photos.isEmpty()) {
         Note("Bring in all the photos you want to post. They wait here in your tray, and you drag each one onto a frame or anywhere on the canvas.")
     } else {
