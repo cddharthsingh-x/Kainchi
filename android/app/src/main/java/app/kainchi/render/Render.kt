@@ -15,7 +15,11 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import app.kainchi.model.El
 import app.kainchi.model.FILTERS
+import app.kainchi.model.FRAME_COLOR
 import app.kainchi.model.Project
+import app.kainchi.model.frameBox
+import app.kainchi.model.frameM
+import app.kainchi.model.framed
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -24,6 +28,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** How to draw photo frames that have no photo yet. */
 enum class Ph { NONE, PLACEHOLDER, SAMPLE }
@@ -304,6 +309,7 @@ object Render {
             "zigzag" -> { val s = max(4f, a * .7f); var t = 0f; var i = 0; while (t < len) { p += floatArrayOf(t, if (i % 2 == 1) a else 0f); t += s; i++ } }
             "wave" -> { val per = max(16f, a * 4); var t = 0f; while (t < len) { p += floatArrayOf(t, a / 2 * (1 + sin(2 * PI.toFloat() * t / per))); t += 4f } }
             "scallop" -> { val per = max(12f, a * 2.2f); var t = 0f; while (t < len) { val u = t % per / per; p += floatArrayOf(t, a * (1 - sin(PI.toFloat() * u))); t += per / 10 } }
+            "perf" -> { val per = len / max(1, (len / max(8f, a * 3.2f)).roundToInt()); var t = 0f; while (t < len) { val v = (t % per / per - .5f) / .31f; p += floatArrayOf(t, if (abs(v) < 1) a * sqrt(1 - v * v) else 0f); t += per / 20 } }
             "deckle" -> { var off = a / 2; var t = 0f; while (t < len) { off = (off + (r() - .5f) * a * .5f).coerceIn(a * .2f, a * .8f); p += floatArrayOf(t, off); t += 3 + r() * 5 } }
             "brush" -> { var off = a * .25f; var t = 0f; while (t < len) { off = (off + (r() - .5f) * a * .4f).coerceIn(0f, a * .5f); p += floatArrayOf(t, if (r() < .06f) a else off); t += 3 + r() * 6 } }
             else -> { var off = a / 2; var t = 0f; while (t < len) { off = (off + (r() - .5f) * a * .9f).coerceIn(0f, a); if (r() < .12f) off = (off + (if (r() < .5f) -1 else 1) * a * .8f).coerceIn(0f, a); p += floatArrayOf(t, off); t += 6 + r() * 14 } }
@@ -349,15 +355,13 @@ object Render {
     private val SG = listOf("#ffd6a5" to "#ff7d5a", "#bdf5e2" to "#3fa58b", "#ffd6e8" to "#ff6fae", "#cfe3ff" to "#4e7cf6", "#fff1b8" to "#ffb547", "#e6d8ff" to "#8e6cff")
 
     private fun drawImg(c: Canvas, e: El, ph: Ph, images: Images) {
-        var w = e.w; var h = e.h; var cy = 0f
+        if (e.cut != null) return drawCut(c, e, images)
+        var w = e.w; var h = e.h; val fr = e.framed; val fb = e.frameBox()
         val anti = Paint(Paint.ANTI_ALIAS_FLAG)
-        val ed = e.edge != "none" && e.frame != "polaroid" && e.mask == "rect"
+        val ed = e.edge != "none" && !fr && e.mask == "rect"
         val es = if (e.seed <= 1) 5 else e.seed
-        if (e.frame == "polaroid") {
-            val sp = Paint(anti).apply { color = parseColor(e.fc ?: "#ffffff"); setShadowLayer(blurRadius(w * .04f), 0f, w * .015f, withAlpha(0, .28f)) }
-            c.drawPath(path("rect", w, h, w * .01f), sp)
-            val pad = w * .055f
-            w = e.w - pad * 2; h = e.h - pad - w * .25f; cy = -e.h / 2 + pad + h / 2
+        if (fr) {
+            drawFrameBack(c, e); w = fb.w; h = fb.h
         } else if (ed && e.edge == "torn") {
             // white paper fibres show past the torn photo
             val m = max(w, h)
@@ -366,8 +370,12 @@ object Render {
             val m = max(w, h)
             c.drawPath(if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         }
-        c.save(); c.translate(0f, cy)
-        val pth = if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(if (e.frame == "polaroid") "rect" else e.mask, w, h, if (e.frame == "polaroid") 0f else e.rad, 5)
+        c.save(); c.translate(fb.x, fb.y)
+        val pth = when {
+            ed -> edgeRect(e.edge, w, h, e.ea, es, e.es)
+            e.frame == "ink" -> edgeRect("deckle", w, h, e.frameM * .3f, es + 3, "tblr")
+            else -> path(if (fr) "rect" else e.mask, w, h, if (fr) 0f else e.rad, 5)
+        }
         c.save(); c.clipPath(pth)
         val src = e.src?.let { images.get(it) }
         if (src != null) {
@@ -398,8 +406,132 @@ object Render {
             c.drawLine(-s / 2, 0f, s / 2, 0f, p); c.drawLine(0f, -s / 2, 0f, s / 2, p)
         }
         c.restore()
-        if (e.bw > 0 && e.frame != "polaroid") c.drawPath(pth, Paint(anti).apply { style = Paint.Style.STROKE; strokeWidth = e.bw; color = parseColor(e.bc) })
+        if (e.bw > 0 && !fr) c.drawPath(pth, Paint(anti).apply { style = Paint.Style.STROKE; strokeWidth = e.bw; color = parseColor(e.bc) })
         c.restore()
+        if (fr) drawFrameFront(c, e)
+    }
+
+    /* ---------------- Photo frames (same maths as the web app) ---------------- */
+    private fun line(col: Int, width: Float, join: Paint.Join = Paint.Join.ROUND, cap: Paint.Cap = Paint.Cap.ROUND) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = col; strokeWidth = max(1f, width); strokeJoin = join; strokeCap = cap
+    }
+
+    private fun drawFrameBack(c: Canvas, e: El) {
+        val w = e.w; val h = e.h; val m = e.frameM; val s = if (e.seed <= 1) 5 else e.seed; val k = e.frame
+        if (k == "finder" || k == "double" || k == "sketch") return
+        val col = parseColor(e.fc ?: FRAME_COLOR[k])
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (k == "check") -1 else col
+            if (e.shadow) setShadowLayer(blurRadius(w * .04f), 0f, w * .015f, withAlpha(0, .3f))
+        }
+        c.drawPath(when (k) {
+            "ripmat" -> edgeRect("torn", w, h, m * .8f, s, "tblr")
+            "stamp" -> edgeRect("perf", w, h, m * .42f, s, "tblr")
+            "ink" -> edgeRect("brush", w, h, m * .7f, s, "tblr")
+            else -> path("rect", w, h, if (k == "film") m * .3f else if (k == "notebook") m * .4f else w * .01f)
+        }, p)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (k) {
+            "mat" -> { val b = e.frameBox(); val o = m * .4f; c.drawRect(-b.w / 2 - o, -b.h / 2 - o, b.w / 2 + o, b.h / 2 + o, line(withAlpha(0, .28f), m * .07f, Paint.Join.MITER)) }
+            "film" -> {
+                val wide = w >= h; val len = if (wide) w else h; val n = max(2, (len / (m * 1.7f)).toInt()); val st = len / n; val holes = Path()
+                for (i in 0 until n) for (sd in intArrayOf(-1, 1)) {
+                    val a = -len / 2 + st * (i + .5f); val b = sd * ((if (wide) h else w) / 2 - m * 1.05f)
+                    if (wide) rr(holes, a - m * .4f, b - m * .5f, m * .8f, m, m * .2f) else rr(holes, b - m * .5f, a - m * .4f, m, m * .8f, m * .2f)
+                }
+                c.drawPath(holes, fill.apply { color = parseColor("#f6f1ea") })
+            }
+            "notebook" -> {
+                val blue = line(withAlpha(0x6e96cd, .55f), m * .07f, cap = Paint.Cap.BUTT)
+                var y = -h / 2 + m * 1.1f; while (y < h / 2 - m * .3f) { c.drawLine(-w / 2, y, w / 2, y, blue); y += m * 1.1f }
+                c.drawLine(-w / 2 + m * 2.1f, -h / 2, -w / 2 + m * 2.1f, h / 2, line(withAlpha(0xe65050, .6f), m * .07f, cap = Paint.Cap.BUTT))
+                val n = max(2, (h / (m * 4)).roundToInt()); fill.color = withAlpha(0x282430, .75f)
+                for (i in 0 until n) c.drawCircle(-w / 2 + m * .95f, -h / 2 + h / n * (i + .5f), m * .35f, fill)
+            }
+            "check" -> {
+                val nx = max(4, (w / (m * .75f)).roundToInt()); val ny = max(4, (h / (m * .75f)).roundToInt()); val cw = w / nx; val ch = h / ny; val cells = Path()
+                for (i in 0 until nx) for (j in 0 until ny) if ((i + j) % 2 == 0 && (i < 3 || j < 3 || i >= nx - 3 || j >= ny - 3))
+                    cells.addRect(-w / 2 + i * cw, -h / 2 + j * ch, -w / 2 + (i + 1) * cw, -h / 2 + (j + 1) * ch, Path.Direction.CW)
+                c.drawPath(cells, fill.apply { color = col })
+            }
+        }
+    }
+
+    private fun drawFrameFront(c: Canvas, e: El) {
+        val w = e.w; val h = e.h; val m = e.frameM; val b = e.frameBox(); val col = parseColor(e.fc ?: FRAME_COLOR[e.frame])
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG); val ends = intArrayOf(-1, 1)
+        when (e.frame) {
+            "double" -> for ((o, l) in listOf(.8f to .24f, 1.3f to .09f)) c.drawRect(-w / 2 + m * o, -h / 2 + m * o, w / 2 - m * o, h / 2 - m * o, line(col, m * l, Paint.Join.MITER))
+            "finder" -> {
+                val x = w / 2 - m; val y = h / 2 - m; val l = m * 2.4f; val p = Path()
+                for (a in ends) for (d in ends) { p.moveTo(a * x, d * (y - l)); p.lineTo(a * x, d * y); p.lineTo(a * (x - l), d * y) }
+                p.moveTo(-m * .8f, 0f); p.lineTo(m * .8f, 0f); p.moveTo(0f, -m * .8f); p.lineTo(0f, m * .8f)
+                c.drawPath(p, line(col, m * .2f, Paint.Join.MITER, Paint.Cap.BUTT))
+                c.drawCircle(-x + m * 1.1f, -y + m * 1.1f, m * .4f, fill.apply { color = parseColor("#ff3b30") })
+            }
+            "corners" -> {
+                val x = b.w / 2 + m * .2f; val y = b.h / 2 + m * .2f; val l = m * 2.4f; val p = Path()
+                for (a in ends) for (d in ends) { p.moveTo(a * x, d * y); p.lineTo(a * (x - l), d * y); p.lineTo(a * x, d * (y - l)); p.close() }
+                c.drawPath(p, fill.apply { color = parseColor("#2b2724") })
+            }
+            "taped" -> for (a in ends) {
+                c.save(); c.translate(a * (w / 2 - m * .9f), -h / 2 + m * .9f); c.rotate(a * 42f)
+                c.drawPath(path("tape", m * 4.6f, m * 1.5f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(0xf0e0b0, .88f); setShadowLayer(blurRadius(m * .3f), 0f, 0f, withAlpha(0, .18f)) })
+                c.restore()
+            }
+            "sketch" -> {
+                val r = rng(if (e.seed <= 1) 5 else e.seed); val st = m * 1.6f; val pen = line(col, m * .16f)
+                fun j() = (r() - .5f) * m * .3f
+                for (t in 0 until 2) {
+                    val x = w / 2 - m * (.35f + t * .3f); val y = h / 2 - m * (.35f + t * .3f); val p = Path(); p.moveTo(-x + j(), -y + j())
+                    for (q in listOf(floatArrayOf(-x, -y, x, -y), floatArrayOf(x, -y, x, y), floatArrayOf(x, y, -x, y), floatArrayOf(-x, y, -x, -y))) {
+                        val n = max(2, (hypot(q[2] - q[0], q[3] - q[1]) / st).roundToInt())
+                        for (i in 1..n) p.lineTo(q[0] + (q[2] - q[0]) * i / n + j(), q[1] + (q[3] - q[1]) * i / n + j())
+                    }
+                    c.drawPath(p, pen)
+                }
+            }
+        }
+    }
+
+    /* ---------------- People cut out of a photo ---------------- */
+    private class Silhouette(val src: Bitmap, val bmp: Bitmap, val pad: Float, val scale: Float)
+    private val outlines = object : android.util.LruCache<String, Silhouette>(16) {}
+
+    /** The cutout's shape as an alpha mask, grown by [grow] source pixels on every side. Used for the sticker outline and the shadow. */
+    @Synchronized private fun silhouette(id: String, src: Bitmap, grow: Float): Silhouette {
+        val s = min(1f, 700f / max(src.width, src.height)); val r = grow * s; val key = "$id/${(r * 10).roundToInt()}"
+        outlines.get(key)?.takeIf { it.src === src }?.let { return it }
+        val w = src.width * s; val h = src.height * s; val pad = r + 1
+        val b = Bitmap.createBitmap((w + pad * 2).toInt() + 1, (h + pad * 2).toInt() + 1, Bitmap.Config.ALPHA_8); val c = Canvas(b)
+        val p = Paint(Paint.FILTER_BITMAP_FLAG)
+        fun at(x: Float, y: Float) = c.drawBitmap(src, null, RectF(x, y, x + w, y + h), p)
+        if (r > 0) for (i in 0 until 32) at(pad + cos(i * PI / 16).toFloat() * r, pad + sin(i * PI / 16).toFloat() * r)
+        at(pad, pad)
+        return Silhouette(src, b, pad, s).also { outlines.put(key, it) }
+    }
+
+    private fun drawCut(c: Canvas, e: El, images: Images) {
+        val id = e.src ?: return; val src = images.get(id) ?: return; val w = e.w; val h = e.h; val k = e.w / src.width
+        c.save(); if (e.flip) c.scale(-1f, 1f)
+        fun shape(s: Silhouette, p: Paint, dy: Float = 0f) {
+            val u = k / s.scale; val x = -w / 2 - s.pad * u; val y = -h / 2 - s.pad * u + dy
+            c.drawBitmap(s.bmp, null, RectF(x, y, x + s.bmp.width * u, y + s.bmp.height * u), p)
+        }
+        if (e.shadow) shape(shadowOf(id, src, e.bw / k), Paint(Paint.FILTER_BITMAP_FLAG).apply { color = withAlpha(0, .4f) }, max(w, h) * .015f)
+        if (e.bw > 0) shape(silhouette(id, src, e.bw / k), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { color = parseColor(e.bc) })
+        c.drawBitmap(src, null, RectF(-w / 2, -h / 2, w / 2, h / 2), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = colorFilter(filterOf(e)) })
+        c.restore()
+    }
+
+    /** A soft copy of the silhouette. Blurred ahead of time, because blur masks don't apply to scaled bitmaps on every canvas. */
+    @Synchronized private fun shadowOf(id: String, src: Bitmap, grow: Float): Silhouette {
+        val key = "$id/shadow/${grow.roundToInt()}"
+        outlines.get(key)?.takeIf { it.src === src }?.let { return it }
+        val s = silhouette(id, src, grow); val off = IntArray(2)
+        val blur = Paint().apply { maskFilter = android.graphics.BlurMaskFilter(max(1f, max(s.bmp.width, s.bmp.height) * .035f), android.graphics.BlurMaskFilter.Blur.NORMAL) }
+        val b = s.bmp.extractAlpha(blur, off)
+        return Silhouette(src, b, s.pad - off[0], s.scale).also { outlines.put(key, it) }
     }
 
     /* ---------------- Elements ---------------- */

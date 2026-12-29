@@ -10,6 +10,8 @@ import app.kainchi.model.Project
 import app.kainchi.model.json
 import app.kainchi.model.uid
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
@@ -23,6 +25,8 @@ class Imported(val id: String, val w: Int, val h: Int)
 /** Projects live in the app's private storage: one folder each, with project.json, thumb.jpg and the photos. */
 class Store(private val ctx: Context) {
     private val root = File(ctx.filesDir, "projects").apply { mkdirs() }
+
+    private val saving = Mutex()
 
     fun dir(id: String) = File(root, id)
     fun assetFile(p: Project, assetId: String): File? = p.assets[assetId]?.let { File(File(dir(p.id), "assets"), it) }
@@ -43,39 +47,73 @@ class Store(private val ctx: Context) {
 
     /** [text] is the already-encoded project, taken on the main thread so it can't change mid-write. */
     suspend fun save(id: String, text: String, thumb: Bitmap?, keepAssets: Set<String>) = withContext(Dispatchers.IO) {
-        val d = dir(id).apply { mkdirs() }
-        val tmp = File(d, "project.json.tmp"); tmp.writeText(text); tmp.renameTo(File(d, "project.json"))
-        thumb?.let { b -> File(d, "thumb.jpg").outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 75, it) } }
-        File(d, "assets").listFiles()?.forEach { if (it.name !in keepAssets) it.delete() }
+        // one at a time: two saves writing the same temporary file would mix
+        saving.withLock {
+            val d = dir(id).apply { mkdirs() }
+            val tmp = File(d, "project.json.tmp"); tmp.writeText(text); tmp.renameTo(File(d, "project.json"))
+            thumb?.let { b -> File(d, "thumb.jpg").outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 75, it) } }
+            // a new file may belong to a photo that is still being added, so leave those for a later save
+            val old = System.currentTimeMillis() - 10 * 60_000
+            File(d, "assets").listFiles()?.forEach { if (it.name !in keepAssets && it.lastModified() < old) it.delete() }
+        }
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) { dir(id).deleteRecursively() }
 
-    /** Copies a picked photo into the project, shrunk to at most 2048 px on its long side. */
-    suspend fun importImage(p: Project, uri: Uri): Imported? = withContext(Dispatchers.IO) {
+    /** Copies a picked photo into the project as asset [id], shrunk to at most 2048 px on its long side. */
+    suspend fun importImage(p: Project, uri: Uri, id: String = uid()): Imported? = withContext(Dispatchers.IO) {
         try {
-            val mime = ctx.contentResolver.getType(uri) ?: ""
-            val src = ImageDecoder.createSource(ctx.contentResolver, uri)
-            val bmp = ImageDecoder.decodeBitmap(src) { dec, info, _ ->
-                val s = min(1f, 2048f / max(info.size.width, info.size.height))
-                dec.setTargetSize(max(1, (info.size.width * s).roundToInt()), max(1, (info.size.height * s).roundToInt()))
-                dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-            val png = Regex("png|webp|gif").containsMatchIn(mime)
-            val id = uid(); val name = id + if (png) ".png" else ".jpg"
+            val (bmp, png) = decodeUri(ctx, uri)
+            val name = id + if (png) ".png" else ".jpg"
             val d = File(dir(p.id), "assets").apply { mkdirs() }
             File(d, name).outputStream().use { bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it) }
             val w = bmp.width; val h = bmp.height
-            Imported(id, w, h).also { p.assets[id] = name; ImageCache.putPreview(id, scaleDown(bmp, ImageCache.PREVIEW)) }
+            ImageCache.putPreview(id, scaleDown(bmp, ImageCache.PREVIEW)); name to Imported(id, w, h)
         } catch (e: Exception) { null }
+    }?.let { (name, photo) -> p.assets[id] = name; photo } // back on the caller's thread, where saving reads the list
+
+    /** Copies a photo from the bucket into the project as asset [id]. It is already the right size. */
+    suspend fun importFile(p: Project, file: File, id: String): Imported? = withContext(Dispatchers.IO) {
+        try {
+            val bmp = decode(file, ImageCache.PREVIEW) ?: return@withContext null
+            val name = "$id.${file.extension}"
+            file.copyTo(File(File(dir(p.id), "assets").apply { mkdirs() }, name), overwrite = true)
+            ImageCache.putPreview(id, bmp); name to Imported(id, bmp.width, bmp.height)
+        } catch (e: Exception) { null }
+    }?.let { (name, photo) -> p.assets[id] = name; photo } // back on the caller's thread, where saving reads the list
+
+    /** Cuts the people out of photo [id] and saves them as the picture [into]. Null when nobody is found. */
+    suspend fun cutPeople(p: Project, id: String, into: String): CutPeople? {
+        val from = assetFile(p, id); val to = File(File(dir(p.id), "assets"), p.assets.getValue(into))
+        return withContext(Dispatchers.Default) {
+            val img = from?.let { decode(it, 2048) } ?: ImageCache.get(id) ?: throw java.io.IOException("photo is missing")
+            val r = Cutout.cut(ctx, img) ?: return@withContext null
+            to.parentFile?.mkdirs()
+            to.outputStream().use { r.bitmap.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.PNG, 92, it) }
+            ImageCache.putPreview(into, scaleDown(r.bitmap, ImageCache.PREVIEW))
+            r
+        }
     }
 
-    fun decode(file: File, maxDim: Int): Bitmap? = try {
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, o)
-        var s = 1; while (max(o.outWidth, o.outHeight) / (s * 2) >= maxDim) s *= 2
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = s })?.let { scaleDown(it, maxDim) }
-    } catch (e: Exception) { null }
+    fun decode(file: File, maxDim: Int): Bitmap? = decodeFile(file, maxDim)
+}
+
+fun decodeFile(file: File, maxDim: Int): Bitmap? = try {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, o)
+    var s = 1; while (max(o.outWidth, o.outHeight) / (s * 2) >= maxDim) s *= 2
+    BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = s })?.let { scaleDown(it, maxDim) }
+} catch (e: Exception) { null }
+
+/** Reads a photo from another app, shrunk to at most 2048 px on its long side, and whether it may have see-through parts. */
+internal fun decodeUri(ctx: Context, uri: Uri): Pair<Bitmap, Boolean> {
+    val mime = ctx.contentResolver.getType(uri) ?: ""
+    val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { dec, info, _ ->
+        val s = min(1f, 2048f / max(info.size.width, info.size.height))
+        dec.setTargetSize(max(1, (info.size.width * s).roundToInt()), max(1, (info.size.height * s).roundToInt()))
+        dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+    return bmp to Regex("png|webp|gif").containsMatchIn(mime)
 }
 
 fun scaleDown(b: Bitmap, maxDim: Int): Bitmap {

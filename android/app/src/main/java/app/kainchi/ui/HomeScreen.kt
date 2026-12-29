@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.FilterFrames
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -75,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -103,6 +106,7 @@ fun HomeScreen(
     projects: List<ProjectMeta>, dynamic: Boolean, onDynamic: (Boolean) -> Unit,
     onNew: (String) -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit,
     snack: SnackbarHostState,
+    bucket: List<java.io.File> = emptyList(), onBucketPost: (List<java.io.File>) -> Unit = {}, onBucketRemove: (List<java.io.File>) -> Unit = {},
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -118,7 +122,7 @@ fun HomeScreen(
         },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp), modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp), modifier = Modifier.fillMaxSize().testTag("home")) {
             item { Box(Modifier.enterUp(0, seen)) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BrandMark(); Spacer(Modifier.width(12.dp))
@@ -133,8 +137,11 @@ fun HomeScreen(
                     }
                 }
             } }
-            item { Box(Modifier.enterUp(1, seen)) { Hero(onStart = { onNew("portrait") }, onBrowse = { scope.launch { list.animateScrollToItem(if (projects.isEmpty()) 4 else 6) } }) } }
+            // waiting photos come first; with none, a hint sits below the welcome card
+            if (bucket.isNotEmpty()) item(key = "bucket") { Box(Modifier.animateItem()) { BucketCard(bucket, onBucketPost, onBucketRemove) } }
+            item { Box(Modifier.enterUp(1, seen)) { Hero(onStart = { onNew("portrait") }, onBrowse = { scope.launch { list.animateScrollToItem(if (projects.isEmpty()) 5 else 7) } }) } }
 
+            if (bucket.isEmpty()) item(key = "bucketHint") { Box(Modifier.animateItem()) { BucketHint() } }
             item { Box(Modifier.enterUp(2, seen)) { SectionHead("Start with a size", "Change it any time") } }
             item { Box(Modifier.enterUp(3, seen)) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -284,6 +291,8 @@ private val BENTO = listOf(
     BentoItem(Icons.Rounded.TextFields, "Text that pops", "14 fonts with glow, outline, highlight and retro styles."),
     BentoItem(Icons.Rounded.EmojiEmotions, "Stickers and tape", "Emoji, sparkles, arrows, blobs and washi tape."),
     BentoItem(Icons.Rounded.ContentCut, "Torn paper and more", "Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.", true),
+    BentoItem(Icons.Rounded.PersonOutline, "Cut out people", "Remove the background, or lift someone in front of the photo so they stand over slide edges.", true),
+    BentoItem(Icons.Rounded.FilterFrames, "20 photo frames", "Torn paper, stamp, film, album corners, notebook, viewfinder and more."),
     BentoItem(Icons.Rounded.AspectRatio, "Posts, stories, carousels", "Square, 4:5, 9:16 stories and landscape, up to 20 slides.", true),
 )
 private val BENTO_SHAPES = listOf(MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Pill, MaterialShapes.Flower, MaterialShapes.Cookie6Sided, MaterialShapes.SoftBurst)
@@ -299,7 +308,7 @@ private fun Bento() {
                     val b = BENTO[k]
                     Surface(shape = RoundedCornerShape(28.dp), color = if (b.wide) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
                         Column(Modifier.padding(18.dp)) {
-                            Box(Modifier.size(48.dp).clip(BENTO_SHAPES[k].toShape()).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(48.dp).clip(BENTO_SHAPES[k % BENTO_SHAPES.size].toShape()).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                                 Icon(b.icon, null, tint = MaterialTheme.colorScheme.onPrimary)
                             }
                             Spacer(Modifier.height(12.dp))

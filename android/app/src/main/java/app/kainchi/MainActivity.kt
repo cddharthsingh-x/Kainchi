@@ -2,7 +2,6 @@ package app.kainchi
 
 import android.app.Application
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -37,9 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.kainchi.data.Bucket
 import app.kainchi.data.Exporter
 import app.kainchi.data.ImageCache
-import app.kainchi.data.Imported
 import app.kainchi.data.ProjectMeta
 import app.kainchi.data.Store
 import app.kainchi.editor.Editor
@@ -55,12 +54,15 @@ import app.kainchi.ui.KainchiTheme
 import app.kainchi.ui.PreviewDialog
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import java.io.File
+import androidx.compose.runtime.collectAsState
 
 class PickReq(val target: String?)
 
 class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     val store = Store(app)
     val exporter = Exporter(app, store)
+    private val shared = Bucket.get(app)
     private val prefs = app.getSharedPreferences("kainchi", Context.MODE_PRIVATE)
 
     var editor by mutableStateOf<Editor?>(null); private set
@@ -99,20 +101,32 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
         val ed = editor ?: return
         if (uris.isEmpty()) return
         toast(if (uris.size > 1) "Adding ${uris.size} photos…" else "Adding photo…")
-        viewModelScope.launch {
-            val done = mutableListOf<Imported>()
-            for (u in uris) store.importImage(ed.p, u)?.let { done += it } ?: toast("One photo could not be read")
-            ed.onPhotos(done, target)
-        }
+        viewModelScope.launch { ed.bringIn(uris, target) { u, id -> store.importImage(ed.p, u, id) } }
     }
 
-    /** Photos shared to Kainchi from the gallery start a new carousel. */
-    fun onShared(uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        val ed = editor ?: newFrom("portrait")
-        if (ed.p.n < uris.size && ed.p.els.isEmpty()) ed.setN(minOf(20, uris.size))
-        onPicked(uris, null)
+    /** Starts a post with photos from the bucket: one slide each, and the photos waiting in the tray. */
+    fun postFromBucket(files: List<File>) {
+        if (files.isEmpty() || editor != null) return
+        val ed = newFrom("portrait")
+        ed.setN(files.size.coerceIn(1, 20))
+        useBucket(files)
     }
+
+    override val bucket get() = shared.photos
+    private var using = false
+    override fun useBucket(files: List<File>) {
+        val ed = editor ?: return
+        if (using || files.isEmpty()) return
+        using = true
+        viewModelScope.launch {
+            try {
+                val ok = ed.bringIn(files, null) { f, id -> store.importFile(ed.p, f, id) }
+                // the project has its own copies once it is saved, so only then do they leave the bucket
+                ed.saveNow(); shared.remove(ok)
+            } finally { using = false }
+        }
+    }
+    fun removeFromBucket(files: List<File>) { viewModelScope.launch { shared.remove(files) } }
 
     override fun onCleared() { editor?.let { e -> kotlinx.coroutines.runBlocking { e.saveNow() } } }
 }
@@ -123,7 +137,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) handleShare(intent)
         setContent {
             KainchiTheme(vm.dynamic) {
                 val snack = remember { SnackbarHostState() }
@@ -148,7 +161,8 @@ class MainActivity : ComponentActivity() {
                     if (opening) (slideInVertically(sp) { it / 6 } + fadeIn(tween(240)) + scaleIn(initialScale = .94f)) togetherWith (fadeOut(tween(160)) + scaleOut(targetScale = 1.03f))
                     else (fadeIn(tween(240)) + scaleIn(initialScale = 1.04f)) togetherWith (slideOutVertically(tween(220)) { it / 6 } + fadeOut(tween(180)))
                 }, label = "screen") { cur ->
-                    if (cur == null) HomeScreen(vm.projects, vm.dynamic, vm::changeDynamic, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete, snack)
+                    if (cur == null) HomeScreen(vm.projects, vm.dynamic, vm::changeDynamic, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete, snack,
+                        bucket = vm.bucket.collectAsState().value, onBucketPost = vm::postFromBucket, onBucketRemove = vm::removeFromBucket)
                     else Box(Modifier.fillMaxSize()) {
                         EditorScreen(cur, onHome = vm::home, onPick = vm::pickPhotos,
                             onPreview = { cur.select(null); vm.preview = true }, onExport = { cur.select(null); vm.export = true },
@@ -162,18 +176,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleShare(intent) }
-
     override fun onStop() { super.onStop(); vm.editor?.let { e -> vm.viewModelScope.launch { e.saveNow() } } }
-
-    @Suppress("DEPRECATION")
-    private fun handleShare(i: Intent?) {
-        i ?: return
-        val uris = when (i.action) {
-            Intent.ACTION_SEND -> listOfNotNull(androidx.core.content.IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java))
-            Intent.ACTION_SEND_MULTIPLE -> androidx.core.content.IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java) ?: emptyList()
-            else -> emptyList()
-        }
-        vm.onShared(uris)
-    }
 }

@@ -12,10 +12,15 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import app.kainchi.model.Dims
 import app.kainchi.model.EDGES
+import app.kainchi.model.dress
+import app.kainchi.model.frameKey
+import app.kainchi.model.onSeam
 import app.kainchi.model.TRANS
 import app.kainchi.model.transEl
 import app.kainchi.data.ImageCache
@@ -70,7 +75,7 @@ class ScreenshotTest {
                 HomeScreen(listOf(ProjectMeta("a", "Goa trip", 5, "portrait", System.currentTimeMillis() - 3600_000, null)), false, {}, {}, {}, {}, {}, SnackbarHostState())
             }
         }
-        rule.waitForIdle(); Thread.sleep(1500); rule.waitForIdle()
+        rule.waitForIdle(); rule.mainClock.advanceTimeBy(3000); Thread.sleep(800); rule.waitForIdle()
         shot("home")
     }
 
@@ -174,5 +179,135 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(p.els.any { it.src == "x" })
         org.junit.Assert.assertTrue(p.els.all { it.x + it.w <= p.TW + 1 })
         org.junit.Assert.assertTrue(last.x < p.TW)
+    }
+
+    @Test fun trayDragAndDrop() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "split" })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        for (k in 0 until 6) { val id = "tray$k"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[k % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle()
+        rule.runOnIdle { ed.onPhotos((0 until 6).map { app.kainchi.data.Imported("tray$it", 800, 600) }, null) }
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        shot("tray")
+        // tap fills the next empty frame
+        rule.onAllNodesWithContentDescription("Photo, not used yet. Drag onto the canvas")[0].performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals(1, ed.uses("tray0"))
+        // drag a photo up onto a frame on the canvas
+        val target = rule.runOnIdle { ed.p.els.filter { it.t == "img" && it.src == null }.first { it.x < ed.p.W } }
+        val tgt = rule.runOnIdle { androidx.compose.ui.geometry.Offset(ed.stageOrigin.x + ed.ox + (target.x + target.w / 2) * ed.z, ed.stageOrigin.y + ed.oy + (target.y + target.h / 2) * ed.z) }
+        val node = rule.onAllNodesWithContentDescription("Photo, not used yet. Drag onto the canvas")[1]
+        val b = node.fetchSemanticsNode().positionInRoot
+        node.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)) }
+        rule.waitForIdle()
+        node.performTouchInput { moveTo(tgt - b) }
+        rule.waitForIdle(); Thread.sleep(200); rule.waitForIdle()
+        shot("tray-dragging")
+        val hover = ed.dropHover
+        org.junit.Assert.assertNotNull(hover)
+        node.performTouchInput { up() }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("tray2", ed.p.els.first { it.id == hover }.src)
+        org.junit.Assert.assertNull(ed.trayDrag)
+        shot("tray-dropped")
+    }
+
+    @Test fun selectPhotoHidesAdd() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "clean" })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        for (k in 0 until 4) { val id = "sel$k"; fakePhoto(id, 0xffff7d5a.toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
+        rule.setContent { KainchiTheme(false) { androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } } }
+        rule.waitForIdle()
+        val f = p.els.first { it.t == "img" }
+        rule.runOnIdle { ed.onPhotos((0 until 4).map { app.kainchi.data.Imported("sel$it", 800, 600) }, f.id) }
+        rule.waitForIdle()
+        val c = rule.runOnIdle { androidx.compose.ui.geometry.Offset(ed.ox + (f.x + f.w / 2) * ed.z, ed.oy + (f.y + f.h / 2) * ed.z) }
+        rule.onNodeWithContentDescription("canvas").performTouchInput { down(c); up() }
+        rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle()
+        shot("select-photo")
+    }
+
+    @Test fun framesGallery() {
+        val p = newProject("square"); p.n = 4
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        app.kainchi.model.FRAMES.forEachIndexed { i, f ->
+            p.els += app.kainchi.model.frameEl(40f + (i % 10) * 430f, 40f + (i / 10) * 520f, 370f, 450f).apply { seed = 9; dress(f.key) }
+            org.junit.Assert.assertEquals(f.key, p.els.last().frameKey())
+        }
+        fillPhotos(p, "fr")
+        save(Render.renderBitmap(p, { ImageCache.get(it) }, .4f, 0f, p.TW, Ph.NONE), "strip-frames")
+        val q = newProject("portrait"); val eq = Editor(q, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(eq, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle()
+        rule.runOnIdle { eq.tab = "frame" }
+        rule.waitForIdle(); shot("frames")
+        rule.onNodeWithText("Torn paper").performClick()
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        org.junit.Assert.assertEquals("ripmat", eq.selEl()!!.frame)
+        shot("frame-added")
+    }
+
+    @Test fun singleTears() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "torn" }); fillPhotos(p, "tear")
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle()
+        val seams = p.els.count { it.onSeam }
+        rule.runOnIdle { ed.fitView(1); ed.tab = "trans" }
+        rule.waitForIdle(); shot("tears-panel")
+        rule.runOnIdle {
+            p.els.removeAll { it.t == "img" && it.x + it.w / 2 in p.W..2 * p.W }
+            p.els.add(0, app.kainchi.model.frameEl(p.W, 0f, p.W, 500f)); p.els.add(0, app.kainchi.model.frameEl(p.W, 500f, p.W, p.H - 500f))
+            fillPhotos(p, "tear"); ed.addTear("h")
+        }
+        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        val t = ed.selEl()!!
+        org.junit.Assert.assertEquals(500f, t.y + t.h / 2, 1f) // lands where the photos meet
+        shot("tear-across")
+        // changing every slide edge leaves the single tear alone
+        rule.runOnIdle { ed.applyTrans("wave"); ed.setN(4) }
+        org.junit.Assert.assertTrue(t in p.els)
+        org.junit.Assert.assertEquals(seams + 1, p.els.count { it.onSeam })
+        rule.runOnIdle { ed.removeTrans() }
+        org.junit.Assert.assertEquals(1, p.els.count { it.t == "trans" })
+    }
+
+    @Test fun cutOutPerson() {
+        // a stand-in for the model that knows this "person" by their color
+        app.kainchi.data.Cutout.model = app.kainchi.data.PersonModel { px -> FloatArray(px.size) { val c = px[it]; if ((c shr 16 and 255) > 200 && (c and 255) < 90) 1f else 0f } }
+        val bmp = Bitmap.createBitmap(1200, 900, Bitmap.Config.ARGB_8888); val c = Canvas(bmp)
+        c.drawColor(0xff3a6ea5.toInt())
+        val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xfff06040.toInt() }
+        c.drawCircle(500f, 300f, 110f, red); c.drawRoundRect(360f, 400f, 640f, 800f, 80f, 80f, red)
+        c.drawCircle(1100f, 80f, 12f, red) // a speck that must go
+        val p = newProject("portrait"); val store = Store(rule.activity)
+        p.assets["me"] = "me.png"; ImageCache.putPreview("me", bmp)
+        java.io.File(store.dir(p.id), "assets").apply { mkdirs() }.let { d -> java.io.File(d, "me.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        val ed = Editor(p, store, MainScope(), host)
+        val e = app.kainchi.model.frameEl(100f, 200f, 800f, 700f) { src = "me"; r = 12f; cz = 1.3f; cx = -.4f; frame = "mat"; shadow = true }; p.els += e
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle()
+        fun waitCut() {
+            var n = 0; while (ed.cutting && n++ < 200) { Thread.sleep(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+            org.junit.Assert.assertFalse(ed.cutting); rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+        }
+        rule.runOnIdle { ed.select(e.id) }
+        rule.waitForIdle(); shot("cut-before")
+        rule.onNodeWithText("Lift to the front").performClick(); waitCut()
+        org.junit.Assert.assertEquals(2, p.els.size)
+        val top = p.els.last(); org.junit.Assert.assertNotNull(top.cut); org.junit.Assert.assertEquals(top.id, ed.sel)
+        org.junit.Assert.assertEquals(280f / 610f, top.w / top.h, .03f)
+        rule.runOnIdle { ed.edit { top.bw = 14f; top.shadow = true } }
+        rule.waitForIdle(); shot("cut-lifted")
+        org.junit.Assert.assertEquals(listOf("me"), ed.trayPhotos())
+        // replace the background, then bring it back: the frame returns to where it was
+        val x = e.x; val w = e.w; val h = e.h
+        rule.runOnIdle { ed.del(); ed.select(e.id); ed.cutOut(false) }; waitCut()
+        org.junit.Assert.assertNotNull(e.cut); shot("cut-replaced")
+        rule.runOnIdle { ed.bringBackground() }
+        org.junit.Assert.assertEquals(x, e.x, .5f); org.junit.Assert.assertEquals(w, e.w, .5f); org.junit.Assert.assertEquals(h, e.h, .5f)
+        org.junit.Assert.assertEquals("mat", e.frame); org.junit.Assert.assertEquals("me", e.src)
+        app.kainchi.data.Cutout.model = null
     }
 }
