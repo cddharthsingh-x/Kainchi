@@ -68,9 +68,9 @@ class Store(private val ctx: Context) {
             val d = File(dir(p.id), "assets").apply { mkdirs() }
             File(d, name).outputStream().use { bmp.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it) }
             val w = bmp.width; val h = bmp.height
-            Imported(id, w, h).also { p.assets[id] = name; ImageCache.putPreview(id, scaleDown(bmp, ImageCache.PREVIEW)) }
+            ImageCache.putPreview(id, scaleDown(bmp, ImageCache.PREVIEW)); name to Imported(id, w, h)
         } catch (e: Exception) { null }
-    }
+    }?.let { (name, photo) -> p.assets[id] = name; photo } // back on the caller's thread, where saving reads the list
 
     /** Copies a photo from the bucket into the project as asset [id]. It is already the right size. */
     suspend fun importFile(p: Project, file: File, id: String): Imported? = withContext(Dispatchers.IO) {
@@ -78,9 +78,9 @@ class Store(private val ctx: Context) {
             val bmp = decode(file, ImageCache.PREVIEW) ?: return@withContext null
             val name = "$id.${file.extension}"
             file.copyTo(File(File(dir(p.id), "assets").apply { mkdirs() }, name), overwrite = true)
-            Imported(id, bmp.width, bmp.height).also { p.assets[id] = name; ImageCache.putPreview(id, bmp) }
+            ImageCache.putPreview(id, bmp); name to Imported(id, bmp.width, bmp.height)
         } catch (e: Exception) { null }
-    }
+    }?.let { (name, photo) -> p.assets[id] = name; photo } // back on the caller's thread, where saving reads the list
 
     /** Cuts the people out of photo [id] and saves them as the picture [into]. Null when nobody is found. */
     suspend fun cutPeople(p: Project, id: String, into: String): CutPeople? {

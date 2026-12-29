@@ -11,8 +11,12 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -118,6 +122,34 @@ class BucketTest {
             val saved = runBlocking { vm.store.load(vm.editor!!.p.id)!! }
             assertEquals(4, saved.tray.size)
             assertTrue(saved.tray.all { vm.store.assetFile(saved, it)!!.length() > 0 })
+        }
+    }
+
+    /** Share, start a post, go back, delete it, then scroll the whole home screen. */
+    @Test fun homeScrollsToTheEndAfterDeletingAProject() {
+        runBlocking { bucket.add(four.take(1)) }
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            lateinit var vm: AppVM
+            sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java] }
+            until("bucket") { runCatching { rule.onNodeWithText("Create post").assertExists() }.isSuccess }
+            rule.onNodeWithText("Create post").performClick()
+            until("editor") { vm.editor?.trayPhotos()?.size == 1 && bucket.photos.value.isEmpty() }
+            sc.onActivity { vm.home() }
+            until("home") { vm.editor == null && vm.projects.isNotEmpty() }
+            rule.mainClock.advanceTimeBy(3000); rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
+            val list = rule.onNodeWithTag("home")
+            list.performScrollToNode(hasText("Tap one to start"))
+            while (vm.projects.isNotEmpty()) {
+                val n = vm.projects.size
+                rule.onAllNodesWithContentDescription("Delete project")[0].performClick()
+                rule.onNodeWithText("Delete").performClick()
+                until("deleted") { vm.projects.size < n }
+                rule.waitForIdle()
+            }
+            val end = "Made with Kainchi. Your photos never leave your phone."
+            list.performScrollToNode(hasText(end))
+            rule.onNodeWithText(end).assertExists()
+            rule.mainClock.advanceTimeBy(3000); Thread.sleep(300); rule.waitForIdle(); shot("home-end")
         }
     }
 

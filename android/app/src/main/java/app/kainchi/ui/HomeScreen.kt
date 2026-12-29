@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,7 +122,7 @@ fun HomeScreen(
         },
         containerColor = MaterialTheme.colorScheme.surface,
     ) { pad ->
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp), modifier = Modifier.fillMaxSize()) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 96.dp), modifier = Modifier.fillMaxSize().testTag("home")) {
             item { Box(Modifier.enterUp(0, seen)) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     BrandMark(); Spacer(Modifier.width(12.dp))
@@ -307,7 +308,7 @@ private fun Bento() {
                     val b = BENTO[k]
                     Surface(shape = RoundedCornerShape(28.dp), color = if (b.wide) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
                         Column(Modifier.padding(18.dp)) {
-                            Box(Modifier.size(48.dp).clip(BENTO_SHAPES[k].toShape()).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(48.dp).clip(BENTO_SHAPES[k % BENTO_SHAPES.size].toShape()).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
                                 Icon(b.icon, null, tint = MaterialTheme.colorScheme.onPrimary)
                             }
                             Spacer(Modifier.height(12.dp))
