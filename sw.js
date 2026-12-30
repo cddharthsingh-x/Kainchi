@@ -1,8 +1,9 @@
 // Offline cache: app shell first, network updates it in the background.
-const C = 'kainchi-v11';
+const C = 'kainchi-v12';
 // The cutout tool is big and rarely changes, so it is kept in its own cache and only fetched when first used.
 const BIG = 'kainchi-cutout-1', isBig = u => /\/cutout\/.*\.(wasm|tflite)$/.test(new URL(u).pathname);
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
+  ...['beach', 'palace', 'salt', 'canal', 'volcano', 'sail', 'latte', 'dunes', 'coast', 'street'].map(n => `samples/trip/${n}.jpg`)];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== BIG).map(k => caches.delete(k))))); self.clients.claim(); });
 // Photos shared to the installed app go into the bucket, then the app opens on it.

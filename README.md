@@ -37,3 +37,5 @@ Then open http://localhost:8000.
 Cutouts use a model in `cutout/`, which the browser downloads the first time you use it (about 20 MB). See `cutout/README.md`.
 
 Projects are stored in the browser's IndexedDB and never leave the device.
+
+The sample trip photos are credited in [samples/CREDITS.md](samples/CREDITS.md).

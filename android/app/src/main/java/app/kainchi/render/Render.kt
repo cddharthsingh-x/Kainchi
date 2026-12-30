@@ -367,7 +367,7 @@ object Render {
             c.drawPath(edgeRect("torn", w, h, e.ea * .5f, es + 11, e.es), Paint(anti).apply { color = parseColor("#f7f4ee"); if (e.shadow) setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         } else if (e.shadow) {
             val m = max(w, h)
-            c.drawPath(if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
+            c.drawPath(if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = if (e.src == null) parseColor("#d4d5d1") else 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         }
         c.save(); c.translate(fb.x, fb.y)
         val pth = when {

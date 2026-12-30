@@ -420,7 +420,7 @@ function drawImg(ctx, e, ph, hi){
     edgeRect(ctx, 'torn', w, h, ea * .5, es + 11, sides); ctx.fillStyle = '#f7f4ee'; ctx.fill(); ctx.restore();
   } else if (e.shadow) {
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = Math.max(w, h) * .04; ctx.shadowOffsetY = Math.max(w, h) * .02;
-    ed ? edgeRect(ctx, e.edge, w, h, ea, es, sides) : path(ctx, e.mask, w, h, e.rad, 5); ctx.fillStyle = '#000'; ctx.fill(); ctx.restore();
+    ed ? edgeRect(ctx, e.edge, w, h, ea, es, sides) : path(ctx, e.mask, w, h, e.rad, 5); ctx.fillStyle = e.src ? '#000' : '#d4d5d1'; ctx.fill(); ctx.restore();
   }
   ctx.save(); ctx.translate(fb.x, fb.y);
   const cutPath = () => ed ? edgeRect(ctx, e.edge, w, h, ea, es, sides) : e.frame === 'ink' ? edgeRect(ctx, 'deckle', w, h, frameM(e) * .3, es + 3, 'tblr') : path(ctx, fr ? 'rect' : e.mask, w, h, fr ? 0 : e.rad, 5);
@@ -436,14 +436,12 @@ function drawImg(ctx, e, ph, hi){
     if (f.gr) { ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = f.gr / 100 * .7; ctx.fillStyle = grain(ctx); ctx.fillRect(-w / 2, -h / 2, w, h); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
     if (f.vi) { const g = ctx.createRadialGradient(0, 0, Math.min(w, h) * .3, 0, 0, Math.hypot(w, h) / 2); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${f.vi / 100 * .8})`); ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h); }
   } else if (ph === 'sample') {
-    const SG = [['#ffd6a5','#ff7d5a'],['#bdf5e2','#3fa58b'],['#ffd6e8','#ff6fae'],['#cfe3ff','#4e7cf6'],['#fff1b8','#ffb547'],['#e6d8ff','#8e6cff']];
-    const k = [...String(e.x | 0) + (e.y | 0)].reduce((a, c) => a + c.charCodeAt(0), 0) % SG.length, g = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
-    g.addColorStop(0, SG[k][0]); g.addColorStop(1, SG[k][1]); ctx.fillStyle = g; ctx.fillRect(-w / 2, -h / 2, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(w * .2, -h * .15, Math.min(w, h) * .14, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.moveTo(-w / 2, h / 2); ctx.lineTo(-w * .1, -h * .05); ctx.lineTo(w * .15, h * .2); ctx.lineTo(w * .3, h * .05); ctx.lineTo(w / 2, h / 2); ctx.fill();
+    const im = simgs[!e.own && e.w > e.h * 2.2 ? 'beach' : e.demo || SAMPLES[0]];
+    if (im && im.complete && im.naturalWidth) { const s = Math.max(w / im.naturalWidth, h / im.naturalHeight), dw = im.naturalWidth * s, dh = im.naturalHeight * s; ctx.save(); if (e.flip) ctx.scale(-1, 1); ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh); ctx.restore(); }
+    else { ctx.fillStyle = '#b9bbb6'; ctx.fillRect(-w / 2, -h / 2, w, h); }
   } else if (ph) {
-    const pg = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2); pg.addColorStop(0, '#d8d2df'); pg.addColorStop(1, '#bdb5c6'); ctx.fillStyle = pg; ctx.fillRect(-w / 2, -h / 2, w, h);
-    const s = Math.min(w, h) * .14; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = Math.max(3, s * .12); ctx.lineCap = 'round';
+    ctx.fillStyle = '#d4d5d1'; ctx.fillRect(-w / 2, -h / 2, w, h);
+    const s = Math.min(w, h) * .12; ctx.strokeStyle = '#6d706b'; ctx.lineWidth = Math.max(3, s * .07); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke();
   }
   ctx.restore();
@@ -479,6 +477,12 @@ function drawScene(ctx, {ph = true, hi = false} = {}){
   for (const e of P.els) drawEl(ctx, e, ph, hi);
 }
 
+/* Trip photos that stand in for the person's own in previews. Credits are in samples/CREDITS.md. Same order as Samples.kt. */
+const SAMPLES = ['palace', 'salt', 'canal', 'volcano', 'sail', 'latte', 'dunes', 'coast', 'street'], simgs = {};
+const samplesReady = Promise.all(['beach', ...SAMPLES].map(n => { const im = simgs[n] = new Image(); im.src = `samples/trip/${n}.jpg`; return im.decode().catch(() => {}); }));
+// The welcome strip: one long picture made of photos that run across the cuts. Same numbers as Samples.strip() in Samples.kt.
+const HERO = [['beach',0,0,2390,1350],['palace',2420,0,1160,870],['volcano',3610,0,710,870],['latte',2420,900,700,450],['salt',3150,900,1170,450]];
+
 /* ================= Editor canvas ================= */
 const cv = $('#cv'), stage = $('#stage');
 let ctx = cv.getContext('2d'), dpr = 1, need = false, guides = [];
@@ -493,7 +497,7 @@ new ResizeObserver(resize).observe(stage);
 let autoFit = true, fitArg;
 function fitView(slide, keep){
   if (!keep) { autoFit = true; fitArg = slide; }
-  const sw = stage.clientWidth, sh = stage.clientHeight, padT = 60, padB = 24;
+  const sw = stage.clientWidth, sh = stage.clientHeight, padT = 34, padB = 26;
   const zH = Math.max(.02, (sh - padT - padB) / H()), zW = Math.max(.02, (sw - 32) / W());
   view.z = Math.min(zH, zW);
   view.oy = padT + (sh - padT - padB - H() * view.z) / 2;
@@ -515,47 +519,50 @@ const curSlide = () => clamp(Math.floor((stage.clientWidth / 2 - view.ox) / view
 function render(){
   need = false; if (!P || $('#editor').hidden) return;
   const z = view.z;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0c0b0e'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = ui.stage; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * view.ox, dpr * view.oy);
-  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 30 * dpr; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, TW(), H()); ctx.restore();
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, TW(), H()); ctx.clip(); drawScene(ctx); ctx.restore();
   // elements spilling out of canvas: faint
   ctx.save(); ctx.globalAlpha = .25; ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); ctx.rect(0, 0, TW(), H()); ctx.clip('evenodd');
   for (const e of P.els) drawEl(ctx, e, true); ctx.restore();
   const px = 1 / z;
-  if (P.n < 20) { const r = addTile(); ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2 * px; ctx.setLineDash([10 * px, 8 * px]);
-    ctx.beginPath(); rr(ctx, r.x, r.y, r.w, r.h, 24 * px); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, k = Math.min(r.w, r.h) * .12; ctx.fillStyle = '#ff7d5a'; ctx.beginPath(); ctx.arc(cx, cy - 14 * px, k, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#1a0b08'; ctx.lineWidth = Math.max(3 * px, k * .16); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - k * .45, cy - 14 * px); ctx.lineTo(cx + k * .45, cy - 14 * px); ctx.moveTo(cx, cy - 14 * px - k * .45); ctx.lineTo(cx, cy - 14 * px + k * .45); ctx.stroke();
-    ctx.fillStyle = '#ddd'; ctx.font = `700 ${14 * px}px "Plus Jakarta Sans", sans-serif`; ctx.textAlign = 'center'; ctx.fillText('Add slide', cx, cy + k + 10 * px); ctx.restore(); }
-  // seams
-  ctx.save(); ctx.lineWidth = 2 * px; ctx.setLineDash([8 * px, 6 * px]); ctx.strokeStyle = 'rgba(255,255,255,.85)';
-  for (let i = 1; i < P.n; i++) { ctx.beginPath(); ctx.moveTo(i * W(), -14 * px); ctx.lineTo(i * W(), H() + 14 * px); ctx.stroke(); }
-  ctx.setLineDash([]); ctx.fillStyle = '#a89fb0'; ctx.font = `600 ${12 * px}px Sora, sans-serif`; ctx.textAlign = 'center';
-  for (let i = 0; i < P.n; i++) ctx.fillText(String(i + 1), (i + .5) * W(), -10 * px);
+  if (P.n < 20) { const r = addTile(); ctx.save(); ctx.globalAlpha = .05; ctx.fillStyle = ui.ink; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.globalAlpha = 1;
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 8 * px, k = Math.min(12 * px, r.w * .12);
+    ctx.strokeStyle = ui.ink; ctx.lineWidth = 1.75 * px; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - k, cy); ctx.lineTo(cx + k, cy); ctx.moveTo(cx, cy - k); ctx.lineTo(cx, cy + k); ctx.stroke();
+    ctx.fillStyle = ui.mute; ctx.font = `500 ${Math.min(14 * px, r.w * .2)}px ${UIF}`; ctx.textAlign = 'center'; ctx.fillText('Add slide', cx, cy + k + 20 * px); ctx.restore(); }
+  // the cuts: a fine line that reads on any photo, with red ticks above and below
+  ctx.save();
+  const vline = (x, y0, y1, c, w) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); };
+  for (let i = 1; i < P.n; i++) { const x = i * W(); vline(x + px / 2, 0, H(), 'rgba(24,25,24,.3)', px); vline(x - px / 2, 0, H(), LIGHT, px); vline(x, -12 * px, -2 * px, CUT, 2 * px); vline(x, H() + 2 * px, H() + 12 * px, CUT, 2 * px); }
+  ctx.fillStyle = ui.mute; ctx.font = `500 ${13 * px}px ${UIF}`; ctx.textAlign = 'center';
+  for (let i = 0; i < P.n; i++) ctx.fillText(String(i + 1), (i + .5) * W(), -8 * px);
   ctx.restore();
   // the frame a dragged photo will land in
   const dh = dropHover && P.els.find(o => o.id === dropHover);
-  if (dh) { ctx.save(); ctx.translate(dh.x + dh.w / 2, dh.y + dh.h / 2); ctx.rotate((dh.r || 0) * deg); ctx.fillStyle = 'rgba(255,90,78,.28)'; ctx.fillRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h);
-    ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 4 / view.z; ctx.strokeRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h); ctx.restore(); }
+  if (dh) { ctx.save(); ctx.translate(dh.x + dh.w / 2, dh.y + dh.h / 2); ctx.rotate((dh.r || 0) * deg); ctx.fillStyle = 'rgba(254,254,253,.35)'; ctx.fillRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h);
+    ctx.strokeStyle = DARK; ctx.lineWidth = 3 / view.z; ctx.strokeRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h); ctx.restore(); }
   // guides
-  ctx.save(); ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 1.5 * px;
+  ctx.save(); ctx.strokeStyle = CUT; ctx.lineWidth = 1.5 * px;
   for (const g of guides) { ctx.beginPath(); g.x != null ? (ctx.moveTo(g.x, -2e4), ctx.lineTo(g.x, 2e4)) : (ctx.moveTo(-2e4, g.y), ctx.lineTo(2e4, g.y)); ctx.stroke(); }
   ctx.restore();
   // selection
   const e = selEl();
   if (e) {
     ctx.save(); ctx.translate(e.x + e.w / 2, e.y + e.h / 2); ctx.rotate((e.r || 0) * deg);
-    ctx.strokeStyle = cropMode ? '#ffd23f' : '#ff5a4e'; ctx.lineWidth = 2 * px; ctx.strokeRect(-e.w / 2, -e.h / 2, e.w, e.h);
+    // white with a dark edge, so it shows on light and dark photos alike
+    const edge = (draw, a = .55) => { ctx.strokeStyle = `rgba(24,25,24,${a})`; ctx.lineWidth = 4 * px; draw(); ctx.strokeStyle = LIGHT; ctx.lineWidth = 2 * px; draw(); };
+    const seg2 = (x0, y0, x1, y1) => () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+    edge(() => ctx.strokeRect(-e.w / 2, -e.h / 2, e.w, e.h));
+    // thirds, while a photo is moved inside its frame
+    if (cropMode) for (const t of [-1 / 6, 1 / 6]) for (const d of [seg2(e.w * t, -e.h / 2, e.w * t, e.h / 2), seg2(-e.w / 2, e.h * t, e.w / 2, e.h * t)]) { ctx.strokeStyle = 'rgba(24,25,24,.3)'; ctx.lineWidth = 2 * px; d(); ctx.strokeStyle = 'rgba(254,254,253,.8)'; ctx.lineWidth = px; d(); }
     if (!e.lock && !cropMode) for (const [k, hx, hy] of handles(e)) {
-      ctx.beginPath(); ctx.fillStyle = k === 'rot' ? '#ffd23f' : '#fff'; ctx.strokeStyle = '#ff5a4e';
-      if (k === 'rot') { ctx.moveTo(0, -e.h / 2); ctx.lineTo(0, hy); ctx.stroke(); ctx.beginPath(); }
-      ctx.arc(hx, hy, (k === 'br' || k === 'rot' ? 9 : 7) * px, 0, 7); ctx.fill(); ctx.stroke();
+      if (k === 'rot') edge(seg2(0, -e.h / 2, 0, hy));
+      ctx.beginPath(); ctx.arc(hx, hy, (k === 'br' || k === 'rot' ? 9 : 6.5) * px, 0, 7); ctx.fillStyle = LIGHT; ctx.fill(); ctx.strokeStyle = 'rgba(24,25,24,.8)'; ctx.lineWidth = 1.5 * px; ctx.stroke();
+      if (k === 'rot') { ctx.beginPath(); ctx.arc(hx, hy, 3 * px, 0, 7); ctx.fillStyle = DARK; ctx.fill(); }
     }
     ctx.restore();
   }
-  $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`; $('#nDel').disabled = P.n <= 1;
-  $('#pmeta').textContent = `${fmt().label} · ${P.n} ${P.n > 1 ? 'slides' : 'slide'} · ${W()}×${H()}`;
+  drawRail();
   const ph = adjustable(e), zr = $('#adjZ');
   $('#adjBtn').hidden = !ph || cropMode || !!drag; $('#adjBar').hidden = !ph || !cropMode;
   if (ph) { hideHint(); if (document.activeElement !== zr || drag) zr.value = e.cz || 1; $('#adjReset').disabled = (e.cz || 1) === 1 && !e.cx && !e.cy;
@@ -563,6 +570,20 @@ function render(){
   const sc = $('#startcard'), show = !startClosed && !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
   if (sc.hidden === show) sc.hidden = !show;
 }
+// Colors the canvas needs from the style sheet, so it follows light and dark.
+const CUT = '#e5432c', LIGHT = '#fefefd', DARK = '#181918', UIF = '"Anek Latin", system-ui, sans-serif', ui = {};
+function readUi(){ const c = getComputedStyle(document.documentElement); ui.stage = c.getPropertyValue('--stage').trim(); ui.ink = c.getPropertyValue('--ink').trim(); ui.mute = c.getPropertyValue('--mute').trim(); }
+readUi(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readUi(); dirty(); });
+// The slides, under the canvas: tap a number to go there.
+let railKey = '';
+function drawRail(){
+  const cur = curSlide(), key = cur + '/' + P.n; if (key === railKey) return; railKey = key;
+  const el = $('#nSlides'), had = el.contains(document.activeElement);
+  el.innerHTML = Array.from({length:P.n}, (_, i) => `<button data-slide="${i}" aria-label="Slide ${i + 1}"${i === cur ? ' aria-current="true"' : ''}>${i + 1}</button>`).join('');
+  const b = el.children[cur], box = el.parentElement; if (b) { box.scrollLeft = b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2; if (had) b.focus({preventScroll:true}); }
+  $('#nDel').disabled = P.n <= 1; $('#nAdd').disabled = P.n >= 20;
+}
+$('#nSlides').addEventListener('click', ev => { const b = ev.target.closest('[data-slide]'); if (b) fitView(+b.dataset.slide); });
 function addTile(){ const w = Math.min(W() * .5, 220 / view.z); return {x:TW() + 30 / view.z, y:0, w, h:H()}; }
 function handles(e){
   const px = 1 / view.z, hs = [['br', e.w / 2, e.h / 2], ['rot', 0, -e.h / 2 - 34 * px]];
@@ -795,8 +816,9 @@ let pickTarget = null;
 function pickPhotos(target){ pickTarget = target || null; const f = $('#file'); f.value = ''; f.click(); }
 $('#file').addEventListener('change', async ev => {
   const files = [...ev.target.files]; if (!files.length) return;
-  toast(files.length > 1 ? `Adding ${files.length} photos…` : 'Adding photo…');
-  const target = pickTarget; pickTarget = null;
+  toast(files.length > 1 ? `Adding ${files.length} photos` : 'Adding photo');
+  let target = pickTarget; pickTarget = null;
+  if (target === 'fresh') { target = null; if (!P.els.length && P.format !== 'post') setN(files.length); }
   await bringIn(files, target);
 });
 // Adds photo files to the open project. Gives back the ones that could be read.
@@ -860,7 +882,7 @@ function showBucket(){
   el.innerHTML = bucket.length ? `<div class="sh"><h2>Your bucket</h2><small>${n ? `${n} of ${bucket.length} picked` : photosN(bucket.length)}</small></div>
     <div class="tray">${bucket.map((b, i) => `<button class="bthumb${bmarked.has(b.id) ? ' on' : ''}" data-bmark="${b.id}" aria-pressed="${bmarked.has(b.id)}" aria-label="Bucket photo ${i + 1}"><img alt="" src="${b.url}"><span class="used">✓</span></button>`).join('')}</div>
     <div class="row"><button class="btn p" data-bgo>${n ? `Create post with ${n}` : 'Create post'}</button><button class="btn" data-brem>${n ? 'Remove' : 'Empty bucket'}</button></div>`
-    : `<b>Collect photos as you browse</b><p class="note">In Google Photos, tap Share and pick Kainchi. The photos wait here until you make a post.</p>`;
+    : `<h2>Collect photos as you browse</h2><p class="note">In Google Photos, tap Share and pick Kainchi. The photos wait here until you make a post.</p>`;
 }
 const pickedBucket = () => bmarked.size ? bucket.filter(b => bmarked.has(b.id)) : bucket.slice();
 // Moves bucket photos into the open project. They leave the bucket once the project is saved.
@@ -960,7 +982,7 @@ const frameCache = {};
 function frameThumb(k){
   if (frameCache[k]) return frameCache[k];
   const i = FRAMES.findIndex(f => f[0] === k), c = document.createElement('canvas'); c.width = 132; c.height = 156; const x = c.getContext('2d'); x.scale(.3, .3);
-  const e = frame(40 + i % 5, 40, 360, 440, {seed:9}); dressFrame(e, k); e.seed = 9; e.y = (520 - e.h) / 2; if (k === 'line') e.bw = 14; drawEl(x, e, 'sample');
+  const e = frame(40, 40, 360, 440, {seed:9}); dressFrame(e, k); e.seed = 9; e.y = (520 - e.h) / 2; if (k === 'line') e.bw = 14; drawEl(x, e, 'sample');
   return frameCache[k] = c.toDataURL('image/png');
 }
 const frameCard = (k, l, on) => `<button class="card fcard${on ? ' on' : ''}" data-frame="${k}"><img alt="" src="${frameThumb(k)}">${l}</button>`;
@@ -1042,9 +1064,9 @@ function applyLayout(kind, key){
 }
 function layoutSvg(rects, n){
   const vw = 60 * n, s = 60;
-  return `<svg viewBox="-2 -2 ${vw + 4} 64"><rect x="-1" y="-1" width="${vw + 2}" height="62" rx="4" fill="#3a3443"/>` +
-    (n > 1 ? Array.from({length:n - 1}, (_, i) => `<line x1="${(i + 1) * s}" y1="-2" x2="${(i + 1) * s}" y2="62" stroke="#fff" stroke-dasharray="3 2" stroke-width=".8"/>`).join('') : '') +
-    rects.map(r => `<rect x="${r[0] * s + 1.5}" y="${r[1] * s + 1.5}" width="${r[2] * s - 3}" height="${r[3] * s - 3}" rx="2" fill="#ff5a4e"/>`).join('') + '</svg>';
+  return `<svg viewBox="0 0 ${vw} 60"><rect width="${vw}" height="60" fill="var(--bg)"/>` +
+    rects.map(r => `<rect x="${r[0] * s + 1}" y="${r[1] * s + 1}" width="${r[2] * s - 2}" height="${r[3] * s - 2}" fill="var(--mute)"/>`).join('') +
+    Array.from({length:n - 1}, (_, i) => `<path d="M${(i + 1) * s} 0v60" stroke="var(--cut)" stroke-width="1.5"/>`).join('') + '</svg>';
 }
 
 /* ---- Templates ----
@@ -1237,7 +1259,7 @@ function applyTemplate(k){
 }
 function applyTemplate2(t){ if (t.k === 'ba' && P.n < 2) P.n = 2; buildTemplate(t); sel = null; commit(); fitIfNeeded(); showPanel(); dirty(); toast(`${t.name} added. Tap frames to add photos.`); }
 function askConfirm(msg, yes){
-  const m = $('#modal'); m.hidden = false;
+  const m = $('#modal'); m.hidden = false; m.classList.remove('dark');
   m.innerHTML = `<div class="sheet"><h3>${esc(msg)}</h3><p class="note">You can undo this afterwards.</p><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x="no">Cancel</button><button class="btn p" data-x="yes">Replace</button></div></div>`;
   m.onclick = ev => { const x = ev.target.closest('[data-x]'); if (ev.target === m || x) { m.hidden = true; m.innerHTML = ''; if (x && x.dataset.x === 'yes') yes(); } };
 }
@@ -1256,13 +1278,17 @@ const ICONS = {
   flip:'<path d="M12 3v18M8 7L3 12l5 5M16 7l5 5-5 5"/>', crop:'<path d="M6 2v14a2 2 0 002 2h14M18 22V8a2 2 0 00-2-2H2"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
   frame:'<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="8" rx="1"/>', person:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>',
   tearh:'<path d="M3 12l3-2 3 3 3-2 3 2 3-3 3 2"/>', tearv:'<path d="M12 3l-2 3 3 3-2 3 2 3-3 3 2 3"/>', teard:'<path d="M19 4l-3 1-1 4-4 1-1 4-4 1-1 4"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   center:'<path d="M12 3v18M7 8h10M5 16h14"/>',
   trans:'<path d="M3 4h6l-1.5 3 2 2.5-2 3 2 3-1.5 4.5H3z"/><path d="M21 4h-6l1.5 3-2 2.5 2 3-2 3 1.5 4.5H21z"/>',
 };
 const ic = (k, s = 22) => `<svg class="i" viewBox="0 0 24 24" style="width:${s}px;height:${s}px">${ICONS[k]}</svg>`;
-const TOOLS = [['photo','Photos'],['frame','Frames'],['text','Text'],['sticker','Stickers'],['layout','Layouts'],['trans','Edges'],['bg','Colors'],['tpl','Templates'],['canvas','Size']];
-function drawTools(){ $('#tools').innerHTML = TOOLS.map(([k, l]) => `<button class="tool${tab === k && !sel ? ' on' : ''}" data-tool="${k}">${ic(k)}<span>${l}</span></button>`).join(''); }
-$('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; if (tab === k && mobile()) { if (sheet === 'min') { sheet = 'half'; } else tab = null; } else { tab = k; if (sheet === 'min') sheet = 'half'; } showPanel(); dirty(); });
+// A tool with several tabs keeps related things one tap apart. Same groups as TOOLS in EditorScreen.kt.
+const TOOLS = [['Photos','photo',[['photo','Photos'],['frame','Frames']]], ['Layout','layout',[['tpl','Templates'],['layout','Grids'],['canvas','Size']]], ['Text','text',[['text','Text']]], ['Stickers','sticker',[['sticker','Stickers']]], ['Edges','trans',[['trans','Edges']]], ['Backdrop','bg',[['bg','Backdrop']]]];
+const toolOf = t => TOOLS.find(x => x[2].some(y => y[0] === t));
+function drawTools(){ $('#tools').innerHTML = TOOLS.map(([l, i, tabs]) => `<button class="tool${!sel && tab && toolOf(tab)[0] === l ? ' on' : ''}" data-tool="${tabs[0][0]}">${ic(i)}<span>${l}</span></button>`).join(''); }
+const head = (extra = '') => { const t = toolOf(tab); return `<div class="ph">${t[2].length < 2 ? `<h3>${t[0]}</h3>` : `<div class="ptabs" role="tablist">${t[2].map(([k, l]) => `<button role="tab" aria-selected="${k === tab}" data-ptab="${k}">${l}</button>`).join('')}</div>`}${extra}</div>`; };
+$('#tools').addEventListener('click', ev => { const b = ev.target.closest('[data-tool]'); if (!b) return; const k = b.dataset.tool; sel = null; cropMode = false; if (tab && toolOf(tab) === toolOf(k) && mobile()) { if (sheet === 'min') { sheet = 'half'; } else tab = null; } else { tab = k; if (sheet === 'min') sheet = 'half'; } showPanel(); dirty(); });
 
 const slider = (k, label, v, min, max, step = 1, scope = '') => `<label class="sl"><span>${label}</span><input type="range" data-k="${k}" data-scope="${scope}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${Math.round(v * (step < 1 ? 100 : 1))}</output></label>`;
 const swatches = (k, cur, scope = '', allowNone = false) => `<div class="sw">${allowNone ? `<button data-set="${k}" data-v="" data-scope="${scope}" aria-label="None" style="background:repeating-linear-gradient(45deg,#fff 0 4px,#e44 4px 6px)" class="${!cur ? 'on' : ''}"></button>` : ''}${SWATCH.map(c => `<button data-set="${k}" data-v="${c}" data-scope="${scope}" aria-label="${c}" style="background:${c}" class="${cur === c ? 'on' : ''}"></button>`).join('')}<input type="color" data-k="${k}" data-scope="${scope}" value="${/^#[0-9a-f]{6}$/i.test(cur || '') ? cur : '#ffffff'}" aria-label="Custom color"></div>`;
@@ -1280,39 +1306,39 @@ const transCache = {};
 function transThumb(k){
   if (transCache[k]) return transCache[k];
   const c = document.createElement('canvas'); c.width = 160; c.height = 100; const x = c.getContext('2d');
-  [[0, '#ffd6a5', '#ff7d5a'], [80, '#cfe3ff', '#4e7cf6']].forEach(([l, a, b]) => { const g = x.createLinearGradient(l, 0, l + 80, 100); g.addColorStop(0, a); g.addColorStop(1, b); x.fillStyle = g; x.fillRect(l, 0, 80, 100); });
+  ['volcano', 'salt'].forEach((n, i) => { const im = simgs[n]; if (!im.naturalWidth) return; const w = im.naturalHeight * .8; x.drawImage(im, (im.naturalWidth - w) / 2, 0, w, im.naturalHeight, i * 80, 0, 80, 100); });
   const s = .14, st = TSTYLE[k]; x.scale(s, s); x.translate(80 / s, 50 / s);
   drawTrans(x, {shape:k, w:st.w * 1.4, h:100 / s + 40, amp:st.amp * 1.3, fill:st.fill, fill2:st.fill2, shadow:st.shadow, seed:7});
   return transCache[k] = c.toDataURL('image/png');
 }
 const PANELS = {
-  trans:() => { const tr = P.els.filter(onSeam), cur = tr.length ? tr[0].shape : null; return `<div class="ph"><h3>Transitions</h3></div>
-    <p class="note">Tap a style to join every slide with it. Tap a strip on the canvas to change its color or tear it again.</p>
-    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${TRANS.map(([k, l]) => `<button class="card${cur === k ? ' on' : ''}" data-trans="${k}"><img alt="" src="${transThumb(k)}" style="width:100%;border-radius:8px;display:block">${l}</button>`).join('')}</div>
+  trans:() => { const tr = P.els.filter(onSeam), cur = tr.length ? tr[0].shape : null; return `${head()}
+    <p class="note">Tap a style to join your slides with it. Tap a strip on the canvas to change it.</p>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${TRANS.map(([k, l]) => `<button class="card${cur === k ? ' on' : ''}" data-trans="${k}"><img alt="" src="${transThumb(k)}" class="tthm">${l}</button>`).join('')}</div>
     ${tr.length ? `<div class="row"><button class="btn s" data-act="retear">Tear again</button><button class="btn s" data-act="transoff">Remove transitions</button></div>` : ''}
-    <div class="lbl">One tear, anywhere</div><p class="note">Adds a single strip to slide ${curSlide() + 1}. If two photos meet there, it lands on the join. Drag, turn or stretch it.</p>
+    <div class="lbl">One tear, anywhere</div><p class="note">Adds one strip to slide ${curSlide() + 1}. Drag, turn or stretch it.</p>
     <div class="row">${[['h','Across'],['v','Down'],['d','Diagonal']].map(([k, l]) => `<button class="btn s" data-tear="${k}">${ic('tear' + k, 18)} ${l}</button>`).join('')}</div>
-    <div class="lbl">Photo edges</div><p class="note">Cut the edges of every photo. You can also set this on one photo.</p>
+    <div class="lbl">Photo edges</div><p class="note">Cuts the edges of every photo. To do just one, select it first.</p>
     <div class="chips">${EDGES.map(([k, l]) => `<button class="chip" data-alledge="${k}">${l}</button>`).join('')}</div>`; },
   photo:() => { const ph = trayPhotos(), empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = ph.filter(id => !uses(id)).length;
-    return `<div class="ph"><h3>Photos</h3></div>
-    <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama across all slides</button></div>
-    ${bucket.length ? `<div class="lbl brow">From your bucket · ${bucket.length}<button class="btn s" data-act="bucketall">Add all</button></div><div class="tray">${bucket.map((b, i) => `<button class="bthumb sm" data-buse="${b.id}" aria-label="Add bucket photo ${i + 1} to this project"><img alt="" src="${b.url}"></button>`).join('')}</div>` : ''}
-    ${!ph.length ? `<p class="note">Bring in all the photos you want to post. They wait here in your tray, and you drag each one onto a frame or anywhere on the canvas.</p>` :
-    `<div class="lbl">Your photos · ${ph.length}</div><div class="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
-    <p class="note">Drag a photo up onto a frame to fill it, or onto any spot to place it. Tap one to fill the next empty frame.</p>
-    <div class="row">${empty && unused ? `<button class="btn s y" data-act="fillempty">Fill ${empty} empty ${empty === 1 ? 'frame' : 'frames'}</button>` : ''}${unused ? `<button class="btn s" data-act="clearunused">Clear unused</button>` : ''}</div>`}`; },
-  frame:() => `<div class="ph"><h3>Frames</h3></div><p class="note">Tap a frame to add it, then drop a photo in. To frame a photo you already placed, select it first.</p><div class="grid fgrid">${FRAMES.map(([k, l]) => frameCard(k, l)).join('')}</div>`,
-  text:() => `<div class="ph"><h3>Add text</h3></div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TEXT_PRESETS).map(([k, t]) =>
-    `<button class="card" data-text="${k}" style="height:64px;justify-content:center;color:var(--ink);font-family:'${t.p.font}';font-size:${clamp(t.p.fs / 4.5, 14, 26)}px;${t.p.it ? 'font-style:italic;' : ''}${t.p.bold === false ? '' : 'font-weight:700;'}${t.p.hollow ? '-webkit-text-stroke:1px #fff;color:transparent;' : ''}${t.p.sh === 'glow' ? 'text-shadow:0 0 8px #ff8fc7;' : ''}">${esc(t.label)}</button>`).join('')}</div>`,
-  sticker:() => `<div class="ph"><h3>Stickers</h3></div><div class="lbl">Doodles</div><div class="grid sm">${DOODLES.map(([k, l]) => `<button class="card" data-shape="${k}" aria-label="${l}" title="${l}"><svg viewBox="-30 -30 60 60" style="height:34px">${shapeSvg(k)}</svg></button>`).join('')}</div>` +
+    return `${head()}
+    <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama</button></div>
+    ${bucket.length ? `<div class="lbl brow">${photosN(bucket.length)} in your bucket<button class="btn s" data-act="bucketall">Add all</button></div><div class="tray">${bucket.map((b, i) => `<button class="bthumb sm" data-buse="${b.id}" aria-label="Add bucket photo ${i + 1} to this project"><img alt="" src="${b.url}"></button>`).join('')}</div>` : ''}
+    ${!ph.length ? `<p class="note">Add all the photos you want to post. They wait here until you place them.</p>` :
+    `<div class="lbl">${photosN(ph.length)} in this project</div><div class="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
+    <p class="note">Tap a photo to place it, or drag it exactly where you want it.</p>
+    <div class="row">${empty && unused ? `<button class="btn s" data-act="fillempty">Fill ${empty} empty ${empty === 1 ? 'frame' : 'frames'}</button>` : ''}${unused ? `<button class="btn s" data-act="clearunused">Clear unused</button>` : ''}</div>`}`; },
+  frame:() => `${head()}<p class="note">Tap a frame to add it. To frame a photo you have placed, select it first.</p><div class="grid fgrid">${FRAMES.map(([k, l]) => frameCard(k, l)).join('')}</div>`,
+  text:() => `${head()}<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">${Object.entries(TEXT_PRESETS).map(([k, t]) =>
+    `<button class="card" data-text="${k}" style="height:64px;justify-content:center;color:var(--ink);background:var(--card);font-family:'${t.p.font}';font-size:${clamp(t.p.fs / 4.5, 14, 26)}px;${t.p.it ? 'font-style:italic;' : ''}${t.p.bold === false ? '' : 'font-weight:700;'}${t.p.hollow ? '-webkit-text-stroke:1px var(--ink);color:transparent;' : ''}">${esc(t.label)}</button>`).join('')}</div>`,
+  sticker:() => `${head()}<div class="lbl">Doodles</div><div class="grid sm">${DOODLES.map(([k, l]) => `<button class="card" data-shape="${k}" aria-label="${l}" title="${l}"><svg viewBox="-30 -30 60 60" style="height:34px">${shapeSvg(k)}</svg></button>`).join('')}</div>` +
     Object.entries(EMOJI).map(([k, v]) => `<div class="lbl">${k}</div><div class="grid sm">${v.split(' ').map(x => `<button class="emo" data-emoji="${x}">${x}</button>`).join('')}</div>`).join(''),
-  layout:() => `<div class="ph"><h3>Collage layouts</h3></div>
-    ${P.n > 1 ? `<div class="lbl">Seamless, across all ${P.n} slides</div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${Object.keys(LS).map(k => `<button class="card" data-lay="all:${k}">${layoutSvg(LS[k](P.n), P.n)}${LSN[k]}</button>`).join('')}</div>` : ''}
-    <div class="lbl">One slide (applies to slide ${curSlide() + 1})</div><div class="grid">${Object.keys(L1).map(k => `<button class="card" data-lay="one:${k}">${layoutSvg(L1[k], 1)}${L1N[k]}</button>`).join('')}</div>
+  layout:() => `${head()}
+    ${P.n > 1 ? `<div class="lbl">Across all ${P.n} slides</div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${Object.keys(LS).map(k => `<button class="card" data-lay="all:${k}">${layoutSvg(LS[k](P.n), P.n)}${LSN[k]}</button>`).join('')}</div>` : ''}
+    <div class="lbl">On slide ${curSlide() + 1} only</div><div class="grid">${Object.keys(L1).map(k => `<button class="card" data-lay="one:${k}">${layoutSvg(L1[k], 1)}${L1N[k]}</button>`).join('')}</div>
     <div class="lbl">Spacing</div>${slider('gap', 'Gap', lay.gap, 0, 80, 2, 'lay')}${slider('margin', 'Margin', lay.margin, 0, 140, 2, 'lay')}${slider('rad', 'Corners', lay.rad, 0, 120, 2, 'lay')}
     <label class="row note"><input type="checkbox" data-k="clear" data-scope="lay" ${lay.clear ? 'checked' : ''}> Replace existing photo frames</label>`,
-  bg:() => { const b = P.bg; return `<div class="ph"><h3>Background</h3><button class="btn s y" data-act="shuffle">Shuffle colors</button></div>
+  bg:() => { const b = P.bg; return `${head('<button class="btn s" data-act="shuffle">Shuffle colors</button>')}
     <div class="chips">${[['solid','Solid'],['linear','Gradient'],['aurora','Aurora']].map(([k, l]) => `<button class="chip${b.type === k ? ' on' : ''}" data-set="type" data-v="${k}" data-scope="bg">${l}</button>`).join('')}<button class="chip${b.img ? ' on' : ''}" data-act="bgimg">${b.img ? 'Change photo' : 'Photo'}</button>${b.img ? `<button class="chip" data-act="bgimgx">Remove photo</button>` : ''}</div>
     <div class="lbl">${b.type === 'solid' ? 'Color' : 'Base color'}</div>${swatches('c0', b.c[0], 'bg')}
     ${b.type !== 'solid' ? `<div class="lbl">Blend colors</div><div class="row">${[1, 2, 3].map(i => `<input type="color" data-k="c${i}" data-scope="bg" value="${b.c[i]}" aria-label="Color ${i + 1}" style="width:44px;height:44px;border:0;background:none">`).join('')}</div>` : ''}
@@ -1321,19 +1347,20 @@ const PANELS = {
     <div class="lbl">Palettes</div><div class="grid sm">${PALETTES.map((p, i) => `<button class="card" data-pal="${i}" aria-label="Palette ${i + 1}" style="height:44px;background:linear-gradient(90deg,${p.join(',')})"></button>`).join('')}</div>
     <div class="lbl">Texture</div><div class="chips">${[['none','None'],['grain','Film grain'],['dots','Dots'],['grid','Grid'],['lines','Lines'],['stripes','Stripes']].map(([k, l]) => `<button class="chip${b.pat === k ? ' on' : ''}" data-set="pat" data-v="${k}" data-scope="bg">${l}</button>`).join('')}</div>
     ${b.pat !== 'none' ? slider('po', 'Strength', b.po, .02, .6, .01, 'bg') + (b.pat !== 'grain' ? swatches('pc', b.pc, 'bg') : '') : ''}`; },
-  tpl:() => `<div class="ph"><h3>Templates</h3></div><div class="chips" style="margin-bottom:10px">${TCATS.map(([k, l]) => `<button class="chip${tcat === k ? ' on' : ''}" data-tcat="${k}">${l}</button>`).join('')}</div><div class="tgrid">${TEMPLATES.filter(t => tcat === 'all' || t.cat === tcat).map(t => `<button class="tpl" data-tpl="${t.k}"><img alt="" src="${tplThumb(t)}"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('')}</div><p class="note">Templates use your current size and slide count. Add a slide later and the design continues onto it.</p>`,
-  canvas:() => `<div class="ph"><h3>Canvas</h3></div>
-    <div class="lbl">Size</div><div class="chips">${Object.entries(FORMATS).filter(([k]) => k !== 'post').map(([k, f]) => `<button class="chip${P.format === k ? ' on' : ''}" data-fmt="${k}">${f.label} <small>${f.sub.split(' ')[0]}</small></button>`).join('')}</div>
+  tpl:() => `${head()}<div class="chips" style="margin-bottom:10px">${TCATS.map(([k, l]) => `<button class="chip${tcat === k ? ' on' : ''}" data-tcat="${k}">${l}</button>`).join('')}</div><div class="tgrid">${TEMPLATES.filter(t => tcat === 'all' || t.cat === tcat).map(t => `<button class="tpl" data-tpl="${t.k}"><img alt="" src="${tplThumb(t)}"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('')}</div><p class="note">Templates use your current size and slide count. Add a slide later and the design continues onto it.</p>`,
+  canvas:() => `${head()}
+    <div class="lbl">Shape</div><div class="chips">${Object.entries(FORMATS).filter(([k]) => k !== 'post').map(([k, f]) => `<button class="chip${P.format === k ? ' on' : ''}" data-fmt="${k}">${shapeName(k)} ${f.sub.split(' ')[0]}</button>`).join('')}</div>
     <div class="lbl">Slides</div><div class="row"><div class="step"><button data-act="nminus" aria-label="Fewer slides">−</button><b>${P.n}</b><button data-act="nplus" aria-label="More slides">+</button></div>
     <button class="btn s" data-act="ins">Insert after slide ${curSlide() + 1}</button>${P.n > 1 ? `<button class="btn s" data-act="rem">Delete slide ${curSlide() + 1}</button>` : ''}</div>
     <p class="note">Instagram allows up to 20 slides in one carousel. Each slide exports at ${W()} × ${H()} px.</p>`,
 };
-function shapeSvg(k){ const c = document.createElement('canvas'); return ({sparkle:'<path d="M0-26Q0 0 26 0Q0 0 0 26Q0 0-26 0Q0 0 0-26z" fill="#fff"/>', star:'<path d="M0-26L7-8 26-8 11 4 16 24 0 12-16 24-11 4-26-8-7-8z" fill="#ffd23f"/>', heart:'<path d="M0-12C0-26-26-26-26-6-26 8 0 22 0 26 0 22 26 8 26-6 26-26 0-26 0-12z" fill="#ff5a4e"/>', tape:'<path d="M-28-9H28L24-3 28 3 24 9H-28L-24 3-28-3z" fill="#f4e9d8" opacity=".9"/>', arrow:'<path d="M-26-5H8V-16L26 0 8 16V5H-26z" fill="#fff"/>', blob:'<path d="M-20-12Q-10-28 10-22T24 4 4 24-22 14-20-12z" fill="#8e6cff"/>', circle:'<circle r="24" fill="#4cd6a1"/>', rect:'<rect x="-22" y="-22" width="44" height="44" rx="8" fill="#3a86ff"/>', line:'<rect x="-26" y="-3" width="52" height="6" rx="3" fill="#fff"/>', hex:'<path d="M24 0L12 21H-12L-24 0-12-21H12z" fill="#ff8fc7"/>'})[k]; }
+function shapeSvg(k){ const c = document.createElement('canvas'); return ({sparkle:'<path d="M0-26Q0 0 26 0Q0 0 0 26Q0 0-26 0Q0 0 0-26z" fill="currentColor"/>', star:'<path d="M0-26L7-8 26-8 11 4 16 24 0 12-16 24-11 4-26-8-7-8z" fill="#ffd23f"/>', heart:'<path d="M0-12C0-26-26-26-26-6-26 8 0 22 0 26 0 22 26 8 26-6 26-26 0-26 0-12z" fill="#ff5a4e"/>', tape:'<path d="M-28-9H28L24-3 28 3 24 9H-28L-24 3-28-3z" fill="#f4e9d8" opacity=".9"/>', arrow:'<path d="M-26-5H8V-16L26 0 8 16V5H-26z" fill="currentColor"/>', blob:'<path d="M-20-12Q-10-28 10-22T24 4 4 24-22 14-20-12z" fill="#8e6cff"/>', circle:'<circle r="24" fill="#4cd6a1"/>', rect:'<rect x="-22" y="-22" width="44" height="44" rx="8" fill="#3a86ff"/>', line:'<rect x="-26" y="-3" width="52" height="6" rx="3" fill="currentColor"/>', hex:'<path d="M24 0L12 21H-12L-24 0-12-21H12z" fill="#ff8fc7"/>'})[k]; }
 const tplCache = {}; let tcat = 'all';
 function tplThumb(t){
   const key = t.k + P.format + P.n; if (tplCache[key]) return tplCache[key];
   const save = {bg:clone(P.bg), els:P.els, n:P.n, lay:clone(lay), tpl:P.tpl}; P.els = []; if (P.n < 2) P.n = 2;
-  buildTemplate(t); const s = 240 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 240;
+  buildTemplate(t); P.els.filter(e => e.t === 'img').forEach((e, i) => { e.demo = SAMPLES[i % SAMPLES.length]; });   // neighbours never match
+  const s = 240 / H(), c = document.createElement('canvas'); c.width = Math.round(Math.min(TW(), W() * 2) * s); c.height = 240;
   const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'sample'});
   P.bg = save.bg; P.els = save.els; P.n = save.n; lay = save.lay; P.tpl = save.tpl;
   return tplCache[key] = c.toDataURL('image/jpeg', .7);
@@ -1342,8 +1369,8 @@ function tplThumb(t){
 function editPanel(e){
   const top = `<div class="ph"><h3>${{img:e.cut ? 'Cutout' : e.src ? 'Photo' : 'Photo frame', text:'Text', sticker:'Sticker', shape:'Shape', trans:e.free ? 'Tear' : 'Transition'}[e.t]}</h3><div class="row" style="margin:0;gap:2px">
     <button class="ib" data-act="layer:1" aria-label="Bring forward" title="Bring forward">${ic('up', 20)}</button><button class="ib" data-act="layer:-1" aria-label="Send backward" title="Send backward">${ic('down', 20)}</button>
-    <button class="ib" data-act="dup" aria-label="Duplicate" title="Duplicate">${ic('copy', 20)}</button><button class="ib" data-act="lock" aria-label="${e.lock ? 'Unlock' : 'Lock'}" title="${e.lock ? 'Unlock' : 'Lock'}" style="${e.lock ? 'color:var(--acc2)' : ''}">${ic('lock', 20)}</button>
-    <button class="ib" data-act="del" aria-label="Delete" title="Delete" style="color:var(--acc)">${ic('trash', 20)}</button><button class="ib" data-act="desel" aria-label="Done" title="Done">${ic('x', 20)}</button></div></div>`;
+    <button class="ib" data-act="dup" aria-label="Duplicate" title="Duplicate">${ic('copy', 20)}</button><button class="ib" data-act="lock" aria-label="${e.lock ? 'Unlock' : 'Lock'}" title="${e.lock ? 'Unlock' : 'Lock'}" aria-pressed="${!!e.lock}">${ic('lock', 20)}</button>
+    <button class="ib" data-act="del" aria-label="Delete" title="Delete">${ic('trash', 20)}</button><button class="ib" data-act="desel" aria-label="Done" title="Done">${ic('check', 20)}</button></div></div>`;
   const common = slider('op', 'Opacity', e.op == null ? 1 : e.op, .05, 1, .01) + slider('r', 'Rotate', Math.round(e.r || 0), -180, 180, 1);
   if (e.t === 'img' && e.cut) return top + `<div class="row">${e.cut.pop ? '' : `<button class="btn s p" data-act="uncut">Bring background back</button>`}<button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button></div>
     ${slider('bw', 'Outline', Math.round(e.bw || 0), 0, 60, 1)}${e.bw ? swatches('bc', e.bc) : ''}
@@ -1351,10 +1378,10 @@ function editPanel(e){
     <div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>${common}`;
   if (e.t === 'img') {
     const cf = frameOf(e);
-    return top + `<div class="row"><button class="btn s p" data-act="replace">${e.src ? 'Replace photo' : 'Choose photo'}</button>${e.src ? `<button class="btn s${cropMode ? ' y' : ''}" data-act="crop">${ic('crop', 18)} ${cropMode ? 'Done' : 'Zoom and move'}</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>` : ''}<button class="btn s" data-act="fill">Fill slide</button></div>
+    return top + `<div class="row"><button class="btn s p" data-act="replace">${e.src ? 'Replace photo' : 'Choose photo'}</button>${e.src ? `<button class="btn s${cropMode ? ' on' : ''}" data-act="crop">${ic('crop', 18)} ${cropMode ? 'Done' : 'Zoom and move'}</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>` : ''}<button class="btn s" data-act="fill">Fill slide</button></div>
     ${e.src ? slider('cz', 'Photo zoom', e.cz || 1, 1, 6, .01) : ''}
-    ${e.src ? `<div class="lbl">Cut out the person</div><div class="row"><button class="btn s y" data-act="cutout" ${cutting ? 'disabled' : ''}>${ic('person', 18)} ${cutting ? 'Cutting out…' : 'Remove background'}</button><button class="btn s" data-act="popout" ${cutting ? 'disabled' : ''}>Lift to the front</button></div>
-    <p class="note">Lift to the front keeps the photo and puts a copy of the person on top, so they can stand over tears and slide edges.</p>` : ''}
+    ${e.src ? `<div class="lbl">Cut out the person</div><div class="row"><button class="btn s" data-act="cutout" ${cutting ? 'disabled' : ''}>${ic('person', 18)} ${cutting ? 'Cutting out…' : 'Remove background'}</button><button class="btn s" data-act="popout" ${cutting ? 'disabled' : ''}>Lift to the front</button></div>
+    <p class="note">Lift to the front keeps the photo and puts the person on top, over tears and cuts.</p>` : ''}
     ${trayPhotos().length ? `<div class="lbl">Your photos</div><div class="tray">${trayPhotos().map(id => `<button class="tthumb" data-tray="${id}" aria-label="Photo. Tap to put it in this frame"><img alt="" draggable="false" src="${P.assets[id]}">${uses(id) ? `<span class="used">${uses(id) > 1 ? uses(id) : '✓'}</span>` : ''}</button>`).join('')}</div><p class="note">Tap one to put it in this frame, or drag it onto any frame.</p>` : ''}
     ${e.src ? `<div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <details><summary class="lbl" style="cursor:pointer">Fine-tune</summary>${ADJ.map(([k, l]) => slider('fx.' + k, l, (e.fx || {})[k] || 0, k === 'vi' || k === 'gr' || k === 'fa' ? 0 : -100, 100, 1)).join('')}<button class="btn s" data-act="fxreset">Reset</button></details>` : ''}
@@ -1394,7 +1421,7 @@ const SHEET = {min:68, half:.42, full:.78};
 const mobile = () => window.innerWidth < 900;
 function sheetPx(k){ const ih = window.innerHeight; return k === 'min' ? SHEET.min : Math.round(Math.min(ih * SHEET[k], ih - 270)); }
 function applySheet(){ const el = $('#panel'); el.classList.toggle('min', mobile() && sheet === 'min'); el.style.maxHeight = mobile() ? sheetPx(sheet) + 'px' : ''; if (sheet === 'min') el.scrollTop = 0; }
-function setSheet(k){ if (!mobile() || sheet === k) return; sheet = k; const el = $('#panel'); el.classList.add('anim'); applySheet(); const g = el.querySelector('.grab'); g && g.setAttribute('aria-label', k === 'min' ? 'Expand panel' : 'Minimize panel'); setTimeout(() => el.classList.remove('anim'), 300); }
+function setSheet(k){ if (!mobile() || sheet === k) return; sheet = k; const el = $('#panel'); applySheet(); const g = el.querySelector('.grab'); g && g.setAttribute('aria-label', k === 'min' ? 'Expand panel' : 'Minimize panel'); }
 let sd = null;
 panelEl().addEventListener('pointerdown', ev => {
   if (!mobile() || !ev.target.closest('.grab, .ph') || (ev.target.closest('button') && !ev.target.closest('.grab'))) return;
@@ -1445,6 +1472,7 @@ panel.addEventListener('click', ev => {
     if (d.set === 'c0') P.bg.c[0] = v; else setVal(o, d.set, v, d.scope);
     if (d.set === 'fp') o.fx = {};
     commit(); showPanel(); dirty(); return; }
+  if (d.ptab) { tab = d.ptab; if (sheet === 'min') sheet = 'half'; showPanel(); $('#panel').scrollTop = 0; return; }
   if (d.text) return addText(d.text);
   if (d.buse) return useBucket(bucket.filter(b => b.id === +d.buse));
   if (d.emoji) return addSticker(d.emoji);
@@ -1542,7 +1570,7 @@ function zip(files){
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...cen, e.buffer], {type:'application/zip'});
 }
-function modal(html){ const m = $('#modal'); m.innerHTML = html; m.hidden = false; return m; }
+function modal(html){ const m = $('#modal'); m.classList.remove('dark'); m.innerHTML = html; m.hidden = false; return m; }
 function closeModal(){ const m = $('#modal'); m.hidden = true; m.innerHTML = ''; m.onclick = null; if (m._urls) m._urls.forEach(u => URL.revokeObjectURL(u)); m._urls = null; }
 async function openExport(){
   select(null);
@@ -1579,13 +1607,14 @@ async function openExport(){
 }
 async function openPreview(){
   select(null);
-  const m = modal(`<div class="sheet bare" style="background:transparent;border:0;box-shadow:none;padding:0;width:min(400px,100%)"><p class="note" style="text-align:center">Rendering…</p></div>`);
+  const m = modal(`<div class="sheet bare"><p class="note" style="text-align:center">Rendering…</p></div>`);
+  m.classList.add('dark');
   const blobs = await renderSlides('image/jpeg', .85), urls = blobs.map(b => URL.createObjectURL(b)); m._urls = urls;
   const story = P.format === 'story';
   const sheet = m.querySelector('.sheet'); if (!sheet) return;
   sheet.innerHTML = story ? `<div class="story"><div class="pb">${urls.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><img id="stImg" src="${urls[0]}" alt="Story 1"><div class="tap"><button data-st="-1" aria-label="Previous"></button><button data-st="1" aria-label="Next"></button></div></div>`
     : `<div class="ig"><div class="bar"><span class="av"></span>you<span style="margin-left:auto;font-weight:400;color:#666" id="igN">1/${P.n}</span></div><div class="sc" id="igSc" tabindex="0">${urls.map((u, i) => `<img src="${u}" alt="Slide ${i + 1}">`).join('')}</div><div class="dots">${urls.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><div class="cap"><b>you</b> ${esc(P.name)}</div></div>`;
-  sheet.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-x="close">Back to editing</button><button class="btn p" data-x="export">Export</button></div>`);
+  sheet.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center;margin-top:14px"><button class="btn quiet" data-x="close">Back to editing</button><button class="btn paper" data-x="export">Export</button></div>`);
   let si = 0;
   m.onclick = ev => {
     const x = ev.target.closest('[data-x]'); if (ev.target === m || (x && x.dataset.x === 'close')) return closeModal();
@@ -1600,34 +1629,35 @@ async function openPreview(){
 }
 
 /* ================= Home ================= */
-function shapeIcon(f){ const n = Math.min(f.n, 3), mw = n === 1 ? 50 : 38, w = Math.min(mw, 56 * f.w / f.h); return `<div class="shape">${Array.from({length:n}, () => `<span style="width:${w}px;height:${Math.min(64, w * f.h / f.w)}px"></span>`).join('')}</div>`; }
-const BENTO = [
-  ['layout','Seamless carousels','Photos, text and stickers can cross slide edges, so the swipe looks like one long picture.','w'],
-  ['photo','Collage layouts','Grids for one slide, or layouts that span every slide.'],
-  ['bg','Film filters','Warm, film, noir, golden and more, with sliders to fine-tune.'],
-  ['text','Text that pops','14 fonts with glow, outline, highlight and retro styles.'],
-  ['sticker','Stickers and tape','Emoji, sparkles, arrows, blobs and washi tape.'],
-  ['trans','Torn paper and more','Join slides with torn, ripped, deckle, pinking, wave, scallop or brush edges, and tear the edges of your photos.','w'],
-  ['person','Cut out people','Remove the background, or lift someone in front of the photo so they stand over slide edges.','w'],
-  ['frame','20 photo frames','Torn paper, stamp, film, album corners, notebook, viewfinder and more.'],
-  ['photo','A bucket for photos','On your phone, share photos from any gallery to Kainchi while you browse, then make the post later.','w'],
-  ['canvas','Posts, stories, carousels','Square, 4:5, 9:16 stories and landscape, up to 20 slides.'],
-];
+const shapeName = k => ({post:'Single', wide:'Wide'})[k] || FORMATS[k].label;
+let shape = 'portrait';
+// The outline of one slide, with the next one peeking out on carousels.
+function shapeIcon(f){
+  const r = f.w / f.h, m = f.n > 1, h = Math.min(26, (m ? 32 : 40) / r), w = h * r, x = (40 - w - (m ? 5 : 0)) / 2, y = (28 - h) / 2;
+  return `<svg viewBox="0 0 40 28" width="40" height="28" aria-hidden="true"><path d="M${x} ${y}h${w}v${h}h${-w}z${m ? `M${x + w} ${y}h5M${x + w} ${y + h}h5` : ''}"/></svg>`;
+}
+const drawShapes = () => { $('#starts').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button role="radio" aria-checked="${k === shape}" data-shape="${k}">${shapeIcon(f)}<span>${shapeName(k)}</span></button>`).join(''); };
+async function drawHero(){
+  await samplesReady; const box = $('#heroStrip'), c = document.createElement('canvas'), s = .7; c.width = 4320 * s; c.height = 1350 * s; const x = c.getContext('2d'); x.scale(s, s); x.fillStyle = '#fbfbfa'; x.fillRect(0, 0, 4320, 1350);
+  for (const [n, l, t, w, h] of HERO) { x.save(); x.translate(l + w / 2, t + h / 2); drawImg(x, frame(0, 0, w, h, {demo:n, own:true}), 'sample'); x.restore(); }
+  box.prepend(c);
+}
 async function showHome(){
   if (P) await saveNow();
   P = null; sel = null; $('#editor').hidden = true; $('#home').hidden = false;
   showBucket(); loadBucket().then(() => { if (!P) showBucket(); });
-  $('#starts').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<button class="start" data-new="${k}"><span class="go">${ic('up', 14).replace('M12 19V5M5 12l7-7 7 7', 'M7 17L17 7M8 7h9v9')}</span>${shapeIcon(f)}<b>${f.label}</b><small>${f.sub}</small></button>`).join('');
+  drawShapes(); if (!$('#heroStrip canvas')) drawHero();
   const all = ((await dbAll()) || []).sort((a, b) => b.updated - a.updated);
-  $('#recent').hidden = !all.length;
-  $('#projects').innerHTML = all.map(p => `<div class="proj"><button class="open" data-open="${esc(p.id)}"><img alt="" src="${p.thumb && p.thumb.startsWith('data:image/') ? p.thumb : ''}"><div class="meta"><b>${esc(p.name)}</b><small>${p.n} ${p.n > 1 ? 'slides' : 'slide'} · ${ago(p.updated)}</small></div></button><button class="del" data-delp="${esc(p.id)}" aria-label="Delete project">${ic('trash', 18)}</button></div>`).join('');
+  $('#recent').hidden = !all.length; $('#welcome').hidden = !!all.length;
+  $('#projects').innerHTML = all.map(p => { const f = FORMATS[p.format] || FORMATS.portrait, r = f.w / f.h, at = p.n < 2 ? 0 : Math.max(.5, r / 1.6);   // where the first cut falls in the picture
+    return `<div class="proj"><button class="open" data-open="${esc(p.id)}"><span class="cut" style="--at:${at * 100}%"${at && at < 1 ? '' : ' data-whole'}><img alt="" src="${p.thumb && p.thumb.startsWith('data:image/') ? p.thumb : ''}"></span><b>${esc(p.name)}</b><small>${p.n} ${p.n > 1 ? 'slides' : 'slide'}, ${ago(p.updated)}</small></button><button class="ib del" data-delp="${esc(p.id)}" aria-label="Delete project">${ic('trash', 20)}</button></div>`; }).join('');
+  await samplesReady; if (P) return;
   if (!$('#htpls').children.length) {
     P = newProject('portrait');
     $('#hcats').innerHTML = TCATS.map(([k, l]) => `<button class="chip${k === 'all' ? ' on' : ''}" data-hcat="${k}">${l}</button>`).join('');
-    $('#htpls').innerHTML = TEMPLATES.map(t => `<button class="htpl" data-htpl="${t.k}" data-cat="${t.cat}"><img alt="" src="${tplThumb(t)}"><div><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></div></button>`).join('');
+    $('#htpls').innerHTML = TEMPLATES.map(t => `<button class="htpl" data-htpl="${t.k}" data-cat="${t.cat}"><span class="cut" style="--at:50%"><img alt="" src="${tplThumb(t)}"></span><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('');
     P = null;
   }
-  $('#bento').innerHTML = BENTO.map(([i, t, d, w]) => `<div class="${w || ''}"><span class="ico">${ic(i)}</span><b>${t}</b>${d}</div>`).join('');
 }
 function ago(t){ const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(); }
 $('#home').addEventListener('click', async ev => {
@@ -1635,18 +1665,20 @@ $('#home').addEventListener('click', async ev => {
   if (b.dataset.bmark) { const id = +b.dataset.bmark, x = $('#bucket .tray').scrollLeft; bmarked.has(id) ? bmarked.delete(id) : bmarked.add(id); showBucket(); $('#bucket .tray').scrollLeft = x; }
   if ('bgo' in b.dataset) postFromBucket();
   if ('brem' in b.dataset) askEmpty();
-  if (b.dataset.new) openProject(newProject(b.dataset.new), true);
+  if (b.dataset.shape) { shape = b.dataset.shape; drawShapes(); $(`#starts [data-shape="${shape}"]`).focus({preventScroll:true}); }
+  if ('new' in b.dataset) openProject(newProject(shape), true);
+  // photos first: the new project gets a slide for each one, as with the bucket
+  if ('newphotos' in b.dataset) { openProject(newProject(shape), true); pickPhotos('fresh'); }
   if (b.dataset.htpl) { openProject(newProject('portrait'), true); const t = TEMPLATES.find(x => x.k === b.dataset.htpl); requestAnimationFrame(() => requestAnimationFrame(() => applyTemplate2(t))); }
   if (b.dataset.hcat) { const c = b.dataset.hcat; document.querySelectorAll('#hcats .chip').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('#htpls .htpl').forEach(x => x.hidden = c !== 'all' && x.dataset.cat !== c); $('#htpls').scrollLeft = 0; }
-  if (b.dataset.jump) document.getElementById(b.dataset.jump).scrollIntoView({behavior:'smooth'});
   if (b.dataset.open) { const p = await dbGet(b.dataset.open); if (p) openProject(p); }
   if (b.dataset.delp) askDelete(b.dataset.delp);
 });
 function askDelete(id){
-  const m = modal(`<div class="sheet"><h3>Delete this project?</h3><p class="note">It will be removed from this device. This can't be undone.</p><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x="no">Keep it</button><button class="btn p" data-x="yes">Delete</button></div></div>`);
+  const m = modal(`<div class="sheet"><h3>Delete this project?</h3><p class="note">It will be removed from this device. This can't be undone.</p><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x="no">Keep it</button><button class="btn danger" data-x="yes">Delete</button></div></div>`);
   m.onclick = async ev => { const x = ev.target.closest('[data-x]'); if (ev.target === m || x) { closeModal(); if (x && x.dataset.x === 'yes') { await dbDel(id); showHome(); } } };
 }
-function openProject(p, isNew){ startClosed = false;
+function openProject(p, isNew){ startClosed = false; railKey = '';
   P = p; P.els = P.els || []; P.assets = P.assets || {}; sel = null; cropMode = false; hist = []; fut = []; lastSnap = snap(); lastFit = '';
   for (const k of Object.keys(imgs)) delete imgs[k]; fcache.clear();
   Object.keys(P.assets).forEach(loadImg);
@@ -1658,14 +1690,12 @@ function openProject(p, isNew){ startClosed = false;
 
 /* ================= Wiring ================= */
 let toastT; function toast(msg){ hideHint(); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
-$('#startcard').innerHTML = `<button class="ib x" data-sc="close" aria-label="Close and start from scratch" title="Start from scratch">${ic('x', 20)}</button><h3>What are we making?</h3><p>Pick a starting point. You can change everything later.</p><div class="opts">
-  <button class="o" data-sc="tpl"><span class="ic">${ic('spark')}</span><span><b>Use a template</b><small>Ready-made designs, just add photos</small></span></button>
-  <button class="o" data-sc="layout"><span class="ic">${ic('layout')}</span><span><b>Pick a collage layout</b><small>Frames across one or all slides</small></span></button>
-  <button class="o" data-sc="photo"><span class="ic">${ic('photo')}</span><span><b>Add photos</b><small>Drop them in and arrange freely</small></span></button></div>`;
+$('#startcard').innerHTML = `<div class="ph"><h3>Start with</h3><button class="ib" data-sc="close" aria-label="Close and start from scratch" title="Start from scratch">${ic('x', 20)}</button></div>` +
+  [['photo','photo','Your photos','Choose them, then place them'],['tpl','tpl','A template','A finished design to fill'],['layout','layout','A photo grid','On one slide or across them all']].map(([k, i, t, d]) => `<button class="o" data-sc="${k}">${ic(i)}<span><b>${t}</b><small>${d}</small></span></button>`).join('');
 $('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'close') { startClosed = true; dirty(); return; } if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
 $('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
 $('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
-$('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd; $('#nDel').onclick = () => { const s = curSlide(); removeSlide(s); toast(`Slide ${s + 1} deleted. Its content stayed on the canvas.`); };
+$('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd; $('#nDel').onclick = () => { const s = curSlide(); removeSlide(s); toast(`Slide ${s + 1} deleted. Its content stayed on the canvas.`); };
 document.addEventListener('keydown', ev => {
   if (!P || $('#editor').hidden) return;
   if (ev.key === 'Escape') { if (!$('#modal').hidden) return closeModal(); if (cropMode) return setCrop(false); return select(null); }
@@ -1690,4 +1720,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|c
 
 window.__k = {get P(){ return P; }, openProject, newProject, applyTemplate2, TEMPLATES, renderSlides, applyLayout, addText, select};
 showHome(); onShare();
+// the shape picker folds away once the page is scrolled
+$('#home').addEventListener('scroll', () => $('.composer').classList.toggle('small', $('#home').scrollTop > 60), {passive:true});
 }
