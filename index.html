@@ -5,8 +5,7 @@
 <title>Kainchi</title>
 <meta name="claude:search" content="Kainchi is a mobile-first editor for making Instagram carousels, collages, posts and stories. You lay out photos, text, stickers and shapes on one long canvas that is cut into seamless swipeable slides, then export each slide as an image. It has collage layouts, photo filters, gradient backgrounds, templates and an Instagram-style preview, similar in genre to carousel and collage maker apps.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f9f9f8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141514" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fcf4f3">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,45 +13,48 @@
 <meta name="description" content="Kainchi turns your trip photos into one long strip, cut into seamless slides for Instagram. Free, and it runs in your browser.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fonts/bodonimoda_400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/figtree_400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600&family=Sora:wght@400;600&family=Unbounded:wght@700;800&family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=Anton&family=Bebas+Neue&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;700&family=Permanent+Marker&family=Pacifico&family=Space+Grotesk:wght@400;700&family=Archivo+Black&family=Shrikhand&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=Unbounded:wght@700;800&family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=Anton&family=Bebas+Neue&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;700&family=Permanent+Marker&family=Pacifico&family=Space+Grotesk:wght@400;700&family=Archivo+Black&family=Shrikhand&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- Home -->
+<div id="menu" hidden></div>
+<div id="world">
+<!-- Home, Templates and Projects -->
 <main id="home">
-  <div class="hbar"><img src="icon.svg" alt="" width="28" height="28"><h1>Kainchi</h1></div>
-  <section class="bucket" id="bucket" hidden></section>
-
-  <section class="welcome" id="welcome">
-    <div class="strip" tabindex="0" role="img" aria-label="A strip of trip photos cut into four slides. Scroll sideways to see it all.">
-      <div class="long" id="heroStrip"><i></i><i></i><i></i></div>
-      <div class="nums" aria-hidden="true"><span>Slide 1</span><span>Slide 2</span><span>Slide 3</span><span>Slide 4</span></div>
-    </div>
-    <h2>One long picture, <br>cut into slides</h2>
-    <p>Choose your trip photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.</p>
+  <section class="page" id="p-home">
+    <div class="bar"></div>
+    <div class="flow" id="flow" aria-label="Designs to start from"></div>
+    <div class="flowt"><h1 id="flowN" aria-live="polite">Postbag</h1><p>Swipe for more, tap to open</p></div>
+    <div class="mid"><button class="btn p" data-newpost><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Choose photos</button></div>
+    <div class="mid" id="bucketBar" hidden></div>
+    <section id="recent" hidden>
+      <div class="sech"><h2>Your trips</h2><button data-go="projects">See all</button></div>
+      <div class="shelf" id="shelf"></div>
+    </section>
+    <section id="welcome">
+      <div class="sech"><h2>One long picture, cut into slides</h2></div>
+      <div class="long" id="heroStrip" tabindex="0" role="img" aria-label="Trip photos laid side by side on one strip, cut into four slides"><i></i><i></i><i></i></div>
+      <p class="say">Choose your trip photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.</p>
+    </section>
   </section>
-
-  <section class="sec" id="recent" hidden>
-    <div class="sh"><h2>Your projects</h2></div>
-    <div class="projects" id="projects"></div>
+  <section class="page" id="p-templates" hidden>
+    <div class="bar"></div>
+    <h1 class="ttl">Templates</h1>
+    <div class="chips pad" id="cats"></div>
+    <div class="wall" id="wall"></div>
   </section>
-
-  <section class="sec" id="tplsec">
-    <div class="sh"><h2>Templates</h2><small>Tap one to start</small></div>
-    <div class="chips pad" id="hcats"></div>
-    <div class="hscroll" id="htpls"></div>
+  <section class="page" id="p-projects" hidden>
+    <div class="bar"></div>
+    <h1 class="ttl">Your trips</h1>
+    <div id="projects"></div>
+    <div class="none" id="noproj"><p>Nothing here yet. Your posts are kept here, each at its full length.</p><button class="btn p" data-newpost>Choose photos</button></div>
   </section>
-
-  <footer class="foot"><p>Your photos never leave your phone.</p>
-    <small>Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, CC BY 2.0. <a href="https://github.com/cddharthsingh-x/kainchi/blob/main/samples/CREDITS.md">See each photo</a></small></footer>
-
-  <div class="composer"><div>
-    <div class="starts" id="starts" role="radiogroup" aria-label="Slide shape"></div>
-    <div class="go"><button class="btn" data-new>Start blank</button><button class="btn p" data-newphotos>Choose photos</button></div>
-  </div></div>
+  <nav id="nav" aria-label="Pages"></nav>
 </main>
 
 <!-- Editor -->
@@ -78,8 +80,11 @@
     <div class="nums"><div id="nSlides"></div><button class="ib" id="nAdd" aria-label="Add a slide" title="Add a slide"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
     <button class="ib" id="nDel" aria-label="Delete this slide" title="Delete this slide"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   </nav>
-  <section id="panel" aria-live="polite"></section>
-  <nav class="tools" id="tools"></nav>
+  <div class="dock" id="dock">
+    <section id="panel" aria-live="polite"></section>
+    <nav class="tools" id="tools" aria-label="Tools"></nav>
+  </div>
+</div>
 </div>
 
 <div class="modal" id="modal" hidden></div>
