@@ -99,6 +99,9 @@
     </div>
     <div class="startcard" id="startcard" hidden></div>
     <div class="hint" id="hint">Drag empty space to scroll. Pinch to zoom.</div>
+    <button class="adjbtn" id="adjBtn" hidden><svg class="i" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 002 2h14M2 6h14a2 2 0 012 2v14"/></svg> Zoom and move photo</button>
+    <div class="adjbar" id="adjBar" hidden><p>Drag to move, pinch to zoom. The frame stays put.</p>
+      <div><input type="range" id="adjZ" min="1" max="6" step=".01" aria-label="Photo zoom"><button class="btn s" id="adjReset">Reset</button><button class="btn s p" id="adjDone">Done</button></div></div>
   </div>
   <section id="panel" aria-live="polite"></section>
   <nav class="tools" id="tools"></nav>

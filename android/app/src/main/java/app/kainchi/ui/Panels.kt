@@ -615,13 +615,14 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ActionButton(if (e.src != null) "Replace photo" else "Choose photo", Icons.Rounded.AddPhotoAlternate, primary = true) { onPick(if (e.src != null) "replace:" + e.id else e.id) }
         if (e.src != null) {
-            ActionButton(if (ed.cropMode) "Done adjusting" else "Adjust", Icons.Rounded.Crop, on = ed.cropMode) { ed.setCrop(!ed.cropMode) }
+            ActionButton(if (ed.cropMode) "Done" else "Zoom and move", Icons.Rounded.Crop, on = ed.cropMode) { ed.setCrop(!ed.cropMode) }
             ActionButton("Flip", Icons.Rounded.Flip) { ed.edit { e.flip = !e.flip } }
         }
         ActionButton("Fill slide", Icons.Rounded.ZoomOutMap) {
             ed.edit { val s = ((e.x + e.w / 2) / ed.W).toInt().coerceIn(0, ed.p.n - 1); e.x = s * ed.W; e.y = 0f; e.w = ed.W; e.h = ed.H; e.r = 0f }
         }
     }
+    if (ed.adjustable(e)) LabeledSlider("Photo zoom", e.cz, 1f..6f, .01f, { ed.edit(true) { ed.zoomPhoto(e, it) } }, ed::commit)
     if (e.src != null) {
         SectionLabel("Cut out the person")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -641,7 +642,6 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
         }
         Note("Tap one to put it in this frame, or drag it onto any frame.")
     }
-    if (ed.cropMode) LabeledSlider("Zoom", e.cz, 1f..6f, .01f, { ed.edit(true) { e.cz = it } }, ed::commit)
     if (e.src != null) {
         SectionLabel("Filters")
         Chips { FILTERS.keys.forEach { k -> Chip(k.replaceFirstChar { it.uppercase() }, e.fp == k) { ed.edit { e.fp = k; e.fx = mutableMapOf() } } } }

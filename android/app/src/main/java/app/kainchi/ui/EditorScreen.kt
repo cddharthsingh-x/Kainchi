@@ -39,6 +39,8 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Panorama
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.IconButtonDefaults
@@ -104,6 +106,7 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -247,26 +250,54 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
             }
             IconButton({ ed.fitView(null, all = true) }) { Icon(Icons.Rounded.FitScreen, "Fit all slides") }
         }
-        val showStart = ed.p.els.isEmpty() && ed.p.bg.img == null && !ed.dragging && ed.tab == null && ed.selEl() == null
+        val showStart = !ed.startClosed && ed.p.els.isEmpty() && ed.p.bg.img == null && !ed.dragging && ed.tab == null && ed.selEl() == null
         AnimatedVisibility(showStart, Modifier.align(Alignment.Center), enter = fadeIn() + scaleIn(initialScale = .92f), exit = fadeOut() + scaleOut(targetScale = .92f)) {
-            StartCard(onTemplate = { ed.tab = "tpl"; ed.sheet = Sheet.HALF }, onLayout = { ed.tab = "layout"; ed.sheet = Sheet.HALF }, onPhotos = { onPick(null) })
+            StartCard(onTemplate = { ed.tab = "tpl"; ed.sheet = Sheet.HALF }, onLayout = { ed.tab = "layout"; ed.sheet = Sheet.HALF }, onPhotos = { onPick(null) }, onClose = { ed.startClosed = true })
         }
         var hint by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(6000); hint = false }
-        AnimatedVisibility(hint && !showStart, Modifier.align(Alignment.BottomCenter).padding(12.dp), exit = fadeOut()) {
+        val sel = ed.selEl(); val photo = ed.adjustable(sel)
+        AnimatedVisibility(hint && !showStart && !photo, Modifier.align(Alignment.BottomCenter).padding(12.dp), exit = fadeOut()) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = .85f)) {
                 Text("Drag empty space to scroll. Pinch to zoom.", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.inverseOnSurface)
+            }
+        }
+        // zooming and moving a photo inside its frame
+        AnimatedVisibility(photo && !ed.cropMode && !ed.dragging, Modifier.align(Alignment.BottomCenter).padding(12.dp), enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut()) {
+            FilledTonalButton({ ed.setCrop(true) }) { Icon(Icons.Rounded.Crop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Zoom and move photo") }
+        }
+        AnimatedVisibility(photo && ed.cropMode, Modifier.align(Alignment.BottomCenter).padding(12.dp), enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut()) {
+            if (sel != null) AdjustBar(ed, sel)
+        }
+    }
+}
+
+/** Shown on the canvas while a photo is being adjusted. Nothing here changes the frame. */
+@Composable
+private fun AdjustBar(ed: Editor, e: app.kainchi.model.El) {
+    ed.tick
+    Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
+        Column(Modifier.padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 6.dp)) {
+            Text("Drag to move, pinch to zoom. The frame stays put.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(e.cz.coerceIn(1f, 6f), { z -> ed.edit(true) { ed.zoomPhoto(e, z) } }, Modifier.weight(1f).semantics { contentDescription = "Photo zoom" },
+                    onValueChangeFinished = ed::commit, valueRange = 1f..6f)
+                TextButton({ ed.edit { e.cz = 1f; e.cx = 0f; e.cy = 0f } }, enabled = e.cz != 1f || e.cx != 0f || e.cy != 0f) { Text("Reset") }
+                Button({ ed.setCrop(false) }) { Text("Done") }
             }
         }
     }
 }
 
 @Composable
-private fun StartCard(onTemplate: () -> Unit, onLayout: () -> Unit, onPhotos: () -> Unit) {
+private fun StartCard(onTemplate: () -> Unit, onLayout: () -> Unit, onPhotos: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.widthIn(max = 360.dp).padding(24.dp), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 2.dp, shadowElevation = 8.dp) {
         Column(Modifier.padding(20.dp)) {
-            Text("What are we making?", style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("What are we making?", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                IconButton(onClose, Modifier.offset(x = 10.dp)) { Icon(Icons.Rounded.Close, "Close and start from scratch") }
+            }
             Text("Pick a starting point. You can change everything later.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             StartOption(Icons.Rounded.AutoAwesome, MaterialShapes.Cookie9Sided, "Use a template", "Ready-made designs, just add photos", onTemplate)
