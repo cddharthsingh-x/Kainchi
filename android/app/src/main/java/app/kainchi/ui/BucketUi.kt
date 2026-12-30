@@ -2,9 +2,9 @@ package app.kainchi.ui
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +21,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -63,7 +56,7 @@ private fun photos(n: Int) = if (n == 1) "1 photo" else "$n photos"
 @Composable
 private fun FileThumb(f: File, size: Dp, modifier: Modifier = Modifier) {
     val bmp by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { decodeFile(f, 300) } }
-    Box(modifier.size(size).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+    Box(modifier.size(size).clip(ThumbShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }
@@ -75,22 +68,22 @@ fun BucketCard(bucket: List<File>, onPost: (List<File>) -> Unit, onRemove: (List
     var ask by remember { mutableStateOf(false) }
     val picked = bucket.filter { it in marked }
     val cs = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), shape = RoundedCornerShape(32.dp), color = cs.secondaryContainer) {
-        Column(Modifier.padding(vertical = 18.dp)) {
+    Surface(Modifier.fillMaxWidth().padding(top = 8.dp), color = cs.surfaceContainer) {
+        Column(Modifier.padding(vertical = 20.dp)) {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Your bucket", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer, modifier = Modifier.weight(1f))
-                Text(if (picked.isEmpty()) photos(bucket.size) else "${picked.size} of ${bucket.size} picked", style = MaterialTheme.typography.labelLarge, color = cs.onSecondaryContainer)
+                Text("Your bucket", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(if (picked.isEmpty()) photos(bucket.size) else "${picked.size} of ${bucket.size} picked", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(bucket, key = { it.name }) { f ->
                     val on = f in marked
-                    val s by animateFloatAsState(if (on) .9f else 1f, label = "pick")
-                    Box(Modifier.animateItem().graphicsLayer { scaleX = s; scaleY = s }.clip(RoundedCornerShape(18.dp))
+                    Box(Modifier.animateItem().clip(ThumbShape)
                         .toggleable(on) { marked = if (it) marked + f else marked - f }
                         .semantics { contentDescription = "Bucket photo ${bucket.indexOf(f) + 1}" }) {
                         FileThumb(f, 92.dp)
+                        if (on) Box(Modifier.matchParentSize().border(3.dp, cs.primary, ThumbShape).border(4.5.dp, cs.surface, ThumbShape))
                         if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = cs.onPrimary)
+                            Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = cs.onPrimary)
                         }
                     }
                 }
@@ -113,16 +106,10 @@ fun BucketCard(bucket: List<File>, onPost: (List<File>) -> Unit, onRemove: (List
 /** Says how the bucket works while it is empty. */
 @Composable
 fun BucketHint() {
-    val cs = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp), shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerHigh) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PhotoLibrary, null, tint = cs.onPrimary) }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text("Collect photos as you browse", style = MaterialTheme.typography.titleMedium)
-                Text("In Google Photos, tap Share and pick Kainchi. The photos wait here until you make a post.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            }
-        }
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 36.dp)) {
+        Text("Collect photos as you browse", style = MaterialTheme.typography.titleLarge)
+        Text("In Google Photos, tap Share and pick Kainchi. The photos wait here until you make a post.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -132,12 +119,12 @@ fun BucketRow(ed: Editor) {
     val bucket by ed.host.bucket.collectAsState()
     if (bucket.isEmpty()) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SectionLabel("From your bucket · ${bucket.size}") }
+        Box(Modifier.weight(1f)) { SectionLabel("${photos(bucket.size)} in your bucket") }
         TextButton({ ed.host.useBucket(bucket) }) { Text("Add all") }
     }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(bucket, key = { it.name }) { f ->
-            Surface(onClick = { ed.host.useBucket(listOf(f)) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.animateItem().semantics { contentDescription = "Add bucket photo ${bucket.indexOf(f) + 1} to this project" }) { FileThumb(f, 64.dp) }
+            Surface(onClick = { ed.host.useBucket(listOf(f)) }, shape = ThumbShape, modifier = Modifier.animateItem().semantics { contentDescription = "Add bucket photo ${bucket.indexOf(f) + 1} to this project" }) { FileThumb(f, 64.dp) }
         }
     }
 }
@@ -146,13 +133,13 @@ fun BucketRow(ed: Editor) {
 @Composable
 fun SharedCard(total: Int, read: Int, result: BucketResult?, bucket: List<File>, onBrowse: () -> Unit, onOpen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(32.dp), color = cs.surfaceContainerHigh, contentColor = cs.onSurface, shadowElevation = 8.dp) {
+    Surface(Modifier.fillMaxWidth().padding(12.dp), shape = SheetShape, color = cs.surface, contentColor = cs.onSurface) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                     AnimatedContent(result == null, label = "done") { busy ->
-                        if (busy) LoadingIndicator(Modifier.size(48.dp))
-                        else BrandMark(44.dp)
+                        if (busy) Busy(Modifier.size(28.dp))
+                        else BrandMark(40.dp)
                     }
                 }
                 Spacer(Modifier.width(14.dp))

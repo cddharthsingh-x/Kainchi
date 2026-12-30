@@ -62,7 +62,7 @@ class ShareActivity : ComponentActivity() {
         val uris = sharedPhotos(intent)
         if (uris.isEmpty()) { finish(); return }
         vm.add(uris)
-        val dynamic = getSharedPreferences("kainchi", Context.MODE_PRIVATE).getBoolean("dynamic", true)
+        val dynamic = getSharedPreferences("kainchi", Context.MODE_PRIVATE).getBoolean("dynamic", false)
         setContent {
             KainchiTheme(dynamic) {
                 val photos by vm.bucket.photos.collectAsState()

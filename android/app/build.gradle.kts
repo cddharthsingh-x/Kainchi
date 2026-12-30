@@ -23,8 +23,8 @@ android {
         applicationId = "app.kainchi"
         minSdk = 29
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -59,6 +59,8 @@ android {
     androidResources { noCompress += listOf("ttf", "tflite") }
     // the person cutout model is shared with the web app
     sourceSets["main"].assets.directories.add("../../cutout/model")
+    // so are the sample trip photos used in previews
+    sourceSets["main"].assets.directories.add("../../samples")
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2"); it.maxHeapSize = "3g" }

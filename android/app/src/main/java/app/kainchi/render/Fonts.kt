@@ -29,7 +29,7 @@ object Fonts {
         "Courier Prime" to listOf(400 to false, 700 to false, 400 to true),
         "Sora" to listOf(400 to false, 600 to false),
         "Unbounded" to listOf(400 to false, 700 to false, 800 to false),
-        "Plus Jakarta Sans" to listOf(400 to false, 500 to false, 600 to false, 700 to false, 800 to false),
+        "Anek Latin" to listOf(400 to false, 500 to false, 600 to false),
     )
 
     fun init(a: AssetManager) { assets = a }

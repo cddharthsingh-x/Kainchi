@@ -352,7 +352,6 @@ object Render {
     }
 
     /* ---------------- Photos ---------------- */
-    private val SG = listOf("#ffd6a5" to "#ff7d5a", "#bdf5e2" to "#3fa58b", "#ffd6e8" to "#ff6fae", "#cfe3ff" to "#4e7cf6", "#fff1b8" to "#ffb547", "#e6d8ff" to "#8e6cff")
 
     private fun drawImg(c: Canvas, e: El, ph: Ph, images: Images) {
         if (e.cut != null) return drawCut(c, e, images)
@@ -394,15 +393,17 @@ object Render {
                 c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = g })
             }
         } else if (ph == Ph.SAMPLE) {
-            val key = ((e.x.toInt()).toString() + (e.y.toInt()).toString()).sumOf { it.code } % SG.size
-            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor(SG[key].first), parseColor(SG[key].second), Shader.TileMode.CLAMP) })
-            c.drawCircle(w * .2f, -h * .15f, min(w, h) * .14f, Paint(anti).apply { color = withAlpha(-1, .35f) })
-            val m = Path().apply { moveTo(-w / 2, h / 2); lineTo(-w * .1f, -h * .05f); lineTo(w * .15f, h * .2f); lineTo(w * .3f, h * .05f); lineTo(w / 2, h / 2); close() }
-            c.drawPath(m, Paint(anti).apply { color = withAlpha(0, .18f) })
+            val b = Samples.pick(e)
+            if (b == null) c.drawColor(parseColor("#b9bbb6")) else {
+                val s = max(w / b.width, h / b.height); val dw = b.width * s; val dh = b.height * s
+                c.save(); if (e.flip) c.scale(-1f, 1f)
+                c.drawBitmap(b, null, RectF(-dw / 2, -dh / 2, dw / 2, dh / 2), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = colorFilter(filterOf(e)) })
+                c.restore()
+            }
         } else if (ph == Ph.PLACEHOLDER) {
-            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor("#d8d2df"), parseColor("#bdb5c6"), Shader.TileMode.CLAMP) })
-            val s = min(w, h) * .14f
-            val p = Paint(anti).apply { color = withAlpha(-1, .85f); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .12f); strokeCap = Paint.Cap.ROUND }
+            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { color = parseColor("#d4d5d1") })
+            val s = min(w, h) * .12f
+            val p = Paint(anti).apply { color = parseColor("#6d706b"); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .07f); strokeCap = Paint.Cap.ROUND }
             c.drawLine(-s / 2, 0f, s / 2, 0f, p); c.drawLine(0f, -s / 2, 0f, s / 2, p)
         }
         c.restore()

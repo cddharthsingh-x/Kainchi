@@ -71,14 +71,55 @@ class ScreenshotTest {
         ImageCache.putPreview(id, bmp)
     }
 
-    @Test fun home() {
-        rule.setContent {
-            KainchiTheme(false) {
-                HomeScreen(listOf(ProjectMeta("a", "Goa trip", 5, "portrait", System.currentTimeMillis() - 3600_000, null)), false, {}, {}, {}, {}, {}, SnackbarHostState())
-            }
-        }
-        rule.waitForIdle(); rule.mainClock.advanceTimeBy(3000); Thread.sleep(800); rule.waitForIdle()
-        shot("home")
+    private fun dialogShot(name: String) {
+        rule.waitForIdle(); Thread.sleep(2500); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
+        val v = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        rule.runOnIdle { save(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }, name) }
+    }
+    @Test fun previewDialog() {
+        val p = newProject("portrait"); p.name = "Goa trip"; buildTemplate(p, TEMPLATES.first { it.k == "clean" })
+        rule.setContent { KainchiTheme(false) { app.kainchi.ui.PreviewDialog(p, app.kainchi.data.Exporter(rule.activity, Store(rule.activity)), {}, {}) } }
+        dialogShot("preview"); rule.onNodeWithText("Back to editing").assertExists()
+    }
+    @Test fun exportSheet() {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "clean" })
+        rule.setContent { KainchiTheme(false) { app.kainchi.ui.ExportSheet(p, app.kainchi.data.Exporter(rule.activity, Store(rule.activity)), {}, {}) } }
+        dialogShot("export"); rule.onNodeWithText("Share to Instagram or any app").assertExists()
+    }
+
+    private var picked: String? = null
+    private fun home(projects: List<ProjectMeta>, name: String) {
+        rule.setContent { KainchiTheme(false) { HomeScreen(projects, false, {}, {}, {}, {}, {}, SnackbarHostState(), onPhotos = { picked = it }) } }
+        rule.waitForIdle(); rule.mainClock.advanceTimeBy(3000); Thread.sleep(1500); rule.waitForIdle()
+        shot(name)
+    }
+    private fun someProjects(): List<ProjectMeta> = listOf("scrap" to "Goa trip", "clean" to "Jaipur", "torn" to "Long weekend").mapIndexed { i, (k, name) ->
+        val f = File.createTempFile("thumb", ".jpg")
+        val b = kotlinx.coroutines.runBlocking { app.kainchi.ui.Thumbs.get(TEMPLATES.first { it.k == k }, "portrait", 2) }
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        ProjectMeta("p$i", name, 5 - i, "portrait", System.currentTimeMillis() - 3600_000L * (1 + 20 * i), f)
+    }
+
+    /** Someone new sees how it works, picks a shape and goes straight to their photos. */
+    @Test fun homeFirstTime() {
+        home(emptyList(), "home-first")
+        rule.onNodeWithText("Square").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Choose photos").performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals("square", picked)
+    }
+    @Config(qualifiers = "+night") @Test fun homeFirstTimeDark() = home(emptyList(), "home-first-dark")
+    @Test fun homeWithProjects() = home(someProjects(), "home")
+    @Config(qualifiers = "+night") @Test fun homeWithProjectsDark() = home(someProjects(), "home-dark")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun homeSmallPhone() = home(emptyList(), "home-small")
+    @Config(qualifiers = "w1000dp-h700dp-land-xhdpi") @Test fun homeTablet() = home(someProjects(), "home-tablet")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun editorSmallPhone() = editorWith("editor-small")
+    @Config(qualifiers = "w1000dp-h700dp-land-xhdpi") @Test fun editorTablet() = editorWith("editor-tablet")
+    private fun editorWith(name: String) {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "scrap" }); fillPhotos(p, name)
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle(); shot(name)
+        rule.runOnIdle { ed.tab = "frame" }; rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle(); shot("$name-panel")
     }
 
     @Test fun editorTemplates() {
@@ -146,14 +187,25 @@ class ScreenshotTest {
         rule.waitForIdle(); shot("editor-trans-selected")
         rule.runOnIdle { ed.select(null); ed.tab = null }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Add").performClick()
-        rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle(); shot("editor-addmenu")
+        // the slide rail goes to a slide, adds one and takes it away again
+        rule.onNodeWithContentDescription("Slide 2").performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals(1, ed.curSlide())
+        val n = ep.n
+        rule.onNodeWithContentDescription("Add a slide").performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals(n + 1, ep.n)
+        rule.onNodeWithContentDescription("Delete this slide").performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals(n, ep.n)
+        // a tool with tabs opens its first one, and the others are a tap away
+        rule.onNodeWithText("Layout").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("tpl", ed.tab)
+        rule.onNodeWithText("Grids").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("layout", ed.tab); shot("editor-grids")
+        rule.onNodeWithText("Size").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("canvas", ed.tab); shot("editor-size")
+        rule.onNodeWithText("Layout").performClick(); rule.waitForIdle(); org.junit.Assert.assertNull(ed.tab)
     }
 
-    @Test fun darkEditor() {
+    @Config(qualifiers = "+night") @Test fun darkEditor() {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "black" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } } }
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         val e = p.els.first { it.t == "img" }
         rule.runOnIdle { ed.select(e.id) }
@@ -165,8 +217,8 @@ class ScreenshotTest {
         shot("editor-dark")
         rule.runOnIdle { ed.select(null) }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Add").performClick()
-        rule.waitForIdle(); shot("editor-dark-add")
+        rule.onNodeWithText("Photos").performClick()
+        rule.waitForIdle(); org.junit.Assert.assertEquals("photo", ed.tab); shot("editor-dark-photos")
     }
 
     @Test fun deleteSlideKeepsContent() {
@@ -215,11 +267,11 @@ class ScreenshotTest {
         shot("tray-dropped")
     }
 
-    @Test fun selectPhotoHidesAdd() {
+    @Config(qualifiers = "+night") @Test fun selectPhoto() {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "clean" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
         for (k in 0 until 4) { val id = "sel$k"; fakePhoto(id, 0xffff7d5a.toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
-        rule.setContent { KainchiTheme(false) { androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } } }
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         val f = p.els.first { it.t == "img" }
         rule.runOnIdle { ed.onPhotos((0 until 4).map { app.kainchi.data.Imported("sel$it", 800, 600) }, f.id) }
@@ -354,6 +406,6 @@ class ScreenshotTest {
         rule.setContent { KainchiTheme(true) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle(); shot("start-card")
         rule.onNodeWithContentDescription("Close and start from scratch").performClick()
-        rule.waitForIdle(); rule.onNodeWithText("What are we making?").assertDoesNotExist(); shot("start-closed")
+        rule.waitForIdle(); rule.onNodeWithText("Start with").assertDoesNotExist(); shot("start-closed")
     }
 }

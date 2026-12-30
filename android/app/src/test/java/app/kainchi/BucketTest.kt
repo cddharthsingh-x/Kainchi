@@ -146,7 +146,7 @@ class BucketTest {
                 until("deleted") { vm.projects.size < n }
                 rule.waitForIdle()
             }
-            val end = "Made with Kainchi. Your photos never leave your phone."
+            val end = "Your photos never leave your phone."
             list.performScrollToNode(hasText(end))
             rule.onNodeWithText(end).assertExists()
             rule.mainClock.advanceTimeBy(3000); Thread.sleep(300); rule.waitForIdle(); shot("home-end")

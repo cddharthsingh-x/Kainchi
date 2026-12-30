@@ -192,7 +192,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun fitView(slide: Int? = null, all: Boolean = false, keep: Boolean = false) {
         if (stageW <= 0) return
         if (!keep) { autoFit = true; fitArg = slide; fitAll = all; vz0 = z; vox0 = ox; voy0 = oy; viewSeq++ }
-        val sw = stageW; val sh = stageH; val padT = 60 * density; val padB = 24 * density
+        val sw = stageW; val sh = stageH; val padT = 34 * density; val padB = 26 * density
         val zH = max(.02f, (sh - padT - padB) / H); val zW = max(.02f, (sw - 32 * density) / W)
         z = min(zH, zW)
         oy = padT + (sh - padT - padB - H * z) / 2

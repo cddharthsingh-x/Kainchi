@@ -31,17 +31,14 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Send
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Panorama
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Panorama
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,8 +52,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,7 +72,7 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun Loading(label: String) {
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        LoadingIndicator(Modifier.size(64.dp)); Spacer(Modifier.height(12.dp)); Text(label, style = MaterialTheme.typography.bodyMedium)
+        Busy(Modifier.size(32.dp)); Spacer(Modifier.height(12.dp)); Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -85,16 +82,18 @@ fun PreviewDialog(p: Project, exporter: Exporter, onClose: () -> Unit, onExport:
     var frames by remember { mutableStateOf<List<Bitmap>?>(null) }
     LaunchedEffect(Unit) { frames = exporter.previewFrames(p) }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .86f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color(0xF20F100F)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().statusBarsPadding().navigationBarsPadding().padding(16.dp).clickable(enabled = false) {},
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 val f = frames
-                if (f == null) Surface(shape = RoundedCornerShape(28.dp)) { Loading("Rendering…") }
+                if (f == null) Surface(shape = SheetShape) { Loading("Rendering…") }
                 else if (p.format == "story") StoryMock(f) else PostMock(p, f)
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilledTonalButton(onClose) { Text("Back to editing") }
-                    Button(onExport) { Text("Export") }
+                    // the backdrop is dark in both themes
+                    val paper = Color(0xFFF1F2EF)
+                    Button(onClose, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2C2F2C), contentColor = paper)) { Text("Back to editing") }
+                    Button(onExport, colors = ButtonDefaults.buttonColors(containerColor = paper, contentColor = Color(0xFF181918))) { Text("Export") }
                 }
             }
         }
@@ -104,11 +103,11 @@ fun PreviewDialog(p: Project, exporter: Exporter, onClose: () -> Unit, onExport:
 @Composable
 private fun PostMock(p: Project, f: List<Bitmap>) {
     val pager = rememberPagerState { f.size }
-    Surface(shape = RoundedCornerShape(20.dp), color = Color.White, contentColor = Color(0xFF111111)) {
+    Surface(shape = RoundedCornerShape(4.dp), color = Color.White, contentColor = Color(0xFF111111)) {
         Column {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFFFB547), Color(0xFFFF5A4E), Color(0xFFFF6FAE)))))
-                Spacer(Modifier.width(10.dp)); Text("you", fontWeight = FontWeight.Bold)
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFFDCDDD9)))
+                Spacer(Modifier.width(10.dp)); Text("you", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f)); Text("${pager.currentPage + 1}/${f.size}", color = Color(0xFF666666), style = MaterialTheme.typography.labelMedium)
             }
             HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(p.W / p.H)) { i ->
@@ -130,7 +129,7 @@ private fun PostMock(p: Project, f: List<Bitmap>) {
 @Composable
 private fun StoryMock(f: List<Bitmap>) {
     var i by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(20.dp)).background(Color.Black)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(9f / 16f).clip(RoundedCornerShape(4.dp)).background(Color.Black)) {
         Image(f[i].asImageBitmap(), "Story ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(f.size) { k -> Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(if (k <= i) Color.White else Color.White.copy(alpha = .35f))) }
@@ -160,14 +159,14 @@ fun ExportSheet(p: Project, exporter: Exporter, toast: (String) -> Unit, onClose
     val many = p.n > 1
     fun run(block: suspend () -> Unit) { if (busy) return; busy = true; scope.launch { try { block() } catch (e: Exception) { toast("That did not work. Try again.") } finally { busy = false } } }
 
-    ModalBottomSheet(onClose, sheetState = state) {
+    ModalBottomSheet(onClose, sheetState = state, containerColor = MaterialTheme.colorScheme.surface, dragHandle = { SheetHandle() }) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text("Export ${p.n} ${if (many) "slides" else "image"}", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(12.dp))
             val s = slides
             if (s == null) Loading("Rendering at full size…")
             else LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(thumbs) { i, b -> Image(b.asImageBitmap(), "Slide ${i + 1}", Modifier.height(140.dp).aspectRatio(p.W / p.H).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
+                itemsIndexed(thumbs) { i, b -> Image(b.asImageBitmap(), "Slide ${i + 1}", Modifier.height(140.dp).aspectRatio(p.W / p.H).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Crop) }
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,20 +177,21 @@ fun ExportSheet(p: Project, exporter: Exporter, toast: (String) -> Unit, onClose
             Spacer(Modifier.height(16.dp))
             val ready = s != null && !busy
             Button({ run { exporter.share(s!!, p.name) } }, Modifier.fillMaxWidth().height(56.dp), enabled = ready) {
-                Icon(Icons.Rounded.Share, null); Spacer(Modifier.width(10.dp)); Text("Share to Instagram or any app")
+                Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(10.dp)); Text("Share to Instagram or any app")
             }
             Spacer(Modifier.height(10.dp))
-            ExportRow(Icons.Rounded.Download, "Save ${if (many) "all slides" else "image"}", "${p.n} ${if (many) "files" else "file"} in Pictures/Kainchi", ready) {
+            ExportRow(Icons.Outlined.Download, "Save ${if (many) "all slides" else "image"}", "${p.n} ${if (many) "files" else "file"} in Pictures/Kainchi", ready) {
                 run { for (x in s!!) exporter.saveToDevice(x); toast("Saved to Pictures/Kainchi") }
             }
             if (many) {
-                ExportRow(Icons.Rounded.FolderZip, "Save as one .zip", "Easy to send, in Download/Kainchi", ready) {
+                ExportRow(Icons.Outlined.FolderZip, "Save as one .zip", "Easy to send, in Download/Kainchi", ready) {
                     run { exporter.saveToDevice(exporter.zip(p, s!!)); toast("Saved to Download/Kainchi") }
                 }
-                ExportRow(Icons.Rounded.Panorama, "Save the full panorama", "One wide image", ready) {
+                ExportRow(Icons.Outlined.Panorama, "Save the full panorama", "One wide image", ready) {
                     run { exporter.saveToDevice(exporter.renderStrip(p, png)); toast("Saved to Pictures/Kainchi") }
                 }
             }
+            Spacer(Modifier.height(6.dp))
             Note("Share opens Instagram with every slide already in order.")
         }
     }
@@ -199,8 +199,9 @@ fun ExportSheet(p: Project, exporter: Exporter, toast: (String) -> Unit, onClose
 
 @Composable
 private fun ExportRow(icon: ImageVector, title: String, sub: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick, Modifier.fillMaxWidth().padding(vertical = 4.dp).height(60.dp), enabled = enabled, shape = RoundedCornerShape(18.dp)) {
-        Icon(icon, null); Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { Text(title); Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(ControlShape).clickable(enabled, onClick = onClick).padding(vertical = 10.dp).alpha(if (enabled) 1f else .4f), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = cs.onSurface); Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleSmall); Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
     }
 }
