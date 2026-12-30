@@ -2,16 +2,31 @@ package app.kainchi.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.text.format.DateUtils
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,279 +40,475 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.kainchi.data.ProjectMeta
+import app.kainchi.data.decodeFile
 import app.kainchi.model.FORMATS
 import app.kainchi.model.TCATS
 import app.kainchi.model.TEMPLATES
+import app.kainchi.model.Template
 import app.kainchi.render.Samples
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The mark: one strip, cut in two. */
 @Composable
 fun BrandMark(size: Dp = 28.dp) {
+    val fill = MaterialTheme.colorScheme.primary
     Canvas(Modifier.size(size)) {
         val u = this.size.width / 24f
         fun poly(vararg p: Float) = Path().apply { moveTo(p[0] * u, p[1] * u); for (i in 2 until p.size step 2) lineTo(p[i] * u, p[i + 1] * u); close() }
-        drawRoundRect(Cut, cornerRadius = androidx.compose.ui.geometry.CornerRadius(6 * u))
-        drawPath(poly(4.5f, 6.5f, 13f, 6.5f, 10f, 15.5f, 4.5f, 15.5f), Color(0xFFFEFEFD))
-        drawPath(poly(14.6f, 8.5f, 19.5f, 8.5f, 19.5f, 17.5f, 11.6f, 17.5f), Color(0xFFFEFEFD))
+        drawRoundRect(fill, cornerRadius = CornerRadius(6 * u))
+        drawPath(poly(4.5f, 6.5f, 13f, 6.5f, 10f, 15.5f, 4.5f, 15.5f), OnAnar)
+        drawPath(poly(14.6f, 8.5f, 19.5f, 8.5f, 19.5f, 17.5f, 11.6f, 17.5f), OnAnar)
     }
 }
 
-/** Marks where the picture is cut: a fine line through it, and a red tick above and below. [at] gives each cut in pixels from the left. */
-fun Modifier.cutMarks(at: (width: Float, height: Float) -> List<Float>) = this.drawBehind {
-    val t = 7.dp.toPx()
-    for (x in at(size.width, size.height)) {
-        drawLine(Cut, Offset(x, -t), Offset(x, 0f), 2.dp.toPx())
-        drawLine(Cut, Offset(x, size.height), Offset(x, size.height + t), 2.dp.toPx())
-    }
-}
+private enum class Page(val label: String, val menu: String, val icon: ImageVector) { HOME("Home", "Home", Ic.home), TEMPLATES("Templates", "Templates", Ic.tpl), TRIPS("Projects", "Your trips", Ic.proj) }
 
-@Composable
-private fun CutLine(modifier: Modifier) { Box(modifier.width(1.dp).background(Color(0xCCFEFEFD))) }
+/** The designs shown first: the new ones, made to be opened at full length. */
+private val SHOWN = TEMPLATES.filter { it.cat != "classic" }
 
 @Composable
 fun HomeScreen(
     projects: List<ProjectMeta>, dynamic: Boolean, onDynamic: (Boolean) -> Unit,
     onNew: (String) -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit,
-    snack: SnackbarHostState,
-    bucket: List<java.io.File> = emptyList(), onBucketPost: (List<java.io.File>) -> Unit = {}, onBucketRemove: (List<java.io.File>) -> Unit = {},
-    onPhotos: (String) -> Unit = {},
+    bucket: List<File> = emptyList(), onBucketPost: (List<File>) -> Unit = {}, onBucketRemove: (List<File>) -> Unit = {},
+    onPhotos: (String) -> Unit = {}, showBucket: Boolean = false, onBucketShown: () -> Unit = {},
 ) {
-    val list = rememberLazyListState()
-    val atTop by remember { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 60 } }
+    val cs = MaterialTheme.colorScheme; val scope = rememberCoroutineScope()
+    var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    var menu by rememberSaveable { mutableStateOf(false) }
+    var newPost by rememberSaveable { mutableStateOf(false) }
+    var bucketOpen by rememberSaveable { mutableStateOf(false) }
+    var credits by rememberSaveable { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf<String?>(null) }
-    var tcat by remember { mutableStateOf("all") }
-    var format by rememberSaveable { mutableStateOf("portrait") }
-    val cs = MaterialTheme.colorScheme
-    // phones lead with the latest project; wide screens lay them out in an even grid
-    val cols = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700) 4 else 2
+    LaunchedEffect(showBucket) { if (showBucket) { bucketOpen = true; onBucketShown() } }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snack) },
-        bottomBar = { Composer(format, { format = it }, expanded = atTop, onPhotos = { onPhotos(format) }, onBlank = { onNew(format) }) },
-        containerColor = cs.surface,
-    ) { pad ->
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding() + 24.dp), modifier = Modifier.fillMaxSize().testTag("home")) {
-            item(key = "top") {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BrandMark(); Spacer(Modifier.width(10.dp))
-                    Text("Kainchi", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton({ menu = true }) { Icon(Icons.Outlined.MoreVert, "More options") }
-                        DropdownMenu(menu, { menu = false }, shape = ControlShape) {
-                            DropdownMenuItem(text = { Text("Match my wallpaper colors") }, onClick = { onDynamic(!dynamic); menu = false },
-                                trailingIcon = { Checkbox(dynamic, null) })
-                        }
-                    }
+    val homeScroll = rememberScrollState(); val wall = rememberLazyStaggeredGridState(); val trips = rememberLazyListState()
+    val flow = rememberPagerState(if (LocalConfiguration.current.screenWidthDp >= 700) 1 else 0) { SHOWN.size }
+    fun go(to: Page) { scope.launch { when (to) { Page.HOME -> homeScroll.animateScrollTo(0); Page.TEMPLATES -> wall.animateScrollToItem(0); Page.TRIPS -> trips.animateScrollToItem(0) } }; page = to }
+
+    BackHandler(page != Page.HOME) { page = Page.HOME }
+    BackHandler(menu) { menu = false }
+
+    val lean by animateFloatAsState(if (menu) 1f else 0f, lively(), label = "lean")
+    BoxWithConstraints(Modifier.fillMaxSize().background(lerp(cs.surface, cs.surfaceContainerHighest, lean.coerceIn(0f, 1f)))) {
+        val wide = maxWidth >= 700.dp; val pad = if (wide) 40.dp else 22.dp; val screenH = maxHeight
+        if (lean > .01f || menu) TiltMenu(dynamic, onDynamic, bucket.size, { menu = false; go(it) }, { menu = false; bucketOpen = true }, { menu = false; credits = true })
+        // the app leans aside to show the menu behind it
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            translationX = lean * (if (wide) 330.dp.toPx() else size.width * .7f); val k = 1 - lean * (if (wide) .12f else .18f); scaleX = k; scaleY = k; rotationZ = -lean * (if (wide) 2f else 3f)
+            shape = RoundedCornerShape(34.dp * lean.coerceIn(0f, 1f)); clip = lean > 0f; shadowElevation = lean.coerceIn(0f, 1f) * 24.dp.toPx(); spotShadowColor = Ink; ambientShadowColor = Ink
+        }.background(cs.surface)) {
+            AnimatedContent(page, Modifier.fillMaxSize(), transitionSpec = {
+                val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                (slideInHorizontally(lively()) { (it * .22f * dir).toInt() } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(260)) { (-it * .18f * dir).toInt() } + fadeOut(tween(200)))
+            }, label = "page") { p ->
+                val bar = @Composable { TopBar(pad) { menu = true } }
+                when (p) {
+                    Page.HOME -> HomePage(projects, bucket, homeScroll, flow, pad, screenH, wide, bar, { newPost = true }, { bucketOpen = true }, { go(Page.TRIPS) }, onTemplate, onOpen)
+                    Page.TEMPLATES -> WallPage(wall, pad, bar, onTemplate)
+                    Page.TRIPS -> TripsPage(projects, trips, pad, wide, bar, onOpen, { askDelete = it }) { newPost = true }
                 }
             }
-            // waiting photos come first, then unfinished work; someone new sees how it works instead
-            if (bucket.isNotEmpty()) item(key = "bucket") { Box(Modifier.animateItem()) { BucketCard(bucket, onBucketPost, onBucketRemove) } }
-            if (projects.isEmpty()) item(key = "welcome") { Welcome() }
-            else {
-                item(key = "projectsHead") { SectionHead("Your projects") }
-                if (cols == 2) item(key = "latest") { ProjectStrip(projects[0], Modifier.padding(horizontal = 20.dp), { onOpen(projects[0].id) }) { askDelete = projects[0].id } }
-                items(projects.drop(if (cols == 2) 1 else 0).chunked(cols), key = { it[0].id }) { row ->
-                    Row(Modifier.animateItem().padding(start = 20.dp, end = 20.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        row.forEach { p -> ProjectStrip(p, Modifier.weight(1f), { onOpen(p.id) }) { askDelete = p.id } }
-                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-            item(key = "tplHead") { SectionHead("Templates", "Tap one to start") }
-            item(key = "tplCats") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(TCATS) { (k, l) -> Chip(l, tcat == k) { tcat = k } }
-                }
-            }
-            item(key = "tpls") {
-                LazyRow(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(TEMPLATES.filter { tcat == "all" || it.cat == tcat }, key = { it.k }) { t ->
-                        val src = remember { MutableInteractionSource() }
-                        Column(Modifier.animateItem().width(256.dp).pressScale(src).clickable(src, null) { onTemplate(t.k) }.semantics(mergeDescendants = true) {}) {
-                            Box(Modifier.height(160.dp).cutMarks { w, _ -> listOf(w / 2) }) {
-                                TemplateThumb(t, "portrait", 2, Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)).border(1.dp, cs.outlineVariant, RoundedCornerShape(4.dp)))
-                                CutLine(Modifier.align(Alignment.Center).height(160.dp))
-                            }
-                            Text(t.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
-                            Text(t.sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                }
-            }
-            if (bucket.isEmpty()) item(key = "bucketHint") { Box(Modifier.animateItem()) { BucketHint() } }
-            item(key = "foot") {
-                Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 28.dp)) {
-                    Text("Your photos never leave your phone.", style = MaterialTheme.typography.bodyMedium)
-                    Text(Samples.CREDIT, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp).widthIn(max = 560.dp))
-                }
-            }
+            FloatingNav(page, ::go, { newPost = true }, Modifier.align(Alignment.BottomCenter))
+            if (menu) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { menu = false }.semantics { contentDescription = "Close menu" })
         }
     }
-    askDelete?.let { id ->
-        AlertDialog(onDismissRequest = { askDelete = null }, title = { Text("Delete this project?") },
-            text = { Text("It will be removed from this device. This can't be undone.") },
-            confirmButton = { Button({ onDelete(id); askDelete = null }, colors = ButtonDefaults.buttonColors(containerColor = cs.error, contentColor = cs.onError)) { Text("Delete") } },
-            dismissButton = { TextButton({ askDelete = null }) { Text("Keep it") } })
+
+    if (newPost) NewPostSheet({ newPost = false }, onNew, onPhotos)
+    if (bucketOpen) BucketSheet(bucket, { bucketOpen = false }, onBucketPost, onBucketRemove)
+    if (credits) BottomSheet({ credits = false }) { close ->
+        Text("Photo credits", style = MaterialTheme.typography.headlineMedium)
+        Text(Samples.CREDIT, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        Button({ close {} }, Modifier.align(Alignment.End), big = true) { Text("Close") }
     }
+    askDelete?.let { id -> AskSheet("Delete this project?", "It will be removed from this device. This can't be undone.", "Delete", "Keep it", { askDelete = null }) { onDelete(id) } }
 }
 
 @Composable
-private fun SectionHead(title: String, sub: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 16.dp), verticalAlignment = Alignment.Bottom) {
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun TopBar(pad: Dp, onMenu: () -> Unit) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = pad, end = 14.dp, top = 8.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Kainchi", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        RoundButton(Ic.menu, "Menu", onClick = onMenu)
     }
 }
 
-/** The whole idea in one picture: a long strip of trip photos, with the cuts marked and the slides numbered. */
+/* ---------------- Home ---------------- */
+
 @Composable
-private fun Welcome() {
-    val strip by produceState<Bitmap?>(null) { value = withContext(Dispatchers.Default) { Samples.stripBitmap(900) } }
+private fun HomePage(
+    projects: List<ProjectMeta>, bucket: List<File>, scroll: ScrollState, flow: PagerState, pad: Dp, screenH: Dp, wide: Boolean, bar: @Composable () -> Unit,
+    onPost: () -> Unit, onBucket: () -> Unit, onTrips: () -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
-    val scroll = rememberScrollState()
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        val h = if (maxWidth > 700.dp) 360.dp else 300.dp; val w = h * .8f
-        Column {
-            Column(Modifier.horizontalScroll(scroll).padding(start = 20.dp, end = 20.dp).semantics { contentDescription = "A strip of trip photos cut into four slides. Swipe to see it all." }) {
-                Box(Modifier.padding(vertical = 8.dp).size(w * 4, h).cutMarks { ww, _ -> (1..3).map { it * ww / 4 } }.background(cs.surfaceContainerHigh)) {
-                    strip?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-                    for (i in 1..3) CutLine(Modifier.padding(start = w * i).height(h))
-                }
-                Row { for (i in 1..4) Text("Slide $i", Modifier.width(w).padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant) }
+    Column(Modifier.fillMaxSize().testTag("home").verticalScroll(scroll).navigationBarsPadding().padding(bottom = 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        bar()
+        Showcase(flow, screenH * .46f, onTemplate)
+        SwapTitle(SHOWN[flow.currentPage].name, Modifier.padding(top = 20.dp))
+        Text("Swipe for more, tap to open", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+        Button(onPost, big = true) { Icon(Ic.plus, null, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("Choose photos") }
+        AnimatedVisibility(bucket.isNotEmpty(), enter = scaleIn(lively(), .8f) + fadeIn() + expandVertically(lively()), exit = fadeOut() + shrinkVertically()) { BucketPill(bucket, onBucket) }
+        if (projects.isNotEmpty()) {
+            SectionHead("Your trips", pad, "See all", onTrips)
+            LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(projects.take(5), key = { it.id }) { p -> TripTile(p, wide, Modifier.animateItem()) { onOpen(p.id) } }
             }
-            Text("One long picture,\ncut into slides", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp))
+        } else {
+            SectionHead("One long picture, cut into slides", pad)
+            LongPicture(pad, if (wide) 300.dp else 230.dp)
             Text("Choose your trip photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp).widthIn(max = 460.dp))
+                modifier = Modifier.align(Alignment.Start).padding(horizontal = pad).padding(top = 14.dp).widthIn(max = 520.dp))
         }
     }
 }
 
-/** Always at hand: pick a shape, then photos. */
+/** The designs as cards in a row. The ones at the sides step back, and each long picture slides along as its card passes. */
 @Composable
-private fun Composer(format: String, onFormat: (String) -> Unit, expanded: Boolean, onPhotos: () -> Unit, onBlank: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(color = cs.surface) {
-        Column {
-            HorizontalDivider(color = cs.outlineVariant)
-            Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 12.dp).align(Alignment.CenterHorizontally).widthIn(max = 560.dp)) {
-                AnimatedVisibility(expanded, enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(160)) + fadeOut(tween(100))) {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        FORMATS.forEach { (k, f) -> ShapeOption(f.w.toFloat() / f.h, f.n, shapeName(k), k == format, Modifier.weight(1f)) { onFormat(k) } }
-                    }
+private fun Showcase(flow: PagerState, h: Dp, onTemplate: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val cw = minOf(maxWidth * .74f, h * 1.02f, 520.dp); val fly = LocalFly.current; val r = with(LocalDensity.current) { 26.dp.toPx() }
+    HorizontalPager(flow, Modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "Designs to start from" }, contentPadding = PaddingValues(horizontal = (maxWidth - cw) / 2), pageSize = PageSize.Fixed(cw), beyondViewportPageCount = 1,
+        flingBehavior = PagerDefaults.flingBehavior(flow, snapAnimationSpec = lively())) { i ->
+        val t = SHOWN[i]; val bmp = design(t); val pad = remember { Pad() }; val src = remember { MutableInteractionSource() }
+        fun off() = i - flow.currentPage - flow.currentPageOffsetFraction
+        fun shift() = (-off()).coerceIn(0f, 1f) * .5f
+        Box(Modifier.graphicsLayer { val d = off(); val k = 1 - minOf(1f, abs(d)) * .13f; translationX = -d * .05f * size.width; scaleX = k; scaleY = k }
+            .pressScale(src, .98f).fillMaxWidth().height(h).onGloballyPositioned { pad.at = it }.clip(RoundedCornerShape(26.dp)).background(hexColor(t.bg.c[0]))
+            .clickable(src, null, role = Role.Button) { pad.flight(bmp, shift(), r)?.let(fly); onTemplate(t.k) }.semantics { contentDescription = "Start with ${t.name}" }) {
+            Picture(bmp) { shift() }
+        }
+    }
+}
+
+/** A name that changes with a small lift out of a blur. */
+@Composable
+private fun SwapTitle(text: String, modifier: Modifier) {
+    val a = remember { Animatable(1f) }; var first by remember { mutableStateOf(true) }
+    LaunchedEffect(text) { if (first) first = false else { a.snapTo(0f); a.animateTo(1f, lively()) } }
+    Text(text, style = MaterialTheme.typography.displayMedium, maxLines = 1, softWrap = false, modifier = modifier.graphicsLayer {
+        val v = a.value; translationY = (1 - v) * 16.dp.toPx(); alpha = (v * 2).coerceIn(0f, 1f)
+        renderEffect = if (Build.VERSION.SDK_INT >= 31 && v < .98f) BlurEffect((1 - v) * 4.dp.toPx() + .1f, (1 - v) * 4.dp.toPx() + .1f) else null
+    })
+}
+
+@Composable
+private fun SectionHead(title: String, pad: Dp, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 34.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f).alignByBaseline())
+        action?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline().clip(Pill).clickable(onClick = onAction).padding(vertical = 12.dp)) }
+    }
+}
+
+/** The whole idea in one picture: a strip of trip photos, with the cuts marked. */
+@Composable
+private fun LongPicture(pad: Dp, h: Dp) {
+    val strip by produceState<Bitmap?>(null) { value = withContext(Dispatchers.Default) { Samples.stripBitmap(700) } }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = pad).semantics { contentDescription = "Trip photos laid side by side on one strip, cut into four slides" }) {
+        Canvas(Modifier.size(h * 3.2f, h).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+            strip?.let { strip(it, 0f) }
+            for (i in 1..3) drawLine(Color(0xF2FFFAF8), Offset(size.width * i / 4, 0f), Offset(size.width * i / 4, size.height), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
+        }
+    }
+}
+
+@Composable
+private fun TripTile(p: ProjectMeta, wide: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+    val bmp = cover(p); val pad = remember { Pad() }; val fly = LocalFly.current; val r = with(LocalDensity.current) { 14.dp.toPx() }; val src = remember { MutableInteractionSource() }; val drift = drift(36_000)
+    Column(modifier.width(if (wide) 290.dp else 216.dp).pressScale(src).clickable(src, null) { pad.flight(bmp, drift.value, r)?.let(fly); onOpen() }) {
+        Box(Modifier.fillMaxWidth().height(if (wide) 230.dp else 180.dp).onGloballyPositioned { pad.at = it }.clip(ThumbShape).background(MaterialTheme.colorScheme.surfaceContainer)) { Picture(bmp) { drift.value } }
+        Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        Text(meta(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/* ---------------- Templates ---------------- */
+
+@Composable
+private fun WallPage(state: LazyStaggeredGridState, pad: Dp, bar: @Composable () -> Unit, onTemplate: (String) -> Unit) {
+    var cat by rememberSaveable { mutableStateOf("all") }
+    val list = remember(cat) { TEMPLATES.filter { cat == "all" || it.cat == cat } }
+    LazyVerticalStaggeredGrid(StaggeredGridCells.Adaptive(168.dp), Modifier.fillMaxSize().testTag("templates"), state, contentPadding = PaddingValues(start = pad - 7.dp, end = pad - 7.dp, bottom = 130.dp)) {
+        item(span = StaggeredGridItemSpan.FullLine) {
+            Column(Modifier.bleed(pad - 7.dp)) {
+                bar()
+                Text("Templates", style = MaterialTheme.typography.displayLarge, modifier = Modifier.padding(start = pad, top = 4.dp, bottom = 16.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 18.dp)) {
+                    items(TCATS) { (k, l) -> Chip(l, cat == k, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface) { cat = k } }
                 }
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onBlank, Modifier.height(52.dp)) { Text("Start blank") }
-                    Button(onPhotos, Modifier.weight(1f).height(52.dp)) { Text("Choose photos", style = MaterialTheme.typography.titleMedium) }
+            }
+        }
+        itemsIndexed(list, key = { _, t -> cat + t.k }) { i, t -> WallTile(t, listOf(1.32f, .98f, 1.15f)[i % 3], Modifier.padding(horizontal = 7.dp).padding(bottom = 18.dp).arrive(i, cat)) { onTemplate(t.k) } }
+    }
+}
+
+@Composable
+private fun WallTile(t: Template, tall: Float, modifier: Modifier, onOpen: () -> Unit) {
+    val bmp = design(t); val pad = remember { Pad() }; val fly = LocalFly.current; val r = with(LocalDensity.current) { 14.dp.toPx() }; val src = remember { MutableInteractionSource() }; val drift = drift(48_000)
+    Column(modifier.pressScale(src).clickable(src, null, role = Role.Button) { pad.flight(bmp, drift.value, r)?.let(fly); onOpen() }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1 / tall).onGloballyPositioned { pad.at = it }.clip(ThumbShape).background(hexColor(t.bg.c[0]))
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .06f), ThumbShape)) { Picture(bmp) { drift.value } }
+        Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+/** Reaches [by] past the edges it was given, so a row can scroll off the side of the screen. */
+private fun Modifier.bleed(by: Dp) = layout { m, c ->
+    val e = by.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + e * 2, maxWidth = c.maxWidth + e * 2))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
+/* ---------------- Your trips ---------------- */
+
+@Composable
+private fun TripsPage(projects: List<ProjectMeta>, state: LazyListState, pad: Dp, wide: Boolean, bar: @Composable () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onPost: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    LazyColumn(Modifier.fillMaxSize().testTag("trips"), state, contentPadding = PaddingValues(bottom = 130.dp)) {
+        item(key = "top") { bar(); Text("Your trips", style = MaterialTheme.typography.displayLarge, modifier = Modifier.padding(start = pad, top = 4.dp, bottom = 16.dp)) }
+        if (projects.isEmpty()) item(key = "none") {
+            Column(Modifier.padding(horizontal = pad)) {
+                Text("Nothing here yet. Your posts are kept here, each at its full length.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 20.dp))
+                Button(onPost, big = true) { Text("Choose photos") }
+            }
+        }
+        itemsIndexed(projects, key = { _, p -> p.id }) { i, p ->
+            val bmp = cover(p); val from = remember { Pad() }; val fly = LocalFly.current; val r = with(LocalDensity.current) { 14.dp.toPx() }; val src = remember { MutableInteractionSource() }
+            val h = if (wide) 260.dp else 196.dp; val f = FORMATS[p.format] ?: FORMATS.getValue("portrait")
+            Column(Modifier.animateItem().arrive(i).padding(bottom = 26.dp)) {
+                Row(Modifier.padding(start = pad, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(p.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
+                        Text(meta(p), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.alignByBaseline())
+                    }
+                    RoundButton(Ic.trash, "Delete ${p.name}", tint = cs.onSurfaceVariant) { onDelete(p.id) }
+                }
+                // the whole strip, to slide through without opening it
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = pad)) {
+                    val ratio = bmp?.let { it.width.toFloat() / it.height } ?: (f.w.toFloat() / f.h * p.n)
+                    Box(Modifier.pressScale(src, .985f).size(h * ratio, h).onGloballyPositioned { from.at = it }.clip(ThumbShape).background(cs.surfaceContainer)
+                        .clickable(src, null, role = Role.Button) { from.flight(bmp, 0f, r)?.let(fly); onOpen(p.id) }.semantics { contentDescription = "Open ${p.name}" }) { Picture(bmp) { 0f } }
                 }
             }
         }
     }
 }
+
+/* ---------------- Shared pictures ---------------- */
+
+/** A long picture seen through its window. It fades in once it is ready. */
+@Composable
+private fun Picture(bmp: Bitmap?, shift: () -> Float) {
+    val a = remember(bmp == null) { Animatable(if (bmp == null) 0f else .01f) }
+    LaunchedEffect(bmp == null) { if (bmp != null) a.animateTo(1f, tween(300)) }
+    if (bmp != null) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a.value }) { strip(bmp, shift()) }
+}
+
+/** A slow back and forth, for long pictures in small windows. */
+@Composable
+private fun drift(ms: Int): State<Float> =
+    if (LocalContext.current.let { android.provider.Settings.Global.getFloat(it.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) } == 0f) remember { mutableFloatStateOf(0f) }
+    else rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(ms, easing = EaseInOut), RepeatMode.Reverse), label = "drift")
+
+@Composable
+private fun design(t: Template): Bitmap? {
+    var b by remember(t.k) { mutableStateOf(Thumbs.cached(t)) }
+    LaunchedEffect(t.k) { if (b == null) b = Thumbs.get(t) }
+    return b
+}
+
+@Composable
+private fun cover(p: ProjectMeta): Bitmap? {
+    var b by remember(p.id) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(p.thumb?.path, p.updated) { b = p.thumb?.let { f -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(f.path) } } ?: b }
+    return b
+}
+
+private fun meta(p: ProjectMeta) = "${p.n} ${if (p.n > 1) "slides" else "slide"}, ${ago(p.updated)}"
+private fun ago(t: Long): String { val m = (System.currentTimeMillis() - t) / 60_000
+    return when { m < 1 -> "just now"; m < 60 -> "$m min ago"; m < 1440 -> "${m / 60} h ago"; else -> java.time.format.DateTimeFormatter.ofPattern("d MMMM").format(java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault())) } }
+
+/* ---------------- Moving around ---------------- */
+
+/** The floating bar. The open page grows a label, and the dark pill glides to it. */
+@Composable
+private fun FloatingNav(page: Page, onGo: (Page) -> Unit, onNew: () -> Unit, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val up = remember { Animatable(1f) }; LaunchedEffect(Unit) { up.animateTo(0f, lively()) }
+    val at by animateFloatAsState(page.ordinal.toFloat(), lively(), label = "nav")
+    val spots = remember { mutableStateListOf(*Array(Page.entries.size) { Offset.Zero }) } // left edge and width of each button
+    Row(modifier.navigationBarsPadding().padding(bottom = 18.dp).graphicsLayer { translationY = up.value * 110.dp.toPx() }
+        .shadow(14.dp, Pill, ambientColor = Ink, spotColor = Ink).background(cs.surfaceContainerHighest, Pill).padding(6.dp)
+        .drawBehind {
+            val i = floor(at).toInt().coerceIn(0, spots.size - 2); val f = at - i; val a = spots[i]; val b = spots[i + 1]
+            val x = a.x + (b.x - a.x) * f; val r = a.x + a.y + (b.x + b.y - a.x - a.y) * f
+            drawRoundRect(cs.onSurface, Offset(x, 0f), Size(maxOf(0f, r - x), size.height), CornerRadius(size.height / 2))
+        }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Page.entries.forEach { p ->
+            val on = p == page; val ink by animateColorAsState(if (on) cs.surface else cs.onSurface, label = "nav ink"); val src = remember { MutableInteractionSource() }
+            Row(Modifier.onGloballyPositioned { spots[p.ordinal] = Offset(it.positionInParent().x, it.size.width.toFloat()) }
+                .height(50.dp).clip(Pill).selectable(on, src, null, role = Role.Tab) { onGo(p) }.semantics { contentDescription = p.label }.pressScale(src, .92f).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(p.icon, null, Modifier.size(22.dp), tint = ink)
+                AnimatedVisibility(on, enter = expandHorizontally(lively(), Alignment.Start) + fadeIn(tween(200)), exit = shrinkHorizontally(lively(), Alignment.Start) + fadeOut(tween(100))) {
+                    Text(p.label, Modifier.padding(start = 8.dp).clearAndSetSemantics { }, style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        val src = remember { MutableInteractionSource() }
+        Box(Modifier.padding(start = 4.dp).pressScale(src, .9f).size(50.dp).clip(CircleShape).background(cs.primary).clickable(src, ripple(), role = Role.Button, onClick = onNew), contentAlignment = Alignment.Center) {
+            Icon(Ic.plus, "New post", Modifier.size(22.dp), tint = cs.onPrimary)
+        }
+    }
+}
+
+@Composable
+private fun TiltMenu(dynamic: Boolean, onDynamic: (Boolean) -> Unit, waiting: Int, onGo: (Page) -> Unit, onBucket: () -> Unit, onCredits: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxHeight().fillMaxWidth(.7f).widthIn(max = 360.dp).systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 10.dp), verticalArrangement = Arrangement.Center) {
+        Spacer(Modifier.height(40.dp))
+        Page.entries.forEachIndexed { i, p ->
+            Box(Modifier.arrive(i).fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).clickable { onGo(p) }, contentAlignment = Alignment.CenterStart) { Text(p.menu, style = MaterialTheme.typography.headlineLarge) }
+        }
+        Spacer(Modifier.height(20.dp))
+        MenuRow(3, "Photo bucket", if (waiting > 0) "$waiting waiting" else "Empty", onBucket)
+        MenuRow(4, "Photo credits", null, onCredits)
+        if (Build.VERSION.SDK_INT >= 31) Row(Modifier.arrive(5).fillMaxWidth().heightIn(min = 50.dp).toggleable(dynamic, role = Role.Switch, onValueChange = onDynamic), verticalAlignment = Alignment.CenterVertically) {
+            Text("Match my wallpaper", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Switch(dynamic, null, Modifier.padding(horizontal = 8.dp))
+        }
+        Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun MenuRow(i: Int, label: String, note: String?, onClick: () -> Unit) {
+    Row(Modifier.arrive(i).fillMaxWidth().heightIn(min = 50.dp).clip(ControlShape).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 14.dp)) }
+    }
+}
+
+/* ---------------- New post ---------------- */
 
 /** Short names, so all five fit on a small phone. */
 fun shapeName(k: String) = when (k) { "post" -> "Single"; "wide" -> "Wide"; else -> FORMATS.getValue(k).label }
 
+/** Pick a shape, then photos. */
+@Composable
+private fun NewPostSheet(onDismiss: () -> Unit, onNew: (String) -> Unit, onPhotos: (String) -> Unit) {
+    var format by rememberSaveable { mutableStateOf("portrait") }
+    BottomSheet(onDismiss) { close ->
+        Text("New post", style = MaterialTheme.typography.displaySmall)
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FORMATS.forEach { (k, f) -> ShapeOption(f.w.toFloat() / f.h, f.n, shapeName(k), k == format, Modifier.weight(1f)) { format = k } }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuietButton({ close { onNew(format) } }, big = true) { Text("Start blank") }
+            Button({ close { onPhotos(format) } }, Modifier.weight(1f), big = true) { Text("Choose photos") }
+        }
+        Text("Your photos never leave your phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
+    }
+}
+
 @Composable
 private fun ShapeOption(ratio: Float, n: Int, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val ink by animateColorAsState(if (on) cs.onSurface else cs.onSurfaceVariant, tween(120), label = "ink")
-    val bg by animateColorAsState(if (on) cs.surfaceContainerHighest else Color.Transparent, tween(120), label = "shape")
-    Column(modifier.clip(ControlShape).background(bg).selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val cs = MaterialTheme.colorScheme; val src = remember { MutableInteractionSource() }
+    val ink by animateColorAsState(if (on) cs.onSurface else cs.onSurfaceVariant, label = "ink")
+    val bg by animateColorAsState(if (on) cs.surfaceContainerHighest else Color.Transparent, label = "shape")
+    Column(modifier.pressScale(src).clip(ControlShape).background(bg).selectable(on, src, null, role = Role.RadioButton, onClick = onClick).padding(top = 13.dp, bottom = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.size(40.dp, 28.dp)) {
             val s = 1.5.dp.toPx(); val h = minOf(size.height - s, (size.width * (if (n > 1) .8f else 1f)) / ratio); val w = h * ratio
             val x = (size.width - w - (if (n > 1) 5.dp.toPx() else 0f)) / 2; val y = (size.height - h) / 2
             // the next slide peeks out on carousels
             if (n > 1) { val e = x + w + 5.dp.toPx(); drawLine(ink, Offset(x + w, y), Offset(e, y), s); drawLine(ink, Offset(x + w, y + h), Offset(e, y + h), s) }
-            drawRect(ink, Offset(x, y), androidx.compose.ui.geometry.Size(w, h), style = androidx.compose.ui.graphics.drawscope.Stroke(s))
+            drawRect(ink, Offset(x, y), Size(w, h), style = Stroke(s))
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 5.dp))
-    }
-}
-
-/** A project, shown as the strip it is. */
-@Composable
-private fun ProjectStrip(p: ProjectMeta, modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit) {
-    var thumb by remember(p.thumb?.path, p.updated) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(p.thumb?.path, p.updated) { thumb = p.thumb?.let { f -> withContext(Dispatchers.IO) { BitmapFactory.decodeFile(f.path) } } }
-    val src = remember { MutableInteractionSource() }
-    val cs = MaterialTheme.colorScheme
-    val f = FORMATS[p.format] ?: FORMATS.getValue("portrait"); val slide = f.w.toFloat() / f.h
-    Column(modifier.pressScale(src).clickable(src, null, onClick = onOpen)) {
-        // the picture is fitted by height from the left, so a cut sits one slide in; taller sizes fill the width instead
-        Box(Modifier.fillMaxWidth().aspectRatio(1.6f).cutMarks { w, h ->
-            val x = if (p.n < 2) 0f else if (slide * 2 < w / h) w / 2 else slide * h
-            if (x > 0f && x < w - 1) listOf(x) else emptyList()
-        }.clip(RoundedCornerShape(4.dp)).background(cs.surfaceContainerHigh)) {
-            thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterStart) }
-        }
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text("${p.n} ${if (p.n > 1) "slides" else "slide"}, ${DateUtils.getRelativeTimeSpanString(p.updated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-            IconButton(onDelete) { Icon(Icons.Outlined.DeleteOutline, "Delete project", tint = cs.onSurfaceVariant) }
-        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 7.dp))
     }
 }

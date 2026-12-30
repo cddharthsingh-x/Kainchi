@@ -1,33 +1,25 @@
 package app.kainchi.ui
 
-import androidx.compose.ui.semantics.contentDescription
-
-import androidx.compose.ui.semantics.semantics
-
-import androidx.compose.ui.graphics.graphicsLayer
-
-import androidx.compose.ui.input.pointer.positionChange
-
-import androidx.compose.foundation.gestures.awaitFirstDown
-
-import androidx.compose.foundation.gestures.awaitEachGesture
-
-import androidx.compose.ui.input.pointer.pointerInput
-
-import androidx.compose.ui.layout.positionInRoot
-
-import androidx.compose.ui.layout.onGloballyPositioned
-
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -37,37 +29,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Crop
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Flip
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Panorama
-import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.FlipToFront
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.outlined.Wallpaper
-import androidx.compose.material.icons.outlined.ZoomOutMap
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -77,34 +50,62 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kainchi.editor.Editor
 import app.kainchi.model.ADJ
 import app.kainchi.model.DOODLES
 import app.kainchi.model.DOODLE_ICON_FILL
-import app.kainchi.model.El
+import app.kainchi.model.EDGES
 import app.kainchi.model.EMOJI
+import app.kainchi.model.El
+import app.kainchi.model.FGROUPS
 import app.kainchi.model.FILTERS
 import app.kainchi.model.FONTS
 import app.kainchi.model.FORMATS
+import app.kainchi.model.FRAMES
+import app.kainchi.model.FRAME_COLOR
 import app.kainchi.model.L1
 import app.kainchi.model.L1N
 import app.kainchi.model.LS
@@ -115,21 +116,25 @@ import app.kainchi.model.Rects
 import app.kainchi.model.TCATS
 import app.kainchi.model.TEMPLATES
 import app.kainchi.model.TEXT_PRESETS
-import app.kainchi.model.EDGES
-import app.kainchi.model.FRAMES
-import app.kainchi.model.FRAME_COLOR
+import app.kainchi.model.TRANS
+import app.kainchi.model.TSTYLE
+import app.kainchi.model.Template
 import app.kainchi.model.dress
 import app.kainchi.model.frameEl
 import app.kainchi.model.frameKey
 import app.kainchi.model.framed
-import app.kainchi.model.TRANS
-import app.kainchi.model.TSTYLE
+import app.kainchi.render.Images
+import app.kainchi.render.Ph
 import app.kainchi.render.Render
+import app.kainchi.render.Samples
 import app.kainchi.render.parseColor
-import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /* ---------------- Shared bits ---------------- */
 
@@ -143,7 +148,7 @@ fun PanelTitle(title: String, actions: @Composable () -> Unit = {}) {
 
 /** Lays out [count] items in as many columns of at least [min] width as fit. */
 @Composable
-fun Grid(count: Int, min: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.unit.Dp = 8.dp, item: @Composable (Int, Modifier) -> Unit) {
+fun Grid(count: Int, min: Dp, gap: Dp = 8.dp, item: @Composable (Int, Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val cols = maxOf(1, ((maxWidth + gap) / (min + gap)).toInt())
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -156,22 +161,22 @@ fun Grid(count: Int, min: androidx.compose.ui.unit.Dp, gap: androidx.compose.ui.
 
 @Composable
 fun PickCard(modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
-    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val bg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer, label = "card")
+    val src = remember { MutableInteractionSource() }
+    val bg by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.primary else LocalQuiet.current, label = "card")
     Surface(
         onClick = onClick, modifier = modifier.pressScale(src), shape = ControlShape,
-        color = bg, border = if (on) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null, interactionSource = src,
+        color = bg, contentColor = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, interactionSource = src,
     ) { content() }
 }
 
 @Composable
 private fun LayoutDiagram(rects: Rects, n: Int, modifier: Modifier = Modifier) {
-    val acc = MaterialTheme.colorScheme.onSurfaceVariant; val base = MaterialTheme.colorScheme.surface; val line = Cut
-    Canvas(modifier.aspectRatio(n.toFloat()).clip(RoundedCornerShape(3.dp)).background(base)) {
+    val acc = MaterialTheme.colorScheme.onSurfaceVariant; val base = MaterialTheme.colorScheme.surfaceContainer; val line = MaterialTheme.colorScheme.primary
+    Canvas(modifier.aspectRatio(n.toFloat()).clip(RoundedCornerShape(6.dp)).background(base)) {
         val s = size.height
         val gap = 1.25.dp.toPx()
         for (r in rects) drawRect(acc, androidx.compose.ui.geometry.Offset(r[0] * s + gap, r[1] * s + gap), androidx.compose.ui.geometry.Size(r[2] * s - 2 * gap, r[3] * s - 2 * gap))
-        for (i in 1 until n) drawLine(line, androidx.compose.ui.geometry.Offset(i * s, 0f), androidx.compose.ui.geometry.Offset(i * s, s), 1.25.dp.toPx())
+        for (i in 1 until n) drawLine(line, androidx.compose.ui.geometry.Offset(i * s, 0f), androidx.compose.ui.geometry.Offset(i * s, s), 1.25.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
     }
 }
 
@@ -213,22 +218,22 @@ private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
     ed.tick
     val photos = ed.trayPhotos()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ onPick(null) }) { Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Add photos") }
-        OutlinedButton({ onPick("pano") }) { Icon(Icons.Outlined.Panorama, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Panorama") }
+        Button({ onPick(null) }) { Text("Add photos") }
+        QuietButton({ onPick("pano") }) { Text("Panorama") }
     }
     BucketRow(ed)
     if (photos.isEmpty()) {
         Note("Add all the photos you want to post. They wait here until you place them.")
     } else {
         SectionLabel(if (photos.size == 1) "1 photo in this project" else "${photos.size} photos in this project")
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
             items(photos.size, key = { photos[it] }) { i -> TrayThumb(ed, photos[i], Modifier.animateItem()) }
         }
         Note("Tap a photo to place it, or drag it exactly where you want it.")
         val empty = ed.emptyFrames(); val unused = photos.count { ed.uses(it) == 0 }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (empty > 0 && unused > 0) FilledTonalButton(ed::fillEmptyFrames) { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Fill $empty empty ${if (empty == 1) "frame" else "frames"}") }
-            if (unused > 0) TextButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
+            if (empty > 0 && unused > 0) QuietButton(ed::fillEmptyFrames) { Text("Fill $empty empty ${if (empty == 1) "frame" else "frames"}") }
+            if (unused > 0) QuietButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
         }
     }
 }
@@ -241,7 +246,7 @@ private fun TrayThumb(ed: Editor, id: String, modifier: Modifier = Modifier) {
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val used = ed.uses(id)
-    val lifted by androidx.compose.animation.core.animateFloatAsState(if (ed.trayDrag == id) .35f else 1f, label = "lift")
+    val lifted by animateFloatAsState(if (ed.trayDrag == id) .35f else 1f, label = "lift")
     Box(modifier.size(78.dp)
         .onGloballyPositioned { origin = it.positionInRoot() }
         .graphicsLayer { alpha = lifted }
@@ -282,7 +287,7 @@ private fun TrayThumb(ed: Editor, id: String, modifier: Modifier = Modifier) {
             bmp?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         if (used > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-            if (used == 1) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            if (used == 1) Icon(Ic.check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary)
             else Text("$used", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
         }
     }
@@ -295,7 +300,7 @@ fun TransPreview(k: String, modifier: Modifier = Modifier) {
         drawIntoCanvas { c ->
             val n = c.nativeCanvas; val s = size.height / 700f; val st = TSTYLE.getValue(k)
             listOf("volcano", "salt").forEachIndexed { i, name ->
-                val b = app.kainchi.render.Samples.small(name) ?: return@forEachIndexed
+                val b = Samples.small(name) ?: return@forEachIndexed
                 val w = (b.height * (size.width / 2) / size.height).toInt().coerceAtMost(b.width); val x = (b.width - w) / 2
                 n.drawBitmap(b, android.graphics.Rect(x, 0, x + w, b.height), android.graphics.RectF(i * size.width / 2, 0f, (i + 1) * size.width / 2, size.height), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
             }
@@ -322,14 +327,14 @@ private fun TransPanel(ed: Editor) {
         }
     }
     if (cur != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-        FilledTonalButton(ed::retearAll) { Icon(Icons.Outlined.Shuffle, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Tear again") }
-        OutlinedButton(ed::removeTrans) { Text("Remove") }
+        QuietButton(ed::retearAll) { Text("Tear again") }
+        QuietButton(ed::removeTrans) { Text("Remove") }
     }
     SectionLabel("One tear, anywhere")
     Note("Adds one strip to slide ${ed.curSlide() + 1}. Drag, turn or stretch it.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
         listOf("h" to "Across", "v" to "Down", "d" to "Diagonal").forEach { (k, l) ->
-            FilledTonalButton({ ed.addTear(k) }) { TearIcon(k, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(l) }
+            QuietButton({ ed.addTear(k) }) { TearIcon(k, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(l) }
         }
     }
     SectionLabel("Photo edges")
@@ -350,45 +355,55 @@ private fun TearIcon(dir: String, modifier: Modifier) {
     }
 }
 
-/** A frame from the gallery around a sample photo. */
-@Composable
-private fun FramePreview(key: String, modifier: Modifier) {
-    val e = remember(key) { frameEl(0f, 0f, 360f, 440f).apply { seed = 9; dress(key); if (key == "line") bw = 14f } }
-    Canvas(modifier) {
-        drawIntoCanvas { c ->
-            val n = c.nativeCanvas; val s = min(size.width / 440f, size.height / 520f)
-            n.save(); n.translate(size.width / 2, size.height / 2); n.scale(s, s); n.translate(-(e.x + e.w / 2), -(e.y + e.h / 2))
-            Render.drawEl(n, e, app.kainchi.render.Ph.SAMPLE, app.kainchi.render.Images { null })
-            n.restore()
-        }
-    }
+/** The photo frames are tried on: the selected one, else any photo in the project, else a sample. */
+private fun Editor.tryOn(): El = El().apply {
+    val own = selEl()?.takeIf { isPhoto(it) && it.src != null } ?: p.els.firstOrNull { isPhoto(it) && it.src != null }
+    if (own != null) { src = own.src; fp = own.fp; fx = own.fx } else demo = selEl()?.demo ?: "palace"
 }
 
+/** Frame [key] around the person's own photo. */
 @Composable
-private fun FrameCard(index: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val f = FRAMES[index]
-    PickCard(modifier, on = on, onClick = onClick) {
-        Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().aspectRatio(.85f).clip(RoundedCornerShape(6.dp)).background(Color(0xFFC3C5C0))) { FramePreview(f.key, Modifier.fillMaxSize()) }
-            Text(f.label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 5.dp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-        }
+private fun FramePreview(key: String, on: El, images: Images, modifier: Modifier) {
+    val e = remember(key, on.src, on.demo, on.fp, on.fx) {
+        frameEl(30f, 30f, 360f, 440f).apply { seed = 9; dress(key); seed = 9; y = (504 - h) / 2; if (key == "line") { bw = 14f; x += 7; w -= 14 }; src = on.src; demo = on.demo; fp = on.fp; fx = on.fx }
     }
+    Canvas(modifier) { drawIntoCanvas { c -> val n = c.nativeCanvas; n.save(); val s = size.width / 420f; n.scale(s, s); Render.drawEl(n, e, Ph.SAMPLE, images); n.restore() } }
 }
 
 @Composable
 private fun FramePanel(ed: Editor) {
     ed.tick
-    Note("Tap a frame to add it. To frame a photo you have placed, select it first.")
-    Spacer(Modifier.height(8.dp))
-    Grid(FRAMES.size, 84.dp) { i, m -> FrameCard(i, false, m) { ed.applyFrame(FRAMES[i].key) } }
+    val cs = MaterialTheme.colorScheme; val e = ed.selEl(); val now = e?.frameKey(); val on = ed.tryOn(); val row = rememberLazyListState(); val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    LaunchedEffect(e?.id) { val i = FRAMES.indexOfFirst { it.key == now }; if (i > 1) row.scrollToItem(i, with(density) { -110.dp.roundToPx() }) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { FGROUPS.forEach { g -> Chip(g, false) { scope.launch { row.animateScrollToItem(FRAMES.indexOfFirst { it.group == g }) } } } }
+    LazyRow(Modifier.fillMaxWidth().testTag("frames"), row, contentPadding = PaddingValues(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(FRAMES, key = { it.key }) { f ->
+            val picked = f.key == now; val src = remember { MutableInteractionSource() }
+            val k by animateFloatAsState(if (picked) 1.07f else 1f, lively(), label = "worn"); val bg by animateColorAsState(if (picked) cs.primary else cs.primary.copy(alpha = 0f), label = "worn label")
+            Column(Modifier.width(92.dp).pressScale(src).selectable(picked, src, null, role = Role.Button) { ed.applyFrame(f.key) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                FramePreview(f.key, on, ed.images, Modifier.fillMaxWidth().aspectRatio(210f / 252).graphicsLayer { scaleX = k; scaleY = k })
+                Text(f.label, style = MaterialTheme.typography.labelMedium, color = if (picked) cs.onPrimary else cs.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 5.dp).background(bg, Pill).padding(horizontal = 9.dp, vertical = 4.dp))
+            }
+        }
+    }
+    if (e == null) Note("Tap a photo on the canvas first, then try frames on it.") else FrameOptions(ed, e)
+}
+
+@Composable
+private fun FrameOptions(ed: Editor, e: El) {
+    if (!e.framed) return
+    if (e.frame != "polaroid") LabeledSlider("Frame width", e.ft, .4f..2.2f, .01f, { ed.edit(true) { e.ft = it } }, ed::commit)
+    SectionLabel("Frame color")
+    Swatches(e.fc ?: FRAME_COLOR[e.frame]) { c -> ed.edit { e.fc = c } }
 }
 
 @Composable
 private fun CutPanel(ed: Editor, e: El) {
     ed.tick
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (e.cut?.pop == false) ActionButton("Bring background back", Icons.Outlined.Wallpaper, primary = true) { ed.bringBackground() }
-        ActionButton("Flip", Icons.Outlined.Flip) { ed.edit { e.flip = !e.flip } }
+        if (e.cut?.pop == false) ActionButton("Bring background back", null, primary = true) { ed.bringBackground() }
+        ActionButton("Flip", Ic.flip) { ed.edit { e.flip = !e.flip } }
     }
     LabeledSlider("Outline", e.bw, 0f..60f, 1f, { ed.edit(true) { e.bw = it } }, ed::commit)
     if (e.bw > 0) Swatches(e.bc) { c -> ed.edit { e.bc = c ?: "#ffffff" } }
@@ -408,8 +423,8 @@ private fun TransElPanel(ed: Editor, e: El) {
     LabeledSlider("Roughness", e.amp, 4f..90f, 1f, { ed.edit(true) { e.amp = it } }, ed::commit)
     SwitchRow("Shadow", e.shadow) { ed.edit { e.shadow = it } }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionButton("Tear again", Icons.Outlined.Shuffle) { ed.edit { e.seed = Random.nextInt(10000) } }
-        if (!e.free) ActionButton("Use on every edge", Icons.Outlined.AutoAwesome) { ed.transEverywhere() }
+        ActionButton("Tear again", null) { ed.edit { e.seed = Random.nextInt(10000) } }
+        if (!e.free) ActionButton("Use on every edge", null) { ed.transEverywhere() }
     }
 }
 
@@ -498,7 +513,7 @@ private fun BgPanel(ed: Editor, onPick: (String?) -> Unit) {
         LabeledSlider("Angle", b.angle, 0f..360f, 5f, { ed.edit(true) { b.angle = it } }, ed::commit)
         Choice(listOf(2 to "2 colors", 3 to "3 colors", 4 to "4 colors"), b.stops ?: 3, { v -> ed.edit { b.stops = v } }, Modifier.fillMaxWidth())
     }
-    if (b.type == "aurora") FilledTonalButton({ ed.edit { b.seed = Random.nextInt(10000) } }, Modifier.padding(top = 8.dp)) { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("New blend") }
+    if (b.type == "aurora") QuietButton({ ed.edit { b.seed = Random.nextInt(10000) } }, Modifier.padding(top = 8.dp)) { Text("New blend") }
     SectionLabel("Palettes")
     Grid(PALETTES.size, 64.dp) { i, m ->
         Box(m.height(44.dp).clip(ControlShape).background(Brush.horizontalGradient(PALETTES[i].map { hexColor(it) }))
@@ -518,14 +533,12 @@ private fun TemplatePanel(ed: Editor) {
     Chips { TCATS.forEach { (k, l) -> Chip(l, ed.tcat == k) { ed.tcat = k } } }
     Spacer(Modifier.height(10.dp))
     val list = TEMPLATES.filter { ed.tcat == "all" || it.cat == ed.tcat }
-    Grid(list.size, 150.dp, 10.dp) { i, m ->
-        val t = list[i]
-        PickCard(m, onClick = { ed.applyTemplate(t.k) }) {
-            Column(Modifier.padding(8.dp)) {
-                TemplateThumb(t, ed.p.format, ed.p.n, Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(6.dp)))
-                Text(t.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
-                Text(t.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
+    Grid(list.size, 140.dp, 12.dp) { i, m ->
+        val t = list[i]; val src = remember { MutableInteractionSource() }
+        Column(m.pressScale(src).clickable(src, null, role = Role.Button) { ed.applyTemplate(t.k) }.padding(bottom = 6.dp)) {
+            TemplateThumb(t, ed.p.format, ed.p.n, Modifier.fillMaxWidth().aspectRatio(1.6f).clip(ThumbShape))
+            Text(t.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 9.dp), maxLines = 1)
+            Text(t.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
     Note("Templates use your current size and slide count. Add a slide later and the design continues onto it.")
@@ -533,10 +546,10 @@ private fun TemplatePanel(ed: Editor) {
 
 @Composable
 fun TemplateThumb(t: app.kainchi.model.Template, format: String, n: Int, modifier: Modifier) {
-    var img by remember(t.k, format, n) { mutableStateOf(Thumbs.cached(t, format, n)) }
-    LaunchedEffect(t.k, format, n) { if (img == null) img = Thumbs.get(t, format, n) }
+    var img by remember(t.k, format, n) { mutableStateOf(Thumbs.cached(t, format, n, Thumbs.SMALL)) }
+    LaunchedEffect(t.k, format, n) { if (img == null) img = Thumbs.get(t, format, n, Thumbs.SMALL) }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-        androidx.compose.animation.AnimatedVisibility(img != null, Modifier.matchParentSize(), enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260))) {
+        androidx.compose.animation.AnimatedVisibility(img != null, Modifier.matchParentSize(), enter = androidx.compose.animation.fadeIn(tween(260))) {
             img?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, alignment = Alignment.CenterStart, modifier = Modifier.fillMaxSize()) }
         }
     }
@@ -550,32 +563,32 @@ private fun CanvasPanel(ed: Editor) {
     Chips { FORMATS.filter { it.key != "post" }.forEach { (k, f) -> Chip("${shapeName(k)} ${f.sub.split(' ')[0]}", p.format == k) { ed.changeFormat(k) } } }
     SectionLabel("Slides")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = CircleShape, color = LocalQuiet.current) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ ed.setN(p.n - 1) }, enabled = p.n > 1) { Icon(Icons.Outlined.Remove, "Fewer slides") }
-                Text("${p.n}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(32.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                IconButton({ ed.setN(p.n + 1) }, enabled = p.n < 20) { Icon(Icons.Outlined.Add, "More slides") }
+                RoundButton(Ic.minus, "Fewer slides", enabled = p.n > 1) { ed.setN(p.n - 1) }
+                Text("${p.n}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(32.dp), textAlign = TextAlign.Center)
+                RoundButton(Ic.plus, "More slides", enabled = p.n < 20) { ed.setN(p.n + 1) }
             }
         }
-        FilledTonalButton({ ed.insertSlide(ed.curSlide() + 1) }) { Text("Insert after ${ed.curSlide() + 1}") }
-        if (p.n > 1) OutlinedButton({ ed.removeSlide(ed.curSlide()) }) { Text("Delete slide ${ed.curSlide() + 1}") }
+        QuietButton({ ed.insertSlide(ed.curSlide() + 1) }) { Text("Insert after ${ed.curSlide() + 1}") }
+        if (p.n > 1) QuietButton({ ed.removeSlide(ed.curSlide()) }) { Text("Delete slide ${ed.curSlide() + 1}") }
     }
     Note("Instagram allows up to 20 slides in one carousel. Each slide exports at ${p.fmt.w} × ${p.fmt.h} px.")
 }
 
 /* ---------------- Element panels ---------------- */
 
-fun elTitle(e: El) = when (e.t) { "img" -> if (e.cut != null) "Cutout" else if (e.src != null) "Photo" else "Photo frame"; "text" -> "Text"; "sticker" -> "Sticker"; "trans" -> if (e.free) "Tear" else "Transition"; else -> "Shape" }
+fun elTitle(e: El) = when (e.t) { "img" -> if (e.cut != null) "Cutout" else if (e.src != null) "Photo" else "Frame"; "text" -> "Text"; "sticker" -> "Sticker"; "trans" -> if (e.free) "Tear" else "Edge"; else -> "Shape" }
 
 @Composable
 fun ElementActions(ed: Editor, e: El) {
-    val small = Modifier.size(40.dp)
-    IconButton({ ed.layer(1) }, small) { Icon(Icons.Outlined.ArrowUpward, "Bring forward") }
-    IconButton({ ed.layer(-1) }, small) { Icon(Icons.Outlined.ArrowDownward, "Send backward") }
-    IconButton(ed::dup, small) { Icon(Icons.Outlined.ContentCopy, "Duplicate") }
-    IconButton({ ed.edit { e.lock = !e.lock } }, small) { Icon(if (e.lock) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (e.lock) "Unlock" else "Lock", tint = if (e.lock) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant) }
-    IconButton(ed::del, small) { Icon(Icons.Outlined.DeleteOutline, "Delete") }
-    FilledTonalIconButton({ ed.select(null) }, shapes = IconButtonDefaults.shapes(), modifier = small) { Icon(Icons.Outlined.Check, "Done") }
+    val d = if (LocalConfiguration.current.screenWidthDp < 380) 37.dp else 40.dp
+    RoundButton(Ic.up, "Bring forward", size = d) { ed.layer(1) }
+    RoundButton(Ic.down, "Send backward", size = d) { ed.layer(-1) }
+    RoundButton(Ic.copy, "Duplicate", size = d, onClick = ed::dup)
+    RoundButton(Ic.lock, if (e.lock) "Unlock" else "Lock", on = e.lock, size = d) { ed.edit { e.lock = !e.lock } }
+    RoundButton(Ic.trash, "Delete", size = d, onClick = ed::del)
+    RoundButton(Ic.check, "Done", size = d) { ed.select(null) }
 }
 
 @Composable
@@ -596,7 +609,7 @@ fun ElementPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
 @Composable
 private fun ActionButton(label: String, icon: ImageVector?, on: Boolean = false, primary: Boolean = false, onClick: () -> Unit) {
     when {
-        primary -> Button(onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp)) { icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }; Text(label) }
+        primary -> Button(onClick) { icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }; Text(label) }
         else -> ToggleButton(on, { onClick() }) { icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }; Text(label) }
     }
 }
@@ -605,12 +618,13 @@ private fun ActionButton(label: String, icon: ImageVector?, on: Boolean = false,
 private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
     ed.tick
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionButton(if (e.src != null) "Replace photo" else "Choose photo", Icons.Outlined.AddPhotoAlternate, primary = true) { onPick(if (e.src != null) "replace:" + e.id else e.id) }
+        ActionButton(if (e.src != null) "Replace photo" else "Choose photo", null, primary = true) { onPick(if (e.src != null) "replace:" + e.id else e.id) }
         if (e.src != null) {
-            ActionButton(if (ed.cropMode) "Done" else "Zoom and move", Icons.Outlined.Crop, on = ed.cropMode) { ed.setCrop(!ed.cropMode) }
-            ActionButton("Flip", Icons.Outlined.Flip) { ed.edit { e.flip = !e.flip } }
+            ActionButton("Zoom and move", Ic.crop, on = ed.cropMode) { ed.setCrop(!ed.cropMode) }
+            ActionButton("Flip", Ic.flip) { ed.edit { e.flip = !e.flip } }
         }
-        ActionButton("Fill slide", Icons.Outlined.ZoomOutMap) {
+        ActionButton("Frames", Ic.frame) { ed.openFrames() }
+        ActionButton("Fill slide", null) {
             ed.edit { val s = ((e.x + e.w / 2) / ed.W).toInt().coerceIn(0, ed.p.n - 1); e.x = s * ed.W; e.y = 0f; e.w = ed.W; e.h = ed.H; e.r = 0f }
         }
     }
@@ -618,18 +632,18 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
     if (e.src != null) {
         SectionLabel("Cut out the person")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton({ ed.cutOut(false) }, enabled = !ed.cutting) {
-                if (ed.cutting) Busy(Modifier.size(18.dp)) else Icon(Icons.Outlined.PersonOutline, null, Modifier.size(20.dp))
+            QuietButton({ ed.cutOut(false) }, enabled = !ed.cutting) {
+                if (ed.cutting) Busy(Modifier.size(18.dp)) else Icon(Ic.person, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp)); Text(if (ed.cutting) "Cutting out…" else "Remove background")
             }
-            OutlinedButton({ ed.cutOut(true) }, enabled = !ed.cutting) { Icon(Icons.Outlined.FlipToFront, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Lift to the front") }
+            QuietButton({ ed.cutOut(true) }, enabled = !ed.cutting) { Text("Lift to the front") }
         }
         Note("Lift to the front keeps the photo and puts the person on top, over tears and cuts.")
     }
     val tray = ed.trayPhotos()
     if (tray.isNotEmpty()) {
         SectionLabel("Your photos")
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
             items(tray.size, key = { tray[it] }) { i -> TrayThumb(ed, tray[i], Modifier.animateItem()) }
         }
         Note("Tap one to put it in this frame, or drag it onto any frame.")
@@ -638,25 +652,16 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
         SectionLabel("Filters")
         Chips { FILTERS.keys.forEach { k -> Chip(k.replaceFirstChar { it.uppercase() }, e.fp == k) { ed.edit { e.fp = k; e.fx = mutableMapOf() } } } }
         var open by remember { mutableStateOf(false) }
-        TextButton({ open = !open }) { Text("Fine-tune"); Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null) }
+        QuietButton({ open = !open }) { Text("Fine-tune"); Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null) }
         if (open) {
             ADJ.forEach { (k, l) ->
                 val lo = if (k == "vi" || k == "gr" || k == "fa") 0f else -100f
                 LabeledSlider(l, e.fx[k] ?: 0f, lo..100f, 1f, { v -> ed.edit(true) { e.fx = e.fx.toMutableMap().also { it[k] = v } } }, ed::commit)
             }
-            TextButton({ ed.edit { e.fx = mutableMapOf() } }) { Text("Reset") }
+            QuietButton({ ed.edit { e.fx = mutableMapOf() } }) { Text("Reset") }
         }
     }
-    SectionLabel("Frames")
-    val current = e.frameKey()
-    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
-        items(FRAMES.size, key = { FRAMES[it].key }) { i -> FrameCard(i, FRAMES[i].key == current, Modifier.width(88.dp)) { ed.applyFrame(FRAMES[i].key) } }
-    }
-    if (e.framed) {
-        if (e.frame != "polaroid") LabeledSlider("Frame width", e.ft, .4f..2.2f, .01f, { ed.edit(true) { e.ft = it } }, ed::commit)
-        SectionLabel("Frame color")
-        Swatches(e.fc ?: FRAME_COLOR[e.frame]) { c -> ed.edit { e.fc = c } }
-    }
+    FrameOptions(ed, e)
     SectionLabel("Shape")
     Chips { MASKS.forEach { (k, l) -> Chip(l, e.mask == k && !e.framed) { ed.edit { e.mask = k; e.frame = "none" } } } }
     if (e.mask == "rect" && !e.framed) {
@@ -665,7 +670,7 @@ private fun ImgPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
         if (e.edge != "none") {
             Choice(listOf("tblr" to "All sides", "lr" to "Left, right", "tb" to "Top, bottom"), e.es, { v -> ed.edit { e.es = v } }, Modifier.fillMaxWidth().padding(top = 8.dp))
             LabeledSlider("Depth", e.ea, 4f..80f, 1f, { ed.edit(true) { e.ea = it } }, ed::commit)
-            ActionButton("Cut again", Icons.Outlined.Shuffle) { ed.edit { e.seed = Random.nextInt(2, 10000) } }
+            ActionButton("Cut again", null) { ed.edit { e.seed = Random.nextInt(2, 10000) } }
         } else LabeledSlider("Corners", e.rad, 0f..maxOf(1f, (min(e.w, e.h) / 2).roundToInt().toFloat()), 1f, { ed.edit(true) { e.rad = it } }, ed::commit)
     }
     if (!e.framed) LabeledSlider("Border", e.bw, 0f..60f, 1f, { ed.edit(true) { e.bw = it } }, ed::commit)
@@ -680,13 +685,15 @@ private fun TextPanel(ed: Editor, e: El) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(ed.focusText) { if (ed.focusText > 0) runCatching { focus.requestFocus() } }
     LaunchedEffect(text) { delay(600); ed.commit() }
-    OutlinedTextField(text, { t -> text = t; e.text = t; ed.dirty() }, label = { Text("Text") }, minLines = 2, maxLines = 5,
+    OutlinedTextField(text, { t -> text = t; e.text = t; ed.dirty() }, label = { Text("Text") }, minLines = 2, maxLines = 5, shape = ControlShape,
         modifier = Modifier.fillMaxWidth().focusRequester(focus))
     SectionLabel("Font")
-    Grid(FONTS.size, 92.dp, 6.dp) { i, m ->
-        val f = FONTS[i].first
-        PickCard(m.height(44.dp), on = e.font == f, onClick = { ed.edit { e.font = f } }) {
-            Box(contentAlignment = Alignment.Center) { Text(f.split(' ')[0], fontFamily = canvasFont(f), fontSize = 17.sp, maxLines = 1) }
+    Chips {
+        FONTS.forEach { (f, _) ->
+            val on = e.font == f; val src = remember { MutableInteractionSource() }; val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else LocalQuiet.current, label = "font")
+            Box(Modifier.pressScale(src).height(46.dp).background(bg, Pill).selectable(on, src, null, role = Role.Button) { ed.edit { e.font = f } }.semantics { contentDescription = f }.padding(horizontal = 17.dp), contentAlignment = Alignment.Center) {
+                Text(f.split(' ')[0], fontFamily = canvasFont(f), fontSize = 18.sp, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+            }
         }
     }
     Spacer(Modifier.height(12.dp))
@@ -715,7 +722,7 @@ private fun TextPanel(ed: Editor, e: El) {
 @Composable
 private fun StickerElPanel(ed: Editor, e: El) {
     ed.tick
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ActionButton("Flip", Icons.Outlined.Flip) { ed.edit { e.flip = !e.flip } } }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ActionButton("Flip", Ic.flip) { ed.edit { e.flip = !e.flip } } }
     SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
     SectionLabel("Swap emoji")
     val items = EMOJI.getValue("Fun").split(' ') + EMOJI.getValue("Love").split(' ').take(8)
@@ -738,8 +745,7 @@ private fun ShapePanel(ed: Editor, e: El) {
     if (e.sw > 0) Swatches(e.sc) { c -> ed.edit { e.sc = c ?: "#111111" } }
     SwitchRow("Drop shadow", e.shadow) { ed.edit { e.shadow = it } }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ActionButton("Flip", Icons.Outlined.Flip) { ed.edit { e.flip = !e.flip } }
-        if (e.shape == "blob") ActionButton("New shape", Icons.Outlined.Shuffle) { ed.edit { e.seed = Random.nextInt(10000) } }
+        ActionButton("Flip", Ic.flip) { ed.edit { e.flip = !e.flip } }
+        if (e.shape == "blob") ActionButton("New shape", null) { ed.edit { e.seed = Random.nextInt(10000) } }
     }
 }
-

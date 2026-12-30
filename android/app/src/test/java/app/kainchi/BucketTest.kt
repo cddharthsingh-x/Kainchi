@@ -1,5 +1,6 @@
 package app.kainchi
 
+import app.kainchi.model.TEMPLATES
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -60,6 +63,11 @@ class BucketTest {
     private val out = File("build/shots").apply { mkdirs() }
     private fun shot(name: String) = File(out, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
 
+    private fun dialogShot(name: String) {
+        val v = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        rule.runOnIdle { val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    }
+
     @Before fun gallery() {
         Robolectric.setupContentProvider(FakeGallery::class.java, "fake.gallery")
         runBlocking { bucket.remove(bucket.photos.value) }
@@ -74,7 +82,7 @@ class BucketTest {
     private val four get() = listOf(photo("a.jpg", 0xffff7d5a), photo("b.jpg", 0xff3fa58b, 700, 900), photo("c.jpg", 0xff4e7cf6), photo("d.jpg", 0xffffb547))
 
     private fun until(what: String, ok: () -> Boolean) {
-        repeat(200) { shadowOf(android.os.Looper.getMainLooper()).idle(); if (ok()) return; Thread.sleep(25) }
+        repeat(200) { shadowOf(android.os.Looper.getMainLooper()).idle(); rule.mainClock.advanceTimeBy(50); if (ok()) return; Thread.sleep(25) }
         throw AssertionError("timed out: $what")
     }
 
@@ -104,11 +112,12 @@ class BucketTest {
     @Test fun bucketBecomesAPost() {
         runBlocking { bucket.add(four) }
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
-            until("home") { runCatching { rule.onNodeWithText("Your bucket").assertExists() }.isSuccess }
+            until("home") { runCatching { rule.onNodeWithText("4 photos waiting in your bucket").assertExists() }.isSuccess }
             rule.mainClock.advanceTimeBy(3000); Thread.sleep(800); rule.waitForIdle(); shot("bucket-home")
+            rule.onNodeWithText("4 photos waiting in your bucket").performScrollTo().performClick(); rule.waitForIdle()
             rule.onNodeWithContentDescription("Bucket photo 1").performClick()
             rule.onNodeWithContentDescription("Bucket photo 3").performClick()
-            rule.waitForIdle(); shot("bucket-picked")
+            rule.waitForIdle(); dialogShot("bucket-picked")
             rule.onNodeWithText("Create post with 2").performClick()
             lateinit var vm: AppVM
             sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java] }
@@ -125,30 +134,55 @@ class BucketTest {
         }
     }
 
+    /** Tap a design at home: it opens in the editor with the canvas showing, then export and back. */
+    @Test fun designOpensFromHome() {
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            lateinit var vm: AppVM
+            sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java] }
+            rule.mainClock.advanceTimeBy(2000); Thread.sleep(2500); rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithContentDescription("Start with Postbag").performClick()
+            repeat(14) { rule.mainClock.advanceTimeByFrame(); shadowOf(android.os.Looper.getMainLooper()).idle() }
+            assertTrue(vm.flight != null); shot("flight")
+            rule.mainClock.autoAdvance = true
+            until("landed") { vm.flight == null }
+            val ed = vm.editor!!
+            assertEquals(1f, ed.veil); assertEquals("Postbag", ed.p.name); assertEquals(TEMPLATES.first { it.name == "Postbag" }.n, ed.p.n)
+            rule.waitForIdle(); shot("landed")
+            sc.onActivity { vm.toast("Slide 2 deleted") }; rule.mainClock.advanceTimeBy(700); rule.waitForIdle(); shot("toast")
+            rule.onNodeWithText("Export").performClick()
+            until("export") { runCatching { rule.onNodeWithText("Share to Instagram").assertExists() }.isSuccess }
+            rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle()
+            rule.onNodeWithContentDescription("Back to projects").performClick()
+            until("home") { vm.editor == null && vm.projects.size == 1 }
+            rule.waitForIdle(); rule.onNodeWithText("Your trips").assertExists()
+        }
+    }
+
     /** Share, start a post, go back, delete it, then scroll the whole home screen. */
     @Test fun homeScrollsToTheEndAfterDeletingAProject() {
         runBlocking { bucket.add(four.take(1)) }
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
             lateinit var vm: AppVM
             sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java] }
-            until("bucket") { runCatching { rule.onNodeWithText("Create post").assertExists() }.isSuccess }
+            until("bucket") { runCatching { rule.onNodeWithText("1 photo waiting in your bucket").assertExists() }.isSuccess }
+            rule.onNodeWithText("1 photo waiting in your bucket").performScrollTo().performClick(); rule.waitForIdle()
             rule.onNodeWithText("Create post").performClick()
             until("editor") { vm.editor?.trayPhotos()?.size == 1 && bucket.photos.value.isEmpty() }
             sc.onActivity { vm.home() }
             until("home") { vm.editor == null && vm.projects.isNotEmpty() }
             rule.mainClock.advanceTimeBy(3000); rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
-            val list = rule.onNodeWithTag("home")
-            list.performScrollToNode(hasText("Tap one to start"))
             while (vm.projects.isNotEmpty()) {
                 val n = vm.projects.size
-                rule.onAllNodesWithContentDescription("Delete project")[0].performClick()
+                rule.onNodeWithText("See all").performScrollTo().performClick(); rule.waitForIdle()
+                rule.onAllNodesWithContentDescription("Delete ", substring = true)[0].performClick(); rule.waitForIdle()
                 rule.onNodeWithText("Delete").performClick()
                 until("deleted") { vm.projects.size < n }
                 rule.waitForIdle()
+                rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
             }
-            val end = "Your photos never leave your phone."
-            list.performScrollToNode(hasText(end))
-            rule.onNodeWithText(end).assertExists()
+            rule.onNodeWithTag("home").performTouchInput { swipeUp() }
+            rule.onNodeWithText("One long picture, cut into slides").performScrollTo().assertExists()
             rule.mainClock.advanceTimeBy(3000); Thread.sleep(300); rule.waitForIdle(); shot("home-end")
         }
     }

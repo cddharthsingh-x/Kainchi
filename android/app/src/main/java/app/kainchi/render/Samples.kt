@@ -25,13 +25,16 @@ object Samples {
     /** A small copy, kept for previews. */
     @Synchronized fun small(name: String): Bitmap? = cache.getOrPut(name) { load(name, 2) }
 
-    /** The photo for a frame: long frames get the beach, the rest take turns by where they sit. */
-    fun pick(e: El): Bitmap? =
-        small(if (e.w > e.h * 2.2f) "beach" else NAMES[Math.floorMod((e.x / 90).toInt() + (e.y / 90).toInt() * 4, NAMES.size)])
+    /** Where the interesting part of each sample is, so crops keep it. */
+    private val FOCUS = mapOf("beach" to (.6f to .5f), "palace" to (.5f to .4f), "sail" to (.62f to .5f), "latte" to (.5f to .45f), "volcano" to (.5f to .45f), "salt" to (.65f to .6f))
+    fun focus(name: String) = FOCUS[name] ?: (.5f to .5f)
+
+    /** The photo for a frame: long frames get the beach, the rest have one of their own. */
+    fun nameFor(e: El) = if (e.w > e.h * 2.2f) "beach" else e.demo ?: NAMES[0]
 
     /** The welcome strip: one long picture made of photos that run across the cuts. Same numbers as heroStrip() in app.js. */
     fun strip(): Project = newProject("portrait").apply {
-        n = 4; bg.c[0] = "#fbfbfa"
+        n = 4; bg.c[0] = "#fcf4f3"
         fun put(name: String, x: Float, y: Float, w: Float, h: Float) { els += frameEl(x, y, w, h) { src = name } }
         put("beach", 0f, 0f, 2390f, 1350f)
         put("palace", 2420f, 0f, 1160f, 870f)

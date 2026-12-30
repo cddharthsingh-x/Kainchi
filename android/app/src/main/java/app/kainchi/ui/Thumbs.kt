@@ -1,36 +1,33 @@
 package app.kainchi.ui
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import app.kainchi.model.Template
 import app.kainchi.model.buildTemplate
 import app.kainchi.model.newProject
 import app.kainchi.render.Images
 import app.kainchi.render.Ph
 import app.kainchi.render.Render
-import app.kainchi.render.Samples
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.min
 
-/** Template previews with sample photos, drawn once per size and slide count. */
+/** Designs drawn as the whole strip with sample photos. The most recent ones stay in memory. */
 object Thumbs {
-    private val cache = HashMap<String, Bitmap>()
+    const val SMALL = 220; const val LARGE = 680
+    private val cache = object : LruCache<String, Bitmap>(80_000_000) { override fun sizeOf(key: String, value: Bitmap) = value.byteCount }
     private val lock = Mutex()
-    private fun key(t: Template, format: String, n: Int) = t.k + format + maxOf(2, n)
+    private fun count(t: Template, n: Int) = maxOf(2, n, t.n)
+    private fun key(t: Template, format: String, n: Int, size: Int) = "${t.k}/$format/${count(t, n)}/$size"
 
-    fun cached(t: Template, format: String, n: Int): Bitmap? = synchronized(cache) { cache[key(t, format, n)] }
+    fun cached(t: Template, format: String = "portrait", n: Int = 4, size: Int = LARGE): Bitmap? = cache.get(key(t, format, n, size))
 
-    suspend fun get(t: Template, format: String, n: Int): Bitmap = lock.withLock {
-        cached(t, format, n) ?: withContext(Dispatchers.Default) {
-            val p = newProject(format).apply { this.n = maxOf(2, n) }
+    suspend fun get(t: Template, format: String = "portrait", n: Int = 4, size: Int = LARGE): Bitmap = lock.withLock {
+        cached(t, format, n, size) ?: withContext(Dispatchers.Default) {
+            val p = newProject(format).apply { this.n = count(t, n) }
             buildTemplate(p, t)
-            // sample photos take turns, so neighbours never match
-            var i = 0
-            for (e in p.els) if (e.t == "img") e.src = if (e.w > e.h * 2.2f) "beach" else Samples.NAMES[i++ % Samples.NAMES.size]
-            val s = 240f / p.H
-            Render.renderBitmap(p, Images { Samples.small(it) }, s, 0f, min(p.TW, p.W * 2), Ph.SAMPLE)
-        }.also { b -> synchronized(cache) { cache[key(t, format, n)] = b } }
+            Render.renderBitmap(p, Images { null }, size / p.H, ph = Ph.SAMPLE)
+        }.also { cache.put(key(t, format, n, size), it) }
     }
 }

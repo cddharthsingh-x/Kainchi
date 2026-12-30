@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Kainchi" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Kainchi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/splash_bg</item>
     </style>
-    <style name="Theme.Kainchi.Share" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Kainchi.Share" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.3</item>
     </style>
-    <color name="splash_bg">#141514</color>
+    <color name="splash_bg">#FCF4F3</color>
 </resources>

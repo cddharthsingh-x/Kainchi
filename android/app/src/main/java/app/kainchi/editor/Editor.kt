@@ -92,9 +92,13 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     val lay = Lay()
 
     /** Elements that just appeared; the canvas grows them in with a spring when [popSeq] changes. */
-    var popIds: Set<String> = emptySet(); private set
+    var popIds: Map<String, Int> = emptyMap(); private set
+    var popFrom = .6f; private set
+    var popGap = 0f; private set
     var popSeq by mutableIntStateOf(0); private set
-    fun pop(els: List<El>) { popIds = els.map { it.id }.toSet(); popSeq++ }
+    fun pop(els: List<El>, from: Float = .6f, gap: Float = 0f) { popIds = els.withIndex().associate { (i, e) -> e.id to i }; popFrom = from; popGap = gap; popSeq++ }
+    /** How visible the canvas is. It stays hidden while a picture from the home screen flies in to become it. */
+    var veil by androidx.compose.runtime.mutableFloatStateOf(1f)
     /** Bumped whenever the view should glide to a new place instead of jumping. */
     var viewSeq by mutableIntStateOf(0); private set
 
@@ -176,7 +180,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         p.assets.keys.retainAll(used)
     }
 
-    fun thumb() = Render.renderBitmap(p, images, 240f / H, 0f, min(TW, W * 2), Ph.NONE)
+    fun thumb() = Render.renderBitmap(p, images, min(480f / H, 8000f / TW), ph = Ph.SOFT)
 
     /* ---------------- View ---------------- */
     fun setStage(w: Float, h: Float, d: Float) {
@@ -192,13 +196,13 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun fitView(slide: Int? = null, all: Boolean = false, keep: Boolean = false) {
         if (stageW <= 0) return
         if (!keep) { autoFit = true; fitArg = slide; fitAll = all; vz0 = z; vox0 = ox; voy0 = oy; viewSeq++ }
-        val sw = stageW; val sh = stageH; val padT = 34 * density; val padB = 26 * density
+        val sw = stageW; val sh = stageH; val padT = 22 * density; val padB = 22 * density
         val zH = max(.02f, (sh - padT - padB) / H); val zW = max(.02f, (sw - 32 * density) / W)
         z = min(zH, zW)
         oy = padT + (sh - padT - padB - H * z) / 2
         if (slide == null) {
             val ext = TW + (if (p.n < 20) W * .75f else 0f); val fitAllZ = (sw - 32 * density) / ext
-            if (p.n > 1 && (all || fitAllZ * H >= (sh - padT - padB) * .4f)) z = min(z, fitAllZ)
+            if (p.n > 1 && (all || fitAllZ * H >= (sh - padT - padB) * .55f)) z = min(z, fitAllZ)
             else if (p.n > 1) z = min(zH, sw * .8f / W)
             z = max(.02f, z); oy = padT + (sh - padT - padB - H * z) / 2
             ox = if (ext * z > sw) 16 * density else (sw - ext * z) / 2
@@ -370,7 +374,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         if (d.kind == "crop" && !d.moved && d.tapEmpty) { setCrop(false); hitTest(d.s0)?.let { select(it.id) } }
         if (d.kind == "move" && !d.moved) {
             val e = selEl(); val now = System.currentTimeMillis()
-            if (e != null && e.t == "img" && e.src == null) host.pickPhotos(e.id)
+            if (e != null && e.t == "img" && e.src == null) { if (!framing) host.pickPhotos(e.id) }
             else if (e != null && now - lastTapT < 350 && lastTapId == e.id) {
                 if (e.t == "text") { tab = null; if (sheet == Sheet.MIN) sheet = Sheet.HALF; focusText++ }
                 if (e.t == "img" && e.src != null && e.cut == null) setCrop(true)
@@ -428,6 +432,18 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
     /** Adjust mode: the frame stays as it is while the photo inside it is zoomed and moved. */
     fun setCrop(on: Boolean) { cropMode = on; if (on) onCanvasWork(); dirty() }
+    /** The frames stay open while a photo is selected, so they can be tried on it. */
+    val framing get() = tab == "frame" && (sel == null || selEl()?.let(::isPhoto) == true)
+    fun isPhoto(e: El) = e.t == "img" && e.cut == null
+    /** Opens the frames on the photo in view, unless another is selected. */
+    fun openFrames() {
+        if (selEl()?.let(::isPhoto) != true) {
+            val c = toScene(Offset(stageW / 2, stageH / 2))
+            select(p.els.filter { isPhoto(it) && !it.lock }.minByOrNull { hypot(it.x + it.w / 2 - c.x, it.y + it.h / 2 - c.y) + (if (it.src != null) 0f else 1e6f) }?.id)
+        }
+        cropMode = false; tab = "frame"; if (sheet == Sheet.MIN) sheet = Sheet.HALF; dirty()
+    }
+    fun addEmptyFrame() { select(null); applyFrame("polaroid") }
     fun adjustable(e: El?) = e != null && e.t == "img" && e.src != null && e.cut == null
 
     /** Zooms the photo in [e] by [k] from its state in [o], moving the point under [from] to [to]. The frame never changes. */
@@ -649,7 +665,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     /* ---------------- Frames ---------------- */
     /** Frames the selected photo, or adds an empty frame to fill. */
     fun applyFrame(key: String) {
-        selEl()?.takeIf { it.t == "img" && it.cut == null }?.let { it.dress(key); pop(listOf(it)); commit(); return }
+        selEl()?.takeIf { it.t == "img" && it.cut == null }?.let { it.dress(key); pop(listOf(it), .93f); commit(); return }
         val c = centerOfView(); val w = min(W, H) * .62f; val h = if (key == "film") w * .8f else w * 1.2f
         add(frameEl(c.x - w / 2, c.y - h / 2, w, h).apply { dress(key) })
     }
@@ -679,7 +695,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             p.els.add(if (lastImg != null) p.els.indexOf(lastImg) + 1 else 0, e)
         }
         if (!one) p.tpl = null
-        pop(added); sel = null; commit()
+        pop(added, .8f, 35f); sel = null; commit()
         host.toast("Tap a frame to add a photo, or add several at once")
     }
 
@@ -689,9 +705,10 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         if (p.els.isNotEmpty()) host.confirm("Replace your current design with this template?", "You can undo this afterwards.", "Replace") { applyTemplate2(t) }
         else applyTemplate2(t)
     }
-    fun applyTemplate2(t: Template) {
+    fun applyTemplate2(t: Template, quiet: Boolean = false) {
         if (t.k == "ba" && p.n < 2) p.n = 2
-        buildTemplate(p, t); pop(p.els.toList()); sel = null; commit(); fitIfNeeded(); dirty()
+        if (p.n < t.n && p.format != "post") p.n = t.n
+        buildTemplate(p, t); if (!quiet) pop(p.els.toList(), .8f, 30f); sel = null; commit(); fitIfNeeded(); dirty()
         host.toast("${t.name} added. Tap frames to add photos.")
     }
 

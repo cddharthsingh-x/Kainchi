@@ -6,7 +6,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,6 +14,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.geometry.Offset
 import app.kainchi.model.Dims
@@ -64,6 +71,8 @@ class ScreenshotTest {
     }
 
     private fun fakePhoto(id: String, a: Int, b: Int) {
+        val real = File("../../samples/trip").listFiles { x -> x.extension == "jpg" }!!.sorted()
+        if (a == 0) { ImageCache.putPreview(id, android.graphics.BitmapFactory.decodeFile(real[b % real.size].path)); return }
         val bmp = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawRect(0f, 0f, 800f, 600f, Paint().apply { shader = LinearGradient(0f, 0f, 800f, 600f, a, b, Shader.TileMode.CLAMP) })
@@ -71,31 +80,56 @@ class ScreenshotTest {
         ImageCache.putPreview(id, bmp)
     }
 
+    /** What is on top: the newest dialog, such as a sheet. */
     private fun dialogShot(name: String) {
-        rule.waitForIdle(); Thread.sleep(2500); rule.waitForIdle(); rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
+        settle(); rule.mainClock.advanceTimeBy(1000); rule.waitForIdle()
         val v = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
         rule.runOnIdle { save(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }, name) }
     }
-    @Test fun previewDialog() {
-        val p = newProject("portrait"); p.name = "Goa trip"; buildTemplate(p, TEMPLATES.first { it.k == "clean" })
-        rule.setContent { KainchiTheme(false) { app.kainchi.ui.PreviewDialog(p, app.kainchi.data.Exporter(rule.activity, Store(rule.activity)), {}, {}) } }
-        dialogShot("preview"); rule.onNodeWithText("Back to editing").assertExists()
+    private fun settle(ms: Long = 500) { rule.waitForIdle(); Thread.sleep(ms); rule.waitForIdle() }
+    private fun until(text: String) { repeat(60) { if (runCatching { rule.onNodeWithText(text).assertExists() }.isSuccess) return; Thread.sleep(100); rule.waitForIdle() }; rule.onNodeWithText(text).assertExists() }
+    private fun trip(format: String = "portrait") = newProject(format).apply { name = "Goa trip"; buildTemplate(this, TEMPLATES.first { it.k == "clean" }); fillPhotos(this, "trip") }
+    private fun exporter(p: app.kainchi.model.Project) = Store(rule.activity).let { store ->
+        val d = File(store.dir(p.id), "assets").apply { mkdirs() }
+        for ((id, n) in p.assets) ImageCache.get(id)?.let { b -> File(d, n).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+        app.kainchi.data.Exporter(rule.activity, store)
     }
-    @Test fun exportSheet() {
-        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "clean" })
-        rule.setContent { KainchiTheme(false) { app.kainchi.ui.ExportSheet(p, app.kainchi.data.Exporter(rule.activity, Store(rule.activity)), {}, {}) } }
-        dialogShot("export"); rule.onNodeWithText("Share to Instagram or any app").assertExists()
+    @Test fun preview() {
+        val p = trip(); val x = exporter(p)
+        rule.setContent { KainchiTheme(false) { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
+        until("Back to editing"); settle(); shot("preview")
+    }
+    @Test fun previewStory() {
+        val p = trip("story"); val x = exporter(p)
+        rule.setContent { KainchiTheme(false) { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
+        until("Back to editing"); settle(); shot("preview-story")
+    }
+    /** The strip is whole at first, then cut, then the ways to post appear. */
+    @Test fun export() {
+        val p = trip(); val x = exporter(p); rule.mainClock.autoAdvance = false
+        rule.setContent { KainchiTheme(false) { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
+        fun drawn() = runCatching { rule.onNodeWithContentDescription("Your ${p.n} slides").assertExists() }.isSuccess
+        var n = 0; while (!drawn() && n++ < 100) { Thread.sleep(80); rule.mainClock.advanceTimeByFrame() }
+        rule.onNodeWithText("Cutting your slides").assertExists()
+        rule.mainClock.advanceTimeBy(700); shot("export-cutting")
+        rule.mainClock.autoAdvance = true; until("Share to Instagram"); settle(); shot("export")
+        rule.onNodeWithText("Save ${p.n} slides").assertExists()
+    }
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun exportSmallPhone() {
+        val p = trip(); p.els.first { it.t == "img" }.src = null; val x = exporter(p)
+        rule.setContent { KainchiTheme(false) { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
+        until("Share to Instagram"); settle(); shot("export-small"); rule.onNodeWithText("PNG").assertIsDisplayed()
     }
 
-    private var picked: String? = null
+    private var picked: String? = null; private var started: String? = null; private var deleted: String? = null
     private fun home(projects: List<ProjectMeta>, name: String) {
-        rule.setContent { KainchiTheme(false) { HomeScreen(projects, false, {}, {}, {}, {}, {}, SnackbarHostState(), onPhotos = { picked = it }) } }
+        rule.setContent { KainchiTheme(false) { HomeScreen(projects, false, {}, {}, { started = it }, {}, { deleted = it }, onPhotos = { picked = it }) } }
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(3000); Thread.sleep(1500); rule.waitForIdle()
         shot(name)
     }
     private fun someProjects(): List<ProjectMeta> = listOf("scrap" to "Goa trip", "clean" to "Jaipur", "torn" to "Long weekend").mapIndexed { i, (k, name) ->
         val f = File.createTempFile("thumb", ".jpg")
-        val b = kotlinx.coroutines.runBlocking { app.kainchi.ui.Thumbs.get(TEMPLATES.first { it.k == k }, "portrait", 2) }
+        val b = kotlinx.coroutines.runBlocking { app.kainchi.ui.Thumbs.get(TEMPLATES.first { it.k == k }, "portrait", 5 - i) }
         f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         ProjectMeta("p$i", name, 5 - i, "portrait", System.currentTimeMillis() - 3600_000L * (1 + 20 * i), f)
     }
@@ -103,12 +137,24 @@ class ScreenshotTest {
     /** Someone new sees how it works, picks a shape and goes straight to their photos. */
     @Test fun homeFirstTime() {
         home(emptyList(), "home-first")
+        rule.onNodeWithText("Choose photos").performClick(); dialogShot("new-post")
         rule.onNodeWithText("Square").performClick(); rule.waitForIdle()
-        rule.onNodeWithText("Choose photos").performClick(); rule.waitForIdle()
+        rule.onAllNodesWithText("Choose photos").onLast().performClick(); rule.waitForIdle()
         org.junit.Assert.assertEquals("square", picked)
     }
     @Config(qualifiers = "+night") @Test fun homeFirstTimeDark() = home(emptyList(), "home-first-dark")
     @Test fun homeWithProjects() = home(someProjects(), "home")
+    /** The wall, the trips and the menu, each reached the way a person would. */
+    @Test fun pages() {
+        home(someProjects(), "home-again")
+        rule.onNodeWithContentDescription("Templates").performClick(); settle(3000); shot("wall")
+        rule.onNodeWithTag("templates").performTouchInput { swipeUp() }; settle(2000); shot("wall-scrolled")
+        rule.onNodeWithText("Magazine").performClick(); rule.waitForIdle(); org.junit.Assert.assertNotNull(started)
+        rule.onNodeWithContentDescription("Projects").performClick(); settle(800); shot("trips")
+        rule.onNodeWithContentDescription("Delete Goa trip").performClick(); dialogShot("ask-delete")
+        rule.onNodeWithText("Delete").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("p0", deleted)
+        rule.onNodeWithContentDescription("Menu").performClick(); settle(); shot("menu")
+    }
     @Config(qualifiers = "+night") @Test fun homeWithProjectsDark() = home(someProjects(), "home-dark")
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun homeSmallPhone() = home(emptyList(), "home-small")
     @Config(qualifiers = "w1000dp-h700dp-land-xhdpi") @Test fun homeTablet() = home(someProjects(), "home-tablet")
@@ -127,7 +173,7 @@ class ScreenshotTest {
         for (k in listOf("dump", "scrap", "news")) {
             val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == k })
             var i = 0
-            for (e in p.els) if (e.t == "img") { val id = "ph$k$i"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[i % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg"; e.src = id; i++ }
+            for (e in p.els) if (e.t == "img") { val id = "ph$k$i"; fakePhoto(id, 0, i); p.assets[id] = "$id.jpg"; e.src = id; i++ }
             p.els.firstOrNull { it.t == "img" }?.fp = "golden"
             // full-size slides
             for (s in 0 until p.n) save(Render.renderBitmap(p, { ImageCache.get(it) }, .5f, s * p.W, p.W, Ph.NONE), "slide-$k-${s + 1}")
@@ -145,6 +191,13 @@ class ScreenshotTest {
         rule.waitForIdle(); shot("editor-text")
     }
 
+    @Test fun newTemplates() {
+        for (t in TEMPLATES.filter { it.cat != "classic" }) {
+            val p = newProject("portrait"); p.n = t.n; buildTemplate(p, t); fillPhotos(p, t.k)
+            save(Render.renderBitmap(p, { ImageCache.get(it) }, .3f, 0f, p.TW, Ph.NONE), "new-${t.k}")
+        }
+    }
+
     @Test fun emptyEditor() {
         val ed = Editor(newProject("story"), Store(rule.activity), MainScope(), host)
         rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
@@ -157,7 +210,7 @@ class ScreenshotTest {
 
     private fun fillPhotos(p: app.kainchi.model.Project, tag: String) {
         var i = 0
-        for (e in p.els) if (e.t == "img") { val id = "ph$tag$i"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[i % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg"; e.src = id; i++ }
+        for (e in p.els) if (e.t == "img") { val id = "ph$tag$i"; fakePhoto(id, 0, i); p.assets[id] = "$id.jpg"; e.src = id; i++ }
     }
 
     @Test fun transitions() {
@@ -196,10 +249,10 @@ class ScreenshotTest {
         rule.onNodeWithContentDescription("Delete this slide").performClick(); rule.waitForIdle()
         org.junit.Assert.assertEquals(n, ep.n)
         // a tool with tabs opens its first one, and the others are a tap away
-        rule.onNodeWithText("Layout").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("tpl", ed.tab)
+        rule.onNodeWithContentDescription("Layout").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("tpl", ed.tab)
         rule.onNodeWithText("Grids").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("layout", ed.tab); shot("editor-grids")
         rule.onNodeWithText("Size").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("canvas", ed.tab); shot("editor-size")
-        rule.onNodeWithText("Layout").performClick(); rule.waitForIdle(); org.junit.Assert.assertNull(ed.tab)
+        rule.onNodeWithContentDescription("Layout").performClick(); rule.waitForIdle(); org.junit.Assert.assertNull(ed.tab)
     }
 
     @Config(qualifiers = "+night") @Test fun darkEditor() {
@@ -217,7 +270,7 @@ class ScreenshotTest {
         shot("editor-dark")
         rule.runOnIdle { ed.select(null) }
         rule.waitForIdle()
-        rule.onNodeWithText("Photos").performClick()
+        rule.onNodeWithContentDescription("Photos").performClick()
         rule.waitForIdle(); org.junit.Assert.assertEquals("photo", ed.tab); shot("editor-dark-photos")
     }
 
@@ -238,7 +291,7 @@ class ScreenshotTest {
     @Test fun trayDragAndDrop() {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "split" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        for (k in 0 until 6) { val id = "tray$k"; fakePhoto(id, listOf(0xffff7d5a, 0xff3fa58b, 0xff4e7cf6, 0xffffb547)[k % 4].toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
+        for (k in 0 until 6) { val id = "tray$k"; fakePhoto(id, 0, k); p.assets[id] = "$id.jpg" }
         rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         rule.runOnIdle { ed.onPhotos((0 until 6).map { app.kainchi.data.Imported("tray$it", 800, 600) }, null) }
@@ -292,14 +345,24 @@ class ScreenshotTest {
         fillPhotos(p, "fr")
         save(Render.renderBitmap(p, { ImageCache.get(it) }, .4f, 0f, p.TW, Ph.NONE), "strip-frames")
         val q = newProject("portrait"); val eq = Editor(q, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(eq, {}, {}, {}, {}, null, {}) } }
+        val shown = androidx.compose.runtime.mutableStateOf(eq)
+        rule.setContent { KainchiTheme(false) { androidx.compose.runtime.key(shown.value) { EditorScreen(shown.value, {}, {}, {}, {}, null, {}) } } }
         rule.waitForIdle()
         rule.runOnIdle { eq.tab = "frame" }
-        rule.waitForIdle(); shot("frames")
-        rule.onNodeWithText("Torn paper").performClick()
+        rule.waitForIdle(); Thread.sleep(600); rule.waitForIdle(); shot("frames")
+        rule.onNodeWithText("Empty frame").performClick(); rule.waitForIdle()
+        rule.onNodeWithTag("frames").performScrollToNode(hasText("Torn paper")); rule.onNodeWithText("Torn paper").performClick()
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
         org.junit.Assert.assertEquals("ripmat", eq.selEl()!!.frame)
         shot("frame-added")
+        // on a photo, the same row dresses that photo
+        val r = trip(); val er = Editor(r, Store(rule.activity), MainScope(), host); shown.value = er; rule.waitForIdle()
+        rule.runOnIdle { er.fitView(0) }; rule.onNodeWithContentDescription("Frames").performClick(); rule.waitForIdle()
+        val e = r.els.first { it.t == "img" }; val n = r.els.size
+        rule.runOnIdle { er.select(e.id); er.openFrames() }; settle()
+        val f = app.kainchi.model.FRAMES.first { it.key == "gilt" }
+        rule.onNodeWithTag("frames").performScrollToNode(hasText(f.label)); rule.onNodeWithText(f.label).performClick(); settle(700)
+        org.junit.Assert.assertEquals("gilt", e.frame); org.junit.Assert.assertEquals(n, r.els.size); shot("frame-tried")
     }
 
     @Test fun singleTears() {

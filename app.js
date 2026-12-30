@@ -1284,7 +1284,7 @@ function buildTemplate(t){
   if (t.trans) for (let i = 1; i < P.n; i++) P.els.push(transEl(t.trans, i, 100 + i * 31));
   // pieces that cross into the next slide keep their place in the pile
   if (P.els.some(e => e.z != null)) { P.els.sort((a, b) => a.z - b.z); P.els.forEach(e => { delete e.z; }); }
-  P.els.filter(e => e.t === 'img' && !e.demo).forEach((e, i) => { e.demo = SAMPLES[i % SAMPLES.length]; });   // neighbours never match
+  P.els.filter(e => e.t === 'img' && !e.demo).forEach((e, i) => { e.demo = SAMPLES[(i + Math.max(0, TEMPLATES.indexOf(t)) * 3) % SAMPLES.length]; });   // neighbours never match, and each design opens with its own photo
   P.tpl = t.k;
 }
 /* ---- transitions on slide edges ---- */

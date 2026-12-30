@@ -1,77 +1,100 @@
 package app.kainchi.ui
 
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
-
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material3.Button as M3Button
-import androidx.compose.material3.OutlinedButton as M3OutlinedButton
-import androidx.compose.material3.TextButton as M3TextButton
-import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.SliderState
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import app.kainchi.model.SWATCH
 import app.kainchi.render.parseColor
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 fun hexColor(s: String?) = Color(parseColor(s, 0xffffffff.toInt()))
@@ -83,7 +106,7 @@ fun Color.toHex(): String {
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface,
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(top = 20.dp, bottom = 8.dp))
 }
 
@@ -98,12 +121,12 @@ fun LabeledSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, step: Float = 1f,
     onChange: (Float) -> Unit, onDone: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(44.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(92.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(92.dp))
         ThinSlider(value.coerceIn(range.start, range.endInclusive), range,
             { v -> onChange(if (step >= 1f) v.roundToInt().toFloat() else (v / step).roundToInt() * step) }, onDone, Modifier.weight(1f).semantics { contentDescription = label })
         Text((if (step < 1f) (value * 100).roundToInt() else value.roundToInt()).toString(),
-            style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.width(40.dp))
     }
 }
 
@@ -113,36 +136,39 @@ fun ThinSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (
     val cs = MaterialTheme.colorScheme
     val state = remember(range.start, range.endInclusive) { SliderState(value = value, trackRange = range) }
     state.value = value
+    val src = remember { MutableInteractionSource() }
     Slider(state = state, onValueChange = onChange, modifier = modifier, onValueChangeFinished = onDone,
-        thumb = { Box(Modifier.size(20.dp).clip(CircleShape).background(cs.primary)) },
+        interactionSource = src,
+        thumb = {
+            val held by src.collectIsDraggedAsState(); val k by animateFloatAsState(if (held) 1.18f else 1f, touch(), label = "thumb")
+            Box(Modifier.graphicsLayer { scaleX = k; scaleY = k }.shadow(4.dp, CircleShape, ambientColor = Ink, spotColor = Ink).size(24.dp).background(cs.onPrimary, CircleShape).padding(3.dp).background(cs.primary, CircleShape))
+        },
         track = { st ->
             SliderDefaults.Track(sliderState = st, modifier = Modifier.height(3.dp), thumbTrackGapSize = 0.dp, drawStopIndicator = null, drawTick = { _, _ -> },
-                colors = SliderDefaults.colors(activeTrackColor = cs.primary, inactiveTrackColor = cs.outlineVariant))
+                colors = SliderDefaults.colors(activeTrackColor = cs.primary, inactiveTrackColor = cs.surfaceContainerHighest))
         })
 }
 
-/** Single choice: segments in one quiet track. */
+/** What quiet controls are filled with: pearl on a panel or sheet, rose on the page. */
+val LocalQuiet = compositionLocalOf { Rose }
+
+/** Single choice: segments in one track, with a pill that glides to the chosen one. */
 @Composable
 fun <T> Choice(options: List<Pair<T, String>>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Row(modifier.height(44.dp).clip(ControlShape).background(cs.surfaceContainerHigh).padding(3.dp)) {
+    val at = options.indexOfFirst { it.first == selected }
+    val x by animateFloatAsState(at.coerceAtLeast(0).toFloat(), lively(), label = "segment")
+    Row(modifier.height(44.dp).clip(Pill).background(LocalQuiet.current).padding(4.dp).drawBehind {
+        if (at >= 0) { val w = size.width / options.size; drawRoundRect(cs.primary, Offset((x * w).coerceIn(0f, size.width - w), 0f), Size(w, size.height), CornerRadius(size.height / 2)) }
+    }) {
         options.forEach { (v, l) ->
             val on = v == selected
-            val bg by animateColorAsState(if (on) cs.primary else Color.Transparent, tween(120), label = "segment")
-            Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).background(bg)
-                .selectable(on, role = Role.RadioButton) { onSelect(v) }, contentAlignment = Alignment.Center) {
-                Text(l, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurfaceVariant)
+            val ink by animateColorAsState(if (on) cs.onPrimary else cs.onSurfaceVariant, label = "segment ink")
+            Box(Modifier.weight(1f).fillMaxHeight().clip(Pill).selectable(on, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { onSelect(v) }, contentAlignment = Alignment.Center) {
+                Text(l, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, color = ink)
             }
         }
     }
-}
-
-/** Gives a little under the finger. */
-@Composable
-fun Modifier.pressScale(source: InteractionSource, down: Float = .97f): Modifier {
-    val pressed by source.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) down else 1f, tween(if (pressed) 90 else 160), label = "press")
-    return this.graphicsLayer { scaleX = s; scaleY = s }
 }
 
 @Composable
@@ -151,44 +177,84 @@ fun Chips(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val bg by animateColorAsState(if (on) cs.primary else cs.surfaceContainerHigh, tween(120), label = "chip")
-    Box(Modifier.height(40.dp).clip(ControlShape).background(bg).selectable(on, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text(label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, color = if (on) cs.onPrimary else cs.onSurface)
+fun Chip(label: String, on: Boolean, fill: Color = LocalQuiet.current, onColor: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme; val src = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(if (on) onColor else fill, label = "chip")
+    val ink by animateColorAsState(if (on) cs.onPrimary else cs.onSurface, label = "chip ink")
+    Box(Modifier.pressScale(src).height(40.dp).clip(Pill).background(bg).selectable(on, src, null, role = Role.Button, onClick = onClick).padding(horizontal = 17.dp), contentAlignment = Alignment.Center) {
+        Text(label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge, color = ink)
     }
 }
 
-/* ---- Buttons: ink for the one main action, tonal and outlined for the rest ---- */
-private val ButtonPad = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
-
+/* ---- Buttons: pomegranate for the one main action, quiet pills for the rest ---- */
 @Composable
-fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, colors: ButtonColors = ButtonDefaults.buttonColors(),
-    contentPadding: PaddingValues = ButtonPad, content: @Composable RowScope.() -> Unit) =
-    M3Button(onClick, modifier, enabled, ControlShape, colors, elevation = null, contentPadding = contentPadding, content = content)
-
-@Composable
-fun FilledTonalButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = ButtonPad, content: @Composable RowScope.() -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    M3Button(onClick, modifier, enabled, ControlShape, ButtonDefaults.buttonColors(containerColor = cs.surfaceContainerHighest, contentColor = cs.onSurface), elevation = null, contentPadding = contentPadding, content = content)
+private fun PillButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, fill: Color, ink: Color, big: Boolean, content: @Composable RowScope.() -> Unit) {
+    val src = remember { MutableInteractionSource() }; val cs = MaterialTheme.colorScheme
+    M3Button(onClick, modifier.pressScale(src).heightIn(min = if (big) 54.dp else 42.dp), enabled, Pill,
+        ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = cs.surfaceContainer, disabledContentColor = Color(0xFF7D4F5A)),
+        elevation = null, contentPadding = PaddingValues(horizontal = if (big) 24.dp else 17.dp), interactionSource = src) {
+        CompositionLocalProvider(LocalTextStyle provides if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall) { content() }
+    }
 }
 
 @Composable
-fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, contentPadding: PaddingValues = ButtonPad, content: @Composable RowScope.() -> Unit) =
-    M3OutlinedButton(onClick, modifier, enabled, ControlShape, ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), contentPadding = contentPadding, content = content)
+fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, big: Boolean = false, content: @Composable RowScope.() -> Unit) =
+    PillButton(onClick, modifier, enabled, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, big, content)
 
 @Composable
-fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
-    M3TextButton(onClick, modifier, enabled, ControlShape, ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), content = content)
+fun QuietButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, big: Boolean = false, content: @Composable RowScope.() -> Unit) =
+    PillButton(onClick, modifier, enabled, LocalQuiet.current, MaterialTheme.colorScheme.onSurface, big, content)
 
 /** An on or off button, such as bold. */
 @Composable
 fun ToggleButton(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
-    M3Button({ onCheckedChange(!checked) }, modifier.semantics { selected = checked }, true, ControlShape,
-        ButtonDefaults.buttonColors(containerColor = if (checked) cs.primary else cs.surfaceContainerHighest, contentColor = if (checked) cs.onPrimary else cs.onSurface),
-        elevation = null, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), content = content)
+    val bg by animateColorAsState(if (checked) cs.primary else LocalQuiet.current, label = "toggle")
+    PillButton({ onCheckedChange(!checked) }, modifier.semantics { selected = checked }, true, bg, if (checked) cs.onPrimary else cs.onSurface, false, content)
+}
+
+/** A round icon button with the same give as the rest. */
+@Composable
+fun RoundButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, on: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurface, size: Dp = 44.dp, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }; val cs = MaterialTheme.colorScheme
+    Box(modifier.pressScale(src, .9f).size(size).clip(CircleShape).background(if (on) cs.primary else Color.Transparent).clickable(src, ripple(), enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, Modifier.size(22.dp), tint = (if (on) cs.onPrimary else tint).copy(alpha = if (enabled) 1f else .35f))
+    }
+}
+
+/**
+ * A sheet that springs up from the bottom, for questions and small forms.
+ * [content] gets a function that slides the sheet away first, then does what it is given.
+ */
+@Composable
+fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit) {
+    val a = remember { Animatable(0f) }; val scope = rememberCoroutineScope(); val cs = MaterialTheme.colorScheme
+    var going by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { a.animateTo(1f, lively()) }
+    val close = { then: () -> Unit -> if (!going) { going = true; scope.launch { a.animateTo(0f, tween(180)); onDismiss(); then() } } }
+    Dialog({ close {} }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val w = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect { w?.setDimAmount(0f); w?.setWindowAnimations(0) }
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Scrim, alpha = a.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { close {} } }, contentAlignment = Alignment.BottomCenter) {
+            // the paper runs a little past the edge, so the spring never shows a gap
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().offset(y = 40.dp).graphicsLayer { translationY = (1 - a.value) * size.height }
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(cs.surfaceContainer).pointerInput(Unit) { detectTapGestures { } }
+                .imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 64.dp)) {
+                CompositionLocalProvider(LocalQuiet provides cs.surfaceContainerHighest, LocalContentColor provides cs.onSurface) { content(close) }
+            }
+        }
+    }
+}
+
+/** A question with two answers. */
+@Composable
+fun AskSheet(title: String, body: String, yes: String, no: String, onDismiss: () -> Unit, onYes: () -> Unit) = BottomSheet(onDismiss) { close ->
+    Text(title, style = MaterialTheme.typography.headlineMedium)
+    Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        QuietButton({ close {} }, big = true) { Text(no) }
+        Button({ close(onYes) }, Modifier.weight(1f), big = true) { Text(yes) }
+    }
 }
 
 /** The grip at the top of a sheet. */
@@ -218,9 +284,9 @@ fun Swatches(current: String?, allowNone: Boolean = false, onPick: (String?) -> 
         SWATCH.forEach { c -> SwatchDot(c, current.equals(c, true)) { onPick(c) } }
         val custom = current != null && SWATCH.none { it.equals(current, true) }
         Box(
-            Modifier.size(36.dp).clip(CircleShape)
+            Modifier.size(40.dp).clip(CircleShape)
                 .background(Brush.sweepGradient(listOf(Color(0xFFFF5A4E), Color(0xFFFFD23F), Color(0xFF4CD6A1), Color(0xFF3A86FF), Color(0xFF8E6CFF), Color(0xFFFF5A4E))))
-                .then(if (custom) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape).border(5.dp, MaterialTheme.colorScheme.surface, CircleShape) else Modifier)
+                .then(if (custom) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape).border(5.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape) else Modifier)
                 .clickable { picker = true }.semantics { contentDescription = "Custom color" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Colorize, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
@@ -232,9 +298,9 @@ fun Swatches(current: String?, allowNone: Boolean = false, onPick: (String?) -> 
 private fun SwatchDot(c: String?, on: Boolean, onClick: () -> Unit) {
     val ring = MaterialTheme.colorScheme.primary
     Box(
-        Modifier.size(36.dp).clip(CircleShape)
+        Modifier.size(40.dp).clip(CircleShape)
             .then(if (c == null) Modifier.background(Brush.linearGradient(listOf(Color.White, Color.White, Color(0xFFEE4444), Color.White), start = Offset(0f, 0f), end = Offset(40f, 40f))) else Modifier.background(hexColor(c)))
-            .then(if (on) Modifier.border(3.dp, ring, CircleShape).border(5.dp, MaterialTheme.colorScheme.surface, CircleShape) else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
+            .then(if (on) Modifier.border(3.dp, ring, CircleShape).border(5.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape) else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
             .clickable(onClick = onClick).semantics { contentDescription = c ?: "None" },
     )
 }
@@ -248,47 +314,44 @@ fun ColorPickerDialog(initial: String, onDismiss: () -> Unit, onPick: (String) -
     var v by remember { mutableFloatStateOf(hsv[2]) }
     val color = Color.hsv(h, s, v)
     var hex by remember(h, s, v) { mutableStateOf(color.toHex()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Pick a color") },
-        text = {
-            Column {
-                Box(Modifier.fillMaxWidth().aspectRatio(1.4f).clip(ControlShape)) {
-                    val update = { o: Offset, w: Float, hh: Float -> s = (o.x / w).coerceIn(0f, 1f); v = 1f - (o.y / hh).coerceIn(0f, 1f) }
-                    Canvas(Modifier.matchParentSize()
-                        .pointerInput(Unit) { detectTapGestures { update(it, size.width.toFloat(), size.height.toFloat()) } }
-                        .pointerInput(Unit) { detectDragGestures { c, _ -> update(c.position, size.width.toFloat(), size.height.toFloat()) } }) {
-                        drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(h, 1f, 1f))))
-                        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-                        val c = Offset(s * size.width, (1 - v) * size.height)
-                        drawCircle(Color.White, 12.dp.toPx(), c, style = Stroke(3.dp.toPx()))
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Box(Modifier.fillMaxWidth().height(28.dp).clip(ControlShape)) {
-                    Canvas(Modifier.matchParentSize()
-                        .pointerInput(Unit) { detectTapGestures { h = (it.x / size.width * 360f).coerceIn(0f, 359.9f) } }
-                        .pointerInput(Unit) { detectDragGestures { c, _ -> h = (c.position.x / size.width * 360f).coerceIn(0f, 359.9f) } }) {
-                        drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 59.99f, 1f, 1f) }))
-                        drawCircle(Color.White, 11.dp.toPx(), Offset(h / 360f * size.width, size.height / 2), style = Stroke(3.dp.toPx()))
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).clip(ControlShape).background(color))
-                    Spacer(Modifier.width(12.dp))
-                    OutlinedTextField(hex, { t ->
-                        hex = t
-                        if (Regex("^#?[0-9a-fA-F]{6}$").matches(t)) {
-                            val f = FloatArray(3); android.graphics.Color.colorToHSV(parseColor(if (t.startsWith("#")) t else "#$t"), f); h = f[0]; s = f[1]; v = f[2]
-                        }
-                    }, singleLine = true, label = { Text("Hex") }, modifier = Modifier.weight(1f))
-                }
+    BottomSheet(onDismiss) { close ->
+        Text("Pick a color", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(bottom = 16.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(1.4f).clip(ControlShape)) {
+            val update = { o: Offset, w: Float, hh: Float -> s = (o.x / w).coerceIn(0f, 1f); v = 1f - (o.y / hh).coerceIn(0f, 1f) }
+            Canvas(Modifier.matchParentSize()
+                .pointerInput(Unit) { detectTapGestures { update(it, size.width.toFloat(), size.height.toFloat()) } }
+                .pointerInput(Unit) { detectDragGestures { c, _ -> update(c.position, size.width.toFloat(), size.height.toFloat()) } }) {
+                drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(h, 1f, 1f))))
+                drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                val c = Offset(s * size.width, (1 - v) * size.height)
+                drawCircle(Color.White, 12.dp.toPx(), c, style = Stroke(3.dp.toPx()))
             }
-        },
-        confirmButton = { TextButton({ onPick(color.toHex()) }) { Text("Use color") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(28.dp).clip(ControlShape)) {
+            Canvas(Modifier.matchParentSize()
+                .pointerInput(Unit) { detectTapGestures { h = (it.x / size.width * 360f).coerceIn(0f, 359.9f) } }
+                .pointerInput(Unit) { detectDragGestures { c, _ -> h = (c.position.x / size.width * 360f).coerceIn(0f, 359.9f) } }) {
+                drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 59.99f, 1f, 1f) }))
+                drawCircle(Color.White, 11.dp.toPx(), Offset(h / 360f * size.width, size.height / 2), style = Stroke(3.dp.toPx()))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(12.dp))
+            OutlinedTextField(hex, { t ->
+                hex = t
+                if (Regex("^#?[0-9a-fA-F]{6}$").matches(t)) {
+                    val f = FloatArray(3); android.graphics.Color.colorToHSV(parseColor(if (t.startsWith("#")) t else "#$t"), f); h = f[0]; s = f[1]; v = f[2]
+                }
+            }, singleLine = true, label = { Text("Hex") }, shape = ControlShape, modifier = Modifier.weight(1f))
+        }
+        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuietButton({ close {} }, big = true) { Text("Cancel") }
+            Button({ close { onPick(color.toHex()) } }, Modifier.weight(1f), big = true) { Text("Use color") }
+        }
+    }
 }
 
 private fun Modifier.matchParentSize() = this.then(Modifier.fillMaxWidth().aspectRatio(1f, matchHeightConstraintsFirst = true))
