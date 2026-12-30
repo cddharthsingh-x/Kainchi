@@ -2,7 +2,7 @@
 
 A native Android version of Kainchi, written in Kotlin with Jetpack Compose and Material 3. It targets Android 17 (API 37) and runs on Android 10 and newer.
 
-It has the same features as the web app: one long canvas cut into seamless slides, 33 templates that continue onto new slides, 18 collage layouts, photo filters and fine-tune sliders, photo shapes, 25 photo frames, person cutouts, torn transitions and single tears, a photo tray with drag and drop, 17 fonts with highlight, outline, glow and offset styles, emoji stickers and doodles, solid, gradient, aurora and photo backgrounds with textures, undo and redo, an Instagram-style preview, and export as JPG or PNG slides, a .zip, or one panorama. Share sends every slide to Instagram in order.
+It has the same features as the web app: one long canvas cut into seamless slides, 48 templates that continue onto new slides, your own reusable templates, 18 collage layouts, photo filters and fine-tune sliders, photo shapes, 25 photo frames, person cutouts, torn transitions and single tears, a photo tray with drag and drop, 17 fonts with highlight, outline, glow and offset styles, emoji stickers and doodles, solid, gradient, aurora and photo backgrounds with textures, undo and redo, an Instagram-style preview, and export as JPG or PNG slides, a .zip, or one panorama. Share sends every slide to Instagram in order.
 
 What's different on Android:
 

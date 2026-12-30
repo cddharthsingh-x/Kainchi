@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,6 +53,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +76,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,6 +85,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -88,6 +96,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -129,6 +142,7 @@ fun EditorScreen(
     val sel = ed.selEl(); val cs = MaterialTheme.colorScheme
     BackHandler {
         when {
+            ed.naming != null -> ed.nameDone(false)
             ed.cropMode -> ed.setCrop(false)
             sel != null -> { val f = ed.framing; ed.select(null); if (f) ed.tab = null }
             ed.tab != null -> ed.tab = null
@@ -143,6 +157,8 @@ fun EditorScreen(
         val screenH = maxHeight
         Column(Modifier.fillMaxSize().imePadding()) {
             EditorTopBar(ed, onHome, onPreview, onExport)
+            // while the name is being changed, a tap anywhere else keeps it
+            Column(Modifier.weight(1f).pointerInput(ed) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); ed.nameDone(true) } }) {
             if (wide) {
                 Row(Modifier.weight(1f)) {
                     Box(Modifier.fillMaxHeight().navigationBarsPadding().padding(start = 14.dp), contentAlignment = Alignment.Center) { ToolBar(ed, vertical = true) }
@@ -159,8 +175,10 @@ fun EditorScreen(
                 SlideRail(ed, Modifier.slideIn(30.dp))
                 Dock(ed, onPick, screenH)
             }
+            }
         }
         DragGhost(ed)
+        TemplateLook(ed.looking, ed.p.format, ed.looking?.let(ed::slidesWith) ?: 1, replaces = ed.p.els.isNotEmpty(), onBack = { ed.looking = null }) { ed.looking = null; ed.applyTemplate2(it) }
     }
     }
     confirm?.let { c -> AskSheet(c.title, c.body, c.yes, "Cancel", onConfirmDone, c.action) }
@@ -169,16 +187,36 @@ fun EditorScreen(
 @Composable
 private fun EditorTopBar(ed: Editor, onHome: () -> Unit, onPreview: () -> Unit, onExport: () -> Unit) {
     ed.tick
-    Row(Modifier.fillMaxWidth().slideIn((-30).dp).statusBarsPadding().padding(start = 6.dp, end = 14.dp, top = 6.dp).height(54.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(Ic.back, "Back to projects", onClick = onHome)
-        var name by remember(ed.p.id) { mutableStateOf(ed.p.name) }
-        BasicTextField(name, { name = it.take(40); ed.p.name = name; ed.save() }, singleLine = true,
-            textStyle = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { contentDescription = "Project name" })
-        RoundButton(Ic.undo, "Undo", enabled = ed.canUndo, onClick = ed::undo)
-        AnimatedVisibility(ed.canRedo, enter = expandHorizontally(lively()) + fadeIn(), exit = shrinkHorizontally() + fadeOut()) { RoundButton(Ic.redo, "Redo", onClick = ed::redo) }
-        RoundButton(Ic.eye, "Preview", onClick = onPreview)
-        Button(onExport, Modifier.padding(start = 4.dp).height(44.dp)) { Text("Export") }
+    AnimatedContent(ed.naming != null, Modifier.fillMaxWidth().slideIn((-30).dp).statusBarsPadding().padding(top = 6.dp).height(54.dp), label = "name",
+        transitionSpec = { (scaleIn(lively(), .97f) + fadeIn(tween(160))) togetherWith fadeOut(tween(100)) }) { naming ->
+        if (naming) NameField(ed) else Row(Modifier.fillMaxSize().padding(start = 6.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Ic.back, "Back to projects", onClick = onHome)
+            Row(Modifier.weight(1f).height(44.dp).clip(Pill).clickable(onClickLabel = "Rename", role = Role.Button) { ed.naming = ed.p.name }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(ed.p.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Ic.pencil, "Rename project", Modifier.padding(start = 8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            RoundButton(Ic.undo, "Undo", enabled = ed.canUndo, onClick = ed::undo)
+            AnimatedVisibility(ed.canRedo, enter = expandHorizontally(lively()) + fadeIn(), exit = shrinkHorizontally() + fadeOut()) { RoundButton(Ic.redo, "Redo", onClick = ed::redo) }
+            RoundButton(Ic.eye, "Preview", onClick = onPreview)
+            Button(onExport, Modifier.padding(start = 4.dp).height(44.dp)) { Text(if (ed.p.own) "Save" else "Export") }
+        }
+    }
+}
+
+/** The project name being changed, with Save beside it. */
+@Composable
+private fun NameField(ed: Editor) {
+    val cs = MaterialTheme.colorScheme; val focus = remember { FocusRequester() }
+    var v by remember { mutableStateOf(TextFieldValue(ed.p.name, TextRange(0, ed.p.name.length))) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicTextField(v, { if (it.text.length <= 40) { v = it; ed.naming = it.text } }, singleLine = true,
+            textStyle = MaterialTheme.typography.headlineSmall.copy(color = cs.onSurface, fontSize = 20.sp), cursorBrush = SolidColor(cs.primary),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { ed.nameDone(true) }),
+            modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Project name" },
+            decorationBox = { field -> Box(Modifier.height(44.dp).background(cs.surfaceContainer, Pill).border(1.5.dp, cs.primary, Pill).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) { field() } })
+        QuietButton({ ed.nameDone(false) }, Modifier.height(44.dp)) { Text("Cancel") }
+        Button({ ed.nameDone(true) }, Modifier.height(44.dp)) { Text("Save") }
     }
 }
 

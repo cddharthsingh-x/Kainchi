@@ -64,6 +64,10 @@ interface EditorHost {
     val bucket: kotlinx.coroutines.flow.StateFlow<List<java.io.File>> get() = NO_BUCKET
     /** Moves photos from the bucket into the open project's tray. */
     fun useBucket(files: List<java.io.File>) {}
+    /** The person's own templates. */
+    val mine: List<Template> get() = emptyList()
+    /** Asks for a name, then saves [p] as a template. */
+    fun saveTemplate(p: Project) {}
     fun confirm(title: String, body: String, yes: String, action: () -> Unit)
 }
 
@@ -88,6 +92,14 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     var tab by mutableStateOf<String?>(null)
     var sheet by mutableStateOf(Sheet.HALF)
     var focusText by mutableIntStateOf(0)
+    /** The template being looked at, before it is used. */
+    var looking by mutableStateOf<Template?>(null)
+    /** The project name while it is being changed. */
+    var naming by mutableStateOf<String?>(null)
+    fun nameDone(keep: Boolean) {
+        val s = naming?.trim() ?: return; naming = null
+        if (keep && s.isNotEmpty() && s != p.name) { p.name = s; save(); host.toast("Saved as $s") }
+    }
     var tcat by mutableStateOf("all")
     val lay = Lay()
 
@@ -180,7 +192,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         p.assets.keys.retainAll(used)
     }
 
-    fun thumb() = Render.renderBitmap(p, images, min(480f / H, 8000f / TW), ph = Ph.SOFT)
+    fun thumb() = Render.renderBitmap(p, images, min(480f / H, 8000f / TW), ph = if (p.own) Ph.SAMPLE else Ph.SOFT)
 
     /* ---------------- View ---------------- */
     fun setStage(w: Float, h: Float, d: Float) {
@@ -387,7 +399,6 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
 
     fun pointerCancel() { ptrs.clear(); val d = drag; drag = null; guides = emptyList(); if (d != null && (d.moved || d.changed)) commit(); dirty() }
 
-    private fun rot(x: Float, y: Float, a0: Float): Offset { val a = a0 * DEG; return Offset(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)) }
 
     private fun snapAngle(a0: Float): Float {
         val a = ((a0 % 360) + 540) % 360 - 180
@@ -653,13 +664,6 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
 
     /** Back to the whole photo, keeping the size and place the person has now. */
-    private fun restorePhoto(e: El) {
-        val c = e.cut ?: return; val k = e.w / c.cw; val cx = e.x + e.w / 2; val cy = e.y + e.h / 2
-        val d = rot((if (e.flip == c.flip) c.lx else -c.lx) * k, c.ly * k, e.r)
-        e.src = c.src; e.w = c.w * k; e.h = c.h * k; e.x = cx - d.x - e.w / 2; e.y = cy - d.y - e.h / 2
-        e.cz = c.cz; e.cx = c.cx; e.cy = c.cy; e.mask = c.mask; e.rad = c.rad; e.frame = c.frame; e.edge = c.edge; e.bw = c.bw * k; e.bc = c.bc; e.shadow = c.shadow
-        e.cut = null
-    }
     fun bringBackground() { val e = selEl() ?: return; restorePhoto(e); commit() }
 
     /* ---------------- Frames ---------------- */
@@ -700,14 +704,22 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
 
     /* ---------------- Templates ---------------- */
+    /** Shows the template first. Nothing changes until it is used. */
     fun applyTemplate(k: String) {
-        val t = TEMPLATES.find { it.k == k } ?: return
-        if (p.els.isNotEmpty()) host.confirm("Replace your current design with this template?", "You can undo this afterwards.", "Replace") { applyTemplate2(t) }
-        else applyTemplate2(t)
+        val t = (host.mine + TEMPLATES).find { it.k == k } ?: return
+        looking = t
     }
+    /** How many slides the project has once [t] is used. */
+    fun slidesWith(t: Template) = t.own?.n ?: if (t.k == "ba" && p.n < 2) 2 else if (p.n < t.n && p.format != "post") t.n else p.n
     fun applyTemplate2(t: Template, quiet: Boolean = false) {
-        if (t.k == "ba" && p.n < 2) p.n = 2
-        if (p.n < t.n && p.format != "post") p.n = t.n
+        t.own?.let { o ->
+            scope.launch {
+                try { store.fill(p, o) } catch (e: java.io.IOException) { host.toast("There is no room to use this template"); return@launch }
+                loadImages(); pop(p.els.toList(), .8f, 30f); sel = null; commit(); fitIfNeeded(); dirty(); host.toast("${t.name} added")
+            }
+            return
+        }
+        p.n = slidesWith(t)
         buildTemplate(p, t); if (!quiet) pop(p.els.toList(), .8f, 30f); sel = null; commit(); fitIfNeeded(); dirty()
         host.toast("${t.name} added. Tap frames to add photos.")
     }
@@ -815,7 +827,18 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
 
     fun keyNudge(dx: Float, dy: Float) { val e = selEl() ?: return; e.x += dx; e.y += dy; commit() }
 
-    companion object { const val DEG = (PI / 180).toFloat() }
 }
 
 val FORMAT_KEYS = FORMATS.keys.toList()
+
+/** Back to the whole photo, keeping the size and place a cutout has now. */
+internal fun restorePhoto(e: El) {
+    val c = e.cut ?: return; val k = e.w / c.cw; val cx = e.x + e.w / 2; val cy = e.y + e.h / 2
+    val d = rot((if (e.flip == c.flip) c.lx else -c.lx) * k, c.ly * k, e.r)
+    e.src = c.src; e.w = c.w * k; e.h = c.h * k; e.x = cx - d.x - e.w / 2; e.y = cy - d.y - e.h / 2
+    e.cz = c.cz; e.cx = c.cx; e.cy = c.cy; e.mask = c.mask; e.rad = c.rad; e.frame = c.frame; e.edge = c.edge; e.bw = c.bw * k; e.bc = c.bc; e.shadow = c.shadow
+    e.cut = null
+}
+
+private fun rot(x: Float, y: Float, a0: Float): Offset { val a = a0 * DEG; return Offset(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)) }
+private const val DEG = (PI / 180).toFloat()

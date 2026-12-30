@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="description" content="Kainchi turns your trip photos into one long strip, cut into seamless slides for Instagram. Free, and it runs in your browser.">
+<meta name="description" content="Kainchi turns your photos into one long strip, cut into seamless slides for Instagram. Free, and it runs in your browser.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preload" href="fonts/bodonimoda_400.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,28 +29,28 @@
   <section class="page" id="p-home">
     <div class="bar"></div>
     <div class="flow" id="flow" aria-label="Designs to start from"></div>
-    <div class="flowt"><h1 id="flowN" aria-live="polite">Postbag</h1><p>Swipe for more, tap to open</p></div>
+    <div class="flowt"><h1 id="flowN" aria-live="polite">Postbag</h1><p>Swipe for more, tap to preview</p></div>
     <div class="mid"><button class="btn p" data-newpost><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Choose photos</button></div>
     <div class="mid" id="bucketBar" hidden></div>
     <section id="recent" hidden>
-      <div class="sech"><h2>Your trips</h2><button data-go="projects">See all</button></div>
+      <div class="sech"><h2>Your projects</h2><button data-go="projects">See all</button></div>
       <div class="shelf" id="shelf"></div>
     </section>
     <section id="welcome">
       <div class="sech"><h2>One long picture, cut into slides</h2></div>
-      <div class="long" id="heroStrip" tabindex="0" role="img" aria-label="Trip photos laid side by side on one strip, cut into four slides"><i></i><i></i><i></i></div>
-      <p class="say">Choose your trip photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.</p>
+      <div class="long" id="heroStrip" tabindex="0" role="img" aria-label="Photos laid side by side on one strip, cut into four slides"><i></i><i></i><i></i></div>
+      <p class="say">Choose your photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.</p>
     </section>
   </section>
   <section class="page" id="p-templates" hidden>
     <div class="bar"></div>
-    <h1 class="ttl">Templates</h1>
+    <div class="ttlrow"><h1 class="ttl">Templates</h1><button class="btn p" data-newtpl><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Create</button></div>
     <div class="chips pad" id="cats"></div>
     <div class="wall" id="wall"></div>
   </section>
   <section class="page" id="p-projects" hidden>
     <div class="bar"></div>
-    <h1 class="ttl">Your trips</h1>
+    <h1 class="ttl">Your projects</h1>
     <div id="projects"></div>
     <div class="none" id="noproj"><p>Nothing here yet. Your posts are kept here, each at its full length.</p><button class="btn p" data-newpost>Choose photos</button></div>
   </section>
@@ -61,7 +61,8 @@
 <div id="editor" hidden>
   <header class="top">
     <button class="ib" id="bHome" aria-label="Back to projects"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
-    <input id="pname" aria-label="Project name" maxlength="40">
+    <button id="pshow" aria-label="Rename project"><span></span><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a1.8 1.8 0 012.6 0l.4.4a1.8 1.8 0 010 2.6L8 19z"/></svg></button>
+    <form id="pform" hidden><input id="pname" aria-label="Project name" maxlength="40" autocomplete="off" enterkeyhint="done"><button type="button" class="btn" id="pcancel">Cancel</button><button class="btn p">Save</button></form>
     <button class="ib" id="bUndo" aria-label="Undo"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button>
     <button class="ib" id="bRedo" aria-label="Redo"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></svg></button>
     <button class="ib" id="bPreview" aria-label="Preview" title="Preview"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>

@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kainchi.editor.Editor
 import app.kainchi.model.ADJ
+import app.kainchi.model.CATS
 import app.kainchi.model.DOODLES
 import app.kainchi.model.DOODLE_ICON_FILL
 import app.kainchi.model.EDGES
@@ -113,7 +114,6 @@ import app.kainchi.model.LSN
 import app.kainchi.model.MASKS
 import app.kainchi.model.PALETTES
 import app.kainchi.model.Rects
-import app.kainchi.model.TCATS
 import app.kainchi.model.TEMPLATES
 import app.kainchi.model.TEXT_PRESETS
 import app.kainchi.model.TRANS
@@ -530,9 +530,11 @@ private fun BgPanel(ed: Editor, onPick: (String?) -> Unit) {
 @Composable
 private fun TemplatePanel(ed: Editor) {
     ed.tick
-    Chips { TCATS.forEach { (k, l) -> Chip(l, ed.tcat == k) { ed.tcat = k } } }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { CATS.forEach { (k, l) -> Chip(l, ed.tcat == k) { ed.tcat = k } } }
     Spacer(Modifier.height(10.dp))
-    val list = TEMPLATES.filter { ed.tcat == "all" || it.cat == ed.tcat }
+    if (!ed.p.own) QuietButton({ ed.host.saveTemplate(ed.p) }, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Icon(Ic.tplplus, null, Modifier.size(20.dp)); Spacer(Modifier.width(9.dp)); Text("Save this design as a template") }
+    if (ed.tcat == "yours" && ed.host.mine.isEmpty()) Note(NO_TEMPLATES)
+    val list = (ed.host.mine + TEMPLATES).filter { ed.tcat == "all" || it.cat == ed.tcat }
     Grid(list.size, 140.dp, 12.dp) { i, m ->
         val t = list[i]; val src = remember { MutableInteractionSource() }
         Column(m.pressScale(src).clickable(src, null, role = Role.Button) { ed.applyTemplate(t.k) }.padding(bottom = 6.dp)) {

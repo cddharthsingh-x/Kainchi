@@ -1,5 +1,6 @@
 package app.kainchi
 
+import app.kainchi.model.frameEl
 import app.kainchi.model.TEMPLATES
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -9,6 +10,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -141,7 +145,9 @@ class BucketTest {
             sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java] }
             rule.mainClock.advanceTimeBy(2000); Thread.sleep(2500); rule.waitForIdle()
             rule.mainClock.autoAdvance = false
-            rule.onNodeWithContentDescription("Start with Postbag").performClick()
+            rule.onNodeWithContentDescription("Preview Postbag").performClick()
+            rule.mainClock.advanceTimeBy(900); Thread.sleep(300); rule.mainClock.advanceTimeBy(400)
+            assertTrue(vm.editor == null); rule.onNodeWithText("Use template").performClick()
             repeat(14) { rule.mainClock.advanceTimeByFrame(); shadowOf(android.os.Looper.getMainLooper()).idle() }
             assertTrue(vm.flight != null); shot("flight")
             rule.mainClock.autoAdvance = true
@@ -155,7 +161,57 @@ class BucketTest {
             rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle()
             rule.onNodeWithContentDescription("Back to projects").performClick()
             until("home") { vm.editor == null && vm.projects.size == 1 }
-            rule.waitForIdle(); rule.onNodeWithText("Your trips").assertExists()
+            rule.waitForIdle(); rule.onNodeWithText("Your projects").assertExists()
+        }
+    }
+
+    /** A brand template from scratch: made, saved, used, edited, and a post saved as another one. */
+    @Test fun ownTemplates() {
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            lateinit var vm: AppVM
+            sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java] }
+            fun settle() { rule.mainClock.advanceTimeBy(1200); Thread.sleep(400); rule.waitForIdle() }
+            fun has(s: String) = runCatching { rule.onNodeWithText(s).assertExists() }.isSuccess
+            settle(); rule.onNodeWithContentDescription("Templates").performClick(); settle()
+            rule.onNodeWithText("Yours").performClick(); settle(); shot("yours-empty")
+            rule.onNodeWithContentDescription("Create a template").performClick(); settle(); dialogShot("new-template")
+            rule.onNodeWithText("Start designing").performClick(); until("blank") { vm.editor != null }; settle()
+            // never started, so not kept
+            rule.onNodeWithContentDescription("Back to projects").performClick(); until("left") { vm.editor == null }; settle(); assertEquals(0, vm.mine.size); assertEquals(0, vm.projects.size)
+            rule.onNodeWithContentDescription("Create a template").performClick(); settle(); rule.onNodeWithText("Start designing").performClick(); until("open") { vm.editor != null }; settle()
+            val ed = vm.editor!!; val p = ed.p
+            val dir = File(vm.store.dir(p.id), "assets").apply { mkdirs() }
+            fun pic(name: String, color: Int, png: Boolean) { val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888); if (png) android.graphics.Canvas(b).drawCircle(150f, 150f, 140f, android.graphics.Paint().apply { this.color = color }) else b.eraseColor(color)
+                File(dir, name).outputStream().use { b.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it) } }
+            pic("logo.png", 0xFFF6C667.toInt(), true); pic("shot.jpg", 0xFFCC6655.toInt(), false)
+            rule.runOnIdle {
+                p.assets["logo"] = "logo.png"; p.assets["shot"] = "shot.jpg"; ed.edit { p.bg.c[0] = "#103c36" }; ed.addText("head")
+                ed.edit { p.els.first { it.t == "text" }.apply { text = "My brand"; color = "#f6c667"; font = "Bodoni Moda" }
+                    p.els += frameEl(80f, 1100f, 160f, 160f) { id = "l"; src = "logo" }; p.els += frameEl(1180f, 100f, 880f, 900f) { id = "s"; src = "shot" } }
+                ed.select(null)
+            }
+            settle(); shot("template-editor"); rule.onNodeWithText("Save").performClick(); settle(); dialogShot("save-template")
+            rule.onNodeWithContentDescription("Template name").performTextReplacement("Brand posts"); rule.onAllNodesWithText("Save template").onLast().performClick()
+            until("saved") { vm.editor == null && vm.mine.size == 1 }; settle(); Thread.sleep(700); settle(); shot("yours"); assertEquals(0, vm.projects.size)
+            rule.onNodeWithText("Brand posts").performClick(); settle(); settle(); shot("yours-look")
+            rule.onNodeWithText("Use template").performClick(); until("used") { vm.editor != null }; settle(); settle(); shot("yours-used")
+            val q = vm.editor!!.p; assertEquals("Brand posts", q.name); assertTrue(!q.own && q.id != p.id)
+            assertEquals("logo", q.els.first { it.id == "l" }.src); assertEquals(null, q.els.first { it.id == "s" }.src); assertTrue(vm.store.assetFile(q, "logo")!!.exists()); assertTrue("shot" !in q.assets)
+            // a post becomes a template from the panel, and one can replace the design and be undone
+            sc.onActivity { vm.editor!!.tab = "tpl" }; settle(); shot("yours-panel"); rule.onNodeWithText("Save this design as a template").performClick(); settle()
+            rule.onNodeWithContentDescription("Template name").performTextReplacement("Second"); rule.onAllNodesWithText("Save template").onLast().performClick(); until("second") { vm.mine.size == 2 }; settle()
+            sc.onActivity { vm.editor!!.applyTemplate2(TEMPLATES.first { it.k == "headline" }) }; settle(); assertEquals(4, q.n)
+            sc.onActivity { vm.editor!!.applyTemplate2(vm.mine.first { it.name == "Brand posts" }) }; until("applied") { q.n == 3 && q.els.any { it.src == "logo" } }; settle()
+            sc.onActivity { vm.editor!!.undo() }; assertEquals(4, q.n)
+            rule.onNodeWithContentDescription("Back to projects").performClick(); until("home") { vm.editor == null && vm.projects.size == 1 }; settle()
+            rule.onNodeWithContentDescription("Projects").performClick(); settle(); shot("projects-row")
+            rule.onNodeWithContentDescription("Save Brand posts as a template").performClick(); settle(); rule.onNodeWithContentDescription("Template name").performTextReplacement("Third"); rule.onAllNodesWithText("Save template").onLast().performClick()
+            until("third") { vm.mine.size == 3 && has("Third") }; settle()
+            rule.onNodeWithText("Third").performClick(); settle(); rule.onNodeWithContentDescription("Edit template").performClick(); until("edit") { vm.editor?.p?.own == true }; settle()
+            rule.onNodeWithContentDescription("Back to projects").performClick(); until("back") { vm.editor == null && vm.mine.size == 3 }; settle()
+            rule.onNodeWithText("Third").performClick(); settle(); rule.onNodeWithContentDescription("Delete template").performClick(); settle(); rule.onNodeWithText("Delete").performClick()
+            until("deleted") { vm.mine.size == 2 }; assertEquals(1, vm.projects.size)
+            vm.mine.forEach { vm.delete(it.own!!.id) }; vm.delete(q.id); until("clean") { vm.projects.isEmpty() && vm.mine.isEmpty() }
         }
     }
 

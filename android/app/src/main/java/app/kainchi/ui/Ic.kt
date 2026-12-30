@@ -35,6 +35,8 @@ object Ic {
     val flip by lazy { ic("M12 3v18M8 7L3 12l5 5M16 7l5 5l-5 5") }
     val crop by lazy { ic("M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0 -2 -2H2") }
     val person by lazy { ic("M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM4 21c0 -4.5 3.5 -7 8 -7s8 2.5 8 7") }
+    val pencil by lazy { ic("M4 20l1 -4L16.5 4.5a1.8 1.8 0 0 1 2.6 0l0.4 0.4a1.8 1.8 0 0 1 0 2.6L8 19z") }
+    val tplplus by lazy { ic("M4 5h7v14H4zM13 5h7v6h-7zM16.5 14v6M13.5 17h6") }
     val back by lazy { ic("M20 12H4M11 5l-7 7l7 7") }
     val undo by lazy { ic("M9 14L4 9l5 -5M4 9h11a5 5 0 0 1 0 10h-3") }
     val redo by lazy { ic("M15 14l5 -5l-5 -5M20 9H9a5 5 0 0 0 0 10h3") }

@@ -52,7 +52,10 @@ import app.kainchi.editor.Editor
 import app.kainchi.editor.EditorHost
 import app.kainchi.model.Project
 import app.kainchi.model.TEMPLATES
+import app.kainchi.model.Template
 import app.kainchi.model.newProject
+import app.kainchi.model.ownTemplate
+import app.kainchi.ui.SaveTemplateSheet
 import app.kainchi.ui.ConfirmReq
 import app.kainchi.ui.EditorScreen
 import app.kainchi.ui.HomeScreen
@@ -84,9 +87,30 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     var showBucket by mutableStateOf(false)
     val toasts = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
-    init { refresh() }
-
-    fun refresh() { viewModelScope.launch { projects = store.list() } }
+    fun refresh() { viewModelScope.launch { reload() } }
+    private suspend fun reload() {
+        val (own, posts) = store.list().partition { it.own }
+        projects = posts; mine = own.mapNotNull { m -> store.load(m.id)?.let { p -> ownTemplate(p) { size -> store.draw(p, size) } } }
+    }
+    override var mine by mutableStateOf<List<Template>>(emptyList()); private set
+    /** The project being saved as a template, while its sheet is open. */
+    var saving by mutableStateOf<Project?>(null)
+    var showYours by mutableStateOf(false)
+    override fun saveTemplate(p: Project) { saving = p }
+    fun saveAsTemplate(id: String) { viewModelScope.launch { saving = store.load(id) } }
+    fun saveTemplate(p: Project, name: String, keep: Set<String>) {
+        viewModelScope.launch {
+            val ed = editor
+            try { ed?.saveNow(); store.saveTemplate(p, name, keep) } catch (e: java.io.IOException) { toast("There is no room to save this template"); return@launch }
+            reload()
+            if (ed != null && !p.own) toast("Saved in Templates, under Yours")
+            else { showYours = true; editor = null; preview = false; toast("$name is ready to use") }
+        }
+    }
+    /** A template that was never started is not kept. */
+    private var blank: Editor? = null
+    fun newTemplate(format: String) { blank = open(newProject(format).apply { own = true; name = "My template" }, true) }
+    fun finish(ed: Editor) { ed.select(null); if (ed.p.own) saving = ed.p else export = true }
     fun changeDynamic(v: Boolean) { dynamic = v; prefs.edit().putBoolean("dynamic", v).apply() }
 
     override fun toast(msg: String) { toasts.tryEmit(msg) }
@@ -106,8 +130,19 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     /** From the first screen: photos first. The new project gets a slide for each photo, as with the bucket. */
     fun newWithPhotos(format: String) { newFrom(format); fresh = true; pickPhotos(null) }
     private var fresh = false
-    fun newFromTemplate(k: String) { val t = TEMPLATES.find { it.k == k } ?: return; val ed = newFrom("portrait"); ed.p.name = t.name; ed.setN(if (t.n > 0) t.n else 4); ed.applyTemplate2(t, quiet = true) }
-    fun home() { val ed = editor ?: return; viewModelScope.launch { ed.saveNow(); editor = null; preview = false; export = false; refresh() } }
+    fun newFromTemplate(k: String) {
+        mine.find { it.k == k }?.let { t ->
+            val own = t.own ?: return
+            viewModelScope.launch {
+                val p = newProject(own.format).apply { name = t.name }
+                try { store.fill(p, own) } catch (e: java.io.IOException) { toast("There is no room to use this template"); flight = null; return@launch }
+                open(p, true); if (p.els.any { it.t == "img" && it.src == null }) toast("Tap a photo to put yours in its place")
+            }
+            return
+        }
+        val t = TEMPLATES.find { it.k == k } ?: return; val ed = newFrom("portrait"); ed.p.name = t.name; ed.setN(if (t.n > 0) t.n else 4); ed.applyTemplate2(t, quiet = true)
+    }
+    fun home() { val ed = editor ?: return; viewModelScope.launch { ed.saveNow(); if (blank === ed && ed.p.els.isEmpty() && !ed.canUndo) store.delete(ed.p.id); blank = null; editor = null; preview = false; export = false; refresh() } }
     fun delete(id: String) { viewModelScope.launch { store.delete(id); refresh() } }
 
     /** Imports picked photos into the open project, then places them. */
@@ -144,6 +179,8 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     }
     fun removeFromBucket(files: List<File>) { viewModelScope.launch { shared.remove(files) } }
 
+    init { refresh() } // last, once every property above is ready
+
     override fun onCleared() { editor?.let { e -> kotlinx.coroutines.runBlocking { e.saveNow() } } }
 }
 
@@ -179,15 +216,17 @@ class MainActivity : ComponentActivity() {
                             if (cur == null) homeState.SaveableStateProvider("home") {
                                 HomeScreen(vm.projects, vm.dynamic, vm::changeDynamic, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete,
                                     bucket = vm.bucket.collectAsState().value, onBucketPost = vm::postFromBucket, onBucketRemove = vm::removeFromBucket, onPhotos = vm::newWithPhotos,
-                                    showBucket = vm.showBucket, onBucketShown = { vm.showBucket = false })
+                                    showBucket = vm.showBucket, onBucketShown = { vm.showBucket = false },
+                                    mine = vm.mine, onNewTemplate = vm::newTemplate, onSaveAsTemplate = vm::saveAsTemplate, showYours = vm.showYours, onYoursShown = { vm.showYours = false })
                             } else Box(Modifier.fillMaxSize()) {
                                 EditorScreen(cur, onHome = vm::home, onPick = vm::pickPhotos,
-                                    onPreview = { cur.select(null); vm.preview = true }, onExport = { cur.select(null); vm.export = true },
+                                    onPreview = { cur.select(null); vm.preview = true }, onExport = { vm.finish(cur) },
                                     confirm = vm.confirm, onConfirmDone = { vm.confirm = null })
-                                AnimatedVisibility(vm.preview, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) { PreviewScreen(cur.p, vm.exporter, { vm.preview = false }) { vm.preview = false; vm.export = true } }
+                                AnimatedVisibility(vm.preview, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) { PreviewScreen(cur.p, vm.exporter, { vm.preview = false }) { vm.preview = false; vm.finish(cur) } }
                                 AnimatedVisibility(vm.export, enter = slideInVertically(lively()) { it / 8 } + fadeIn(tween(180)), exit = slideOutVertically(tween(200)) { it / 8 } + fadeOut(tween(180))) { ExportScreen(cur.p, vm.exporter, vm::toast) { vm.export = false } }
                             }
                         }
+                        vm.saving?.let { p -> SaveTemplateSheet(p, { vm.store.assetFile(p, it) }, { vm.saving = null }) { name, keep -> vm.saveTemplate(p, name, keep) } }
                         FlightLayer(vm.flight, ed) { vm.flight = null }
                         Toasts(vm.toasts)
                     }
