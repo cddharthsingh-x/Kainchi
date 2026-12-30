@@ -16,7 +16,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.geometry.Offset
 import app.kainchi.model.Dims
+import app.kainchi.model.El
 import app.kainchi.model.EDGES
 import app.kainchi.model.dress
 import app.kainchi.model.frameKey
@@ -196,10 +198,10 @@ class ScreenshotTest {
         org.junit.Assert.assertEquals(1, ed.uses("tray0"))
         // drag a photo up onto a frame on the canvas
         val target = rule.runOnIdle { ed.p.els.filter { it.t == "img" && it.src == null }.first { it.x < ed.p.W } }
-        val tgt = rule.runOnIdle { androidx.compose.ui.geometry.Offset(ed.stageOrigin.x + ed.ox + (target.x + target.w / 2) * ed.z, ed.stageOrigin.y + ed.oy + (target.y + target.h / 2) * ed.z) }
+        val tgt = rule.runOnIdle { Offset(ed.stageOrigin.x + ed.ox + (target.x + target.w / 2) * ed.z, ed.stageOrigin.y + ed.oy + (target.y + target.h / 2) * ed.z) }
         val node = rule.onAllNodesWithContentDescription("Photo, not used yet. Drag onto the canvas")[1]
         val b = node.fetchSemanticsNode().positionInRoot
-        node.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)) }
+        node.performTouchInput { down(center); moveBy(Offset(0f, -40f)); moveBy(Offset(0f, -40f)) }
         rule.waitForIdle()
         node.performTouchInput { moveTo(tgt - b) }
         rule.waitForIdle(); Thread.sleep(200); rule.waitForIdle()
@@ -222,7 +224,7 @@ class ScreenshotTest {
         val f = p.els.first { it.t == "img" }
         rule.runOnIdle { ed.onPhotos((0 until 4).map { app.kainchi.data.Imported("sel$it", 800, 600) }, f.id) }
         rule.waitForIdle()
-        val c = rule.runOnIdle { androidx.compose.ui.geometry.Offset(ed.ox + (f.x + f.w / 2) * ed.z, ed.oy + (f.y + f.h / 2) * ed.z) }
+        val c = rule.runOnIdle { Offset(ed.ox + (f.x + f.w / 2) * ed.z, ed.oy + (f.y + f.h / 2) * ed.z) }
         rule.onNodeWithContentDescription("canvas").performTouchInput { down(c); up() }
         rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle()
         shot("select-photo")
@@ -309,5 +311,49 @@ class ScreenshotTest {
         org.junit.Assert.assertEquals(x, e.x, .5f); org.junit.Assert.assertEquals(w, e.w, .5f); org.junit.Assert.assertEquals(h, e.h, .5f)
         org.junit.Assert.assertEquals("mat", e.frame); org.junit.Assert.assertEquals("me", e.src)
         app.kainchi.data.Cutout.model = null
+    }
+
+    /** Two fingers and one finger on a photo change what the frame shows, never the frame. */
+    @Test fun photoZoomsInsideItsFrame() {
+        val p = newProject("portrait"); fakePhoto("zoom", 0xffff7d5a.toInt(), 0xff2b2d42.toInt()); p.assets["zoom"] = "zoom.jpg"
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle()
+        val e = El(t = "img").apply { id = "z"; src = "zoom"; x = 200f; y = 300f; w = 640f; h = 640f; r = 20f; flip = true }
+        rule.runOnIdle { p.els.add(e); ed.commit(); ed.select("z") }
+        rule.waitForIdle(); shot("photo-selected")
+        val c = Offset(ed.ox + 520f * ed.z, ed.oy + 620f * ed.z)
+        fun frame() = listOf(e.x, e.y, e.w, e.h, e.r)
+        val was = frame()
+        rule.runOnIdle {
+            ed.pointerDown(1, c + Offset(-40f, 0f)); ed.pointerMove(1, c + Offset(-41f, 0f))
+            ed.pointerDown(2, c + Offset(39f, 0f)); ed.pointerMove(2, c + Offset(119f, 0f))
+            ed.pointerUp(2); ed.pointerUp(1)
+        }
+        assert(e.cz > 1.9f && e.cz < 2.1f) { "zoom ${e.cz}" }; assert(frame() == was) { "frame ${frame()} was $was" }; assert(ed.cropMode)
+        rule.waitForIdle(); shot("photo-adjusting")
+        // a drag moves the photo with the finger, also when it is turned and mirrored
+        rule.runOnIdle { ed.edit { e.cx = 0f; e.cy = 0f } }
+        rule.runOnIdle { ed.pointerDown(3, c); ed.pointerMove(3, c + Offset(30f, 0f)); ed.pointerUp(3) }
+        assert(e.cx > 0f) { "mirrored photo moved the wrong way: ${e.cx}" }; assert(frame() == was)
+        rule.onNodeWithText("Reset").performClick(); rule.waitForIdle()
+        assert(e.cz == 1f && e.cx == 0f && e.cy == 0f)
+        rule.runOnIdle { ed.undo() }; rule.waitForIdle()
+        assert(p.els.isNotEmpty())
+        rule.onNodeWithText("Done").performClick(); rule.waitForIdle()
+        assert(!ed.cropMode)
+        rule.onNodeWithText("Zoom and move photo").performClick(); rule.waitForIdle()
+        assert(ed.cropMode)
+        // a tap outside the photo finishes
+        rule.runOnIdle { ed.pointerDown(4, Offset(ed.ox + 40f * ed.z, ed.oy + 40f * ed.z)); ed.pointerUp(4) }
+        assert(!ed.cropMode)
+    }
+
+    @Test fun startCardCanBeClosed() {
+        val ed = Editor(newProject("portrait"), Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(true) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.waitForIdle(); shot("start-card")
+        rule.onNodeWithContentDescription("Close and start from scratch").performClick()
+        rule.waitForIdle(); rule.onNodeWithText("What are we making?").assertDoesNotExist(); shot("start-closed")
     }
 }

@@ -82,6 +82,8 @@ enum class Sheet { MIN, HALF, FULL }
 class Editor(val p: Project, private val store: Store, private val scope: CoroutineScope, val host: EditorHost) {
     var tick by mutableIntStateOf(0); private set
     var sel by mutableStateOf<String?>(null); private set
+    /** The "What are we making?" card was closed to start from a blank canvas. */
+    var startClosed by mutableStateOf(false)
     var cropMode by mutableStateOf(false); private set
     var tab by mutableStateOf<String?>(null)
     var sheet by mutableStateOf(Sheet.HALF)
@@ -262,8 +264,15 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         ptrs[id] = pt; settleView()
         if (ptrs.size == 2) {
             val (a, b) = ptrs.values.toList(); val e = selEl(); val d = drag
-            val onEl = d != null && (d.kind == "move" || d.kind == "crop") && e != null && !e.lock
-            drag = Drag("pinch", target = if (onEl) (if (d!!.kind == "crop") "crop" else "el") else "view",
+            // Two fingers on a photo zoom the photo and leave its frame alone. Anything else scales as a whole.
+            val target = when {
+                e == null || d == null -> "view"
+                d.kind == "crop" -> "crop"
+                d.kind != "move" || e.lock -> "view"
+                adjustable(e) -> { d.el0?.let { e.x = it.x; e.y = it.y }; guides = emptyList(); cropMode = true; "crop" }
+                else -> "el"
+            }
+            drag = Drag("pinch", target = target,
                 d0 = hypot(a.x - b.x, a.y - b.y), a0 = atan2(b.y - a.y, b.x - a.x), m0 = Offset((a.x + b.x) / 2, (a.y + b.y) / 2),
                 z0 = z, ox0 = ox, oy0 = oy, el0 = e?.copyDeep())
             return
@@ -271,14 +280,14 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         if (ptrs.size > 2) return
         val s = toScene(pt); val e = selEl()
         if (e != null && !cropMode) { hitHandle(e, s)?.let { drag = Drag("handle", h = it, s0 = s, el0 = e.copyDeep()); return } }
-        if (cropMode && e != null && e.t == "img" && hitEl(e, s)) { drag = Drag("crop", s0 = s, el0 = e.copyDeep()); return }
+        // While adjusting, every drag belongs to the photo. A tap outside it finishes.
+        if (cropMode && adjustable(e)) { drag = Drag("crop", p0 = pt, s0 = s, el0 = e!!.copyDeep(), tapEmpty = !hitEl(e, s)); return }
+        if (cropMode) setCrop(false)
         val hit = hitTest(s)
         if (hit != null) {
-            if (cropMode && hit.id != sel) setCrop(false)
             if (sel != hit.id) select(hit.id)
             drag = Drag("move", s0 = s, p0 = pt, el0 = hit.copyDeep())
         } else {
-            if (cropMode) setCrop(false)
             drag = Drag("pan", p0 = pt, ox0 = ox, oy0 = oy, tapEmpty = true)
         }
         dirty()
@@ -299,7 +308,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
                     autoFit = false; onCanvasWork()
                     ox = m.x - (d.m0.x - d.ox0) * nz / d.z0; oy = m.y - (d.m0.y - d.oy0) * nz / d.z0; z = nz; clampView()
                 }
-                d.target == "crop" && e != null -> e.cz = ((d.el0?.cz ?: 1f) * k).coerceIn(1f, 6f)
+                d.target == "crop" && e != null && d.el0 != null ->
+                    movePhoto(e, d.el0, toScene(d.m0), toScene(Offset((a.x + b.x) / 2, (a.y + b.y) / 2)), k)
                 e != null && d.el0 != null -> { scaleAbout(e, d.el0, k); e.r = snapAngle(d.el0.r + ang / DEG) }
             }
             d.changed = true; dirty(); return
@@ -321,13 +331,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
                 val r = snapMove(e, o.x + dx, o.y + dy); e.x = r.x; e.y = r.y
             }
             "crop" -> {
-                val src = e.src?.let { images.get(it) }
-                if (src != null) {
-                    val b = e.frameBox(); val sc = max(b.w / src.width, b.h / src.height) * e.cz
-                    val ex = src.width * sc - b.w; val ey = src.height * sc - b.h; val l = rot(dx, dy, -e.r)
-                    e.cx = if (ex > 1) (o.cx - 2 * l.x / ex).coerceIn(-1f, 1f) else 0f
-                    e.cy = if (ey > 1) (o.cy - 2 * l.y / ey).coerceIn(-1f, 1f) else 0f
-                }
+                if (!d.moved && hypot(pt.x - d.p0.x, pt.y - d.p0.y) < 6 * density) return
+                d.moved = true; movePhoto(e, o, d.s0, s, 1f)
             }
             "handle" -> {
                 val cx = o.x + o.w / 2; val cy = o.y + o.h / 2
@@ -348,13 +353,21 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun pointerUp(id: Long) {
         if (!ptrs.containsKey(id)) return
         ptrs.remove(id)
-        if (ptrs.isNotEmpty()) { if (drag?.kind == "pinch") drag = Drag("none"); return }
+        if (ptrs.isNotEmpty()) {
+            val d = drag; val e = selEl()
+            if (d?.kind == "pinch") drag = if (d.target == "crop" && e != null && ptrs.size == 1) {
+                // one finger left on the photo: keep moving it from here
+                val pt = ptrs.values.first(); Drag("crop", p0 = pt, s0 = toScene(pt), el0 = e.copyDeep(), changed = d.changed)
+            } else Drag("none", changed = d.changed)
+            return
+        }
         val d = drag; drag = null; guides = emptyList()
         if (d == null) return
         if (d.kind == "pan" && !d.moved && d.tapEmpty) {
             val s = toScene(d.p0); val r = addTile()
             if (p.n < 20 && s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h) addSlideEnd() else select(null)
         }
+        if (d.kind == "crop" && !d.moved && d.tapEmpty) { setCrop(false); hitTest(d.s0)?.let { select(it.id) } }
         if (d.kind == "move" && !d.moved) {
             val e = selEl(); val now = System.currentTimeMillis()
             if (e != null && e.t == "img" && e.src == null) host.pickPhotos(e.id)
@@ -409,11 +422,32 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     private fun centerOfView(): Offset { val s = curSlide(); return Offset((s + .5f) * W, H / 2) }
 
     fun select(id: String?) {
-        sel = id; if (cropMode && id == null) cropMode = false
+        if (id != sel) cropMode = false; sel = id
         if (id != null && sheet == Sheet.MIN) sheet = Sheet.HALF
         dirty()
     }
-    fun setCrop(on: Boolean) { cropMode = on; dirty(); if (on) host.toast("Drag to move the photo inside its frame. Pinch to zoom.") }
+    /** Adjust mode: the frame stays as it is while the photo inside it is zoomed and moved. */
+    fun setCrop(on: Boolean) { cropMode = on; if (on) onCanvasWork(); dirty() }
+    fun adjustable(e: El?) = e != null && e.t == "img" && e.src != null && e.cut == null
+
+    /** Zooms the photo in [e] by [k] from its state in [o], moving the point under [from] to [to]. The frame never changes. */
+    private fun movePhoto(e: El, o: El, from: Offset, to: Offset, k: Float) {
+        val src = e.src?.let { images.get(it) } ?: return
+        val b = e.frameBox(); val sc = max(b.w / src.width, b.h / src.height); val z0 = max(1f, o.cz); val m = if (e.flip) -1 else 1
+        e.cz = (z0 * k).coerceIn(1f, 6f); val q = e.cz / z0
+        val p0 = toLocal(o, from); val p1 = toLocal(o, to)
+        fun axis(size: Float, box: Float, c0: Float, a: Float, z: Float): Float {
+            val off = z - (a + c0 * (size * z0 - box) / 2) * q; val ex = size * e.cz - box
+            return if (ex > 1) (-2 * off / ex).coerceIn(-1f, 1f) else 0f
+        }
+        e.cx = axis(src.width * sc, b.w, o.cx, (p0.x - b.x) * m, (p1.x - b.x) * m)
+        e.cy = axis(src.height * sc, b.h, o.cy, p0.y - b.y, p1.y - b.y)
+    }
+    /** Zooms the photo around the middle of its frame. */
+    fun zoomPhoto(e: El, z: Float) {
+        val b = e.frameBox(); val r = rot(b.x, b.y, e.r); val c = Offset(e.x + e.w / 2 + r.x, e.y + e.h / 2 + r.y)
+        movePhoto(e, e.copyDeep(), c, c, z / max(1f, e.cz))
+    }
     fun del() { val e = selEl() ?: return; p.els.remove(e); sel = null; cropMode = false; commit() }
     fun dup() { val e = selEl() ?: return; val c = e.copyDeep(); c.x += 40; c.y += 40; add(c) }
     fun layer(dir: Int?, top: Boolean = false, bottom: Boolean = false) {

@@ -62,6 +62,7 @@ const dbDel = id => idb('readwrite', s => s.delete(id));
 /* ================= State ================= */
 let P = null;                 // project
 const imgs = {};              // asset id -> Image
+let startClosed = false; // the start card was closed to begin from a blank canvas
 let sel = null, cropMode = false, tab = null, hist = [], fut = [];
 const view = {z:.3, ox:0, oy:0};
 const fmt = () => FORMATS[P.format];
@@ -555,7 +556,11 @@ function render(){
   }
   $('#nLbl').textContent = `${curSlide() + 1} / ${P.n}`; $('#nDel').disabled = P.n <= 1;
   $('#pmeta').textContent = `${fmt().label} · ${P.n} ${P.n > 1 ? 'slides' : 'slide'} · ${W()}×${H()}`;
-  const sc = $('#startcard'), show = !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
+  const ph = adjustable(e), zr = $('#adjZ');
+  $('#adjBtn').hidden = !ph || cropMode || !!drag; $('#adjBar').hidden = !ph || !cropMode;
+  if (ph) { hideHint(); if (document.activeElement !== zr || drag) zr.value = e.cz || 1; $('#adjReset').disabled = (e.cz || 1) === 1 && !e.cx && !e.cy;
+    const pz = $('#panel input[data-k="cz"]'); if (pz && document.activeElement !== pz) { pz.value = e.cz || 1; pz.nextElementSibling.textContent = Math.round((e.cz || 1) * 100); } }
+  const sc = $('#startcard'), show = !startClosed && !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
   if (sc.hidden === show) sc.hidden = !show;
 }
 function addTile(){ const w = Math.min(W() * .5, 220 / view.z); return {x:TW() + 30 / view.z, y:0, w, h:H()}; }
@@ -579,22 +584,27 @@ cv.addEventListener('pointerdown', ev => {
   cv.setPointerCapture(ev.pointerId); ptrs.set(ev.pointerId, pt(ev)); hideHint();
   if (ptrs.size === 2) {
     const [a, b] = [...ptrs.values()], e = selEl();
-    const onEl = drag && (drag.kind === 'move' || drag.kind === 'crop') && e && !e.lock;
-    drag = {kind:'pinch', target:onEl ? (drag.kind === 'crop' ? 'crop' : 'el') : 'view', d0:Math.hypot(a.x - b.x, a.y - b.y), a0:Math.atan2(b.y - a.y, b.x - a.x),
+    // Two fingers on a photo zoom the photo and leave its frame alone. Anything else scales as a whole.
+    let target = 'view';
+    if (e && drag && drag.kind === 'crop') target = 'crop';
+    else if (e && drag && drag.kind === 'move' && !e.lock) {
+      if (adjustable(e)) { e.x = drag.el0.x; e.y = drag.el0.y; guides = []; setCrop(true, true); target = 'crop'; } else target = 'el';
+    }
+    drag = {kind:'pinch', target, d0:Math.hypot(a.x - b.x, a.y - b.y), a0:Math.atan2(b.y - a.y, b.x - a.x),
       m0:{x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}, z0:view.z, ox0:view.ox, oy0:view.oy, el0:e ? clone(e) : null, changed:false};
     return;
   }
   if (ptrs.size > 2) return;
   const p = pt(ev), s = toScene(p), e = selEl();
   if (e && !cropMode) { const h = hitHandle(e, s); if (h) { drag = {kind:'handle', h, s0:s, el0:clone(e)}; return; } }
-  if (cropMode && e && e.t === 'img' && hitEl(e, s)) { drag = {kind:'crop', s0:s, el0:clone(e)}; return; }
+  // While adjusting, every drag belongs to the photo. A tap outside it finishes.
+  if (cropMode && adjustable(e)) { drag = {kind:'crop', p0:p, s0:s, el0:clone(e), moved:false, outside:!hitEl(e, s)}; return; }
+  if (cropMode) setCrop(false);
   const hit = hitTest(s);
   if (hit) {
-    if (cropMode && hit.id !== sel) setCrop(false);
     const was = sel === hit.id; if (!was) select(hit.id);
     drag = {kind:'move', s0:s, p0:p, el0:clone(hit), was, moved:false};
   } else {
-    if (cropMode) setCrop(false);
     drag = {kind:'pan', p0:p, ox0:view.ox, oy0:view.oy, moved:false, tapEmpty:true};
   }
 });
@@ -609,7 +619,7 @@ cv.addEventListener('pointermove', ev => {
       const m = {x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}, z = clamp(drag.z0 * k, .05, 3);
       autoFit = false; if (sheet !== 'min' && $('#panel').innerHTML) setSheet('min'); view.ox = m.x - (drag.m0.x - drag.ox0) * z / drag.z0; view.oy = m.y - (drag.m0.y - drag.oy0) * z / drag.z0; view.z = z; clampView();
     } else if (drag.target === 'crop' && e) {
-      e.cz = clamp((drag.el0.cz || 1) * k, 1, 6);
+      movePhoto(e, drag.el0, toScene(drag.m0), toScene({x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}), k);
     } else if (e) {
       scaleAbout(e, drag.el0, k); e.r = snapAngle((drag.el0.r || 0) + ang / deg);
     }
@@ -627,10 +637,8 @@ cv.addEventListener('pointermove', ev => {
     drag.moved = true; if (e.lock) return;
     const r = snapMove(e, drag.el0.x + dx, drag.el0.y + dy); e.x = r.x; e.y = r.y;
   } else if (drag.kind === 'crop') {
-    const src = getSrc(e), {w, h} = frameBox(e);
-    if (src) { const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height, sc = Math.max(w / sw, h / sh) * (e.cz || 1);
-      const ex = sw * sc - w, ey = sh * sc - h; const l = rot(dx, dy, -(e.r || 0));
-      e.cx = ex > 1 ? clamp((drag.el0.cx || 0) - 2 * l.x / ex, -1, 1) : 0; e.cy = ey > 1 ? clamp((drag.el0.cy || 0) - 2 * l.y / ey, -1, 1) : 0; }
+    if (!drag.moved && Math.hypot(p.x - drag.p0.x, p.y - drag.p0.y) < 6) return;
+    drag.moved = true; movePhoto(e, drag.el0, drag.s0, s, 1);
   } else if (drag.kind === 'handle') {
     const o = drag.el0, cx = o.x + o.w / 2, cy = o.y + o.h / 2;
     if (drag.h === 'br') { const k = Math.hypot(s.x - cx, s.y - cy) / Math.max(1, Math.hypot(drag.s0.x - cx, drag.s0.y - cy)); scaleAbout(e, o, k); }
@@ -644,10 +652,17 @@ cv.addEventListener('pointermove', ev => {
 function endPtr(ev){
   if (!ptrs.has(ev.pointerId)) return;
   ptrs.delete(ev.pointerId);
-  if (ptrs.size > 0) { if (drag && drag.kind === 'pinch') drag = {kind:'none'}; return; }
+  if (ptrs.size > 0) {
+    if (drag && drag.kind === 'pinch') { const e = selEl(), changed = drag.changed;
+      // one finger left on the photo: keep moving it from here
+      if (drag.target === 'crop' && e && ptrs.size === 1) { const p = [...ptrs.values()][0]; drag = {kind:'crop', p0:p, s0:toScene(p), el0:clone(e), moved:false, changed}; }
+      else drag = {kind:'none', changed}; }
+    return;
+  }
   const d = drag; drag = null; guides = [];
   if (!d) return;
   if (d.kind === 'pan' && !d.moved && d.tapEmpty) { const s = toScene(d.p0), r = addTile(); if (P.n < 20 && s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h) addSlideEnd(); else select(null); }
+  if (d.kind === 'crop' && !d.moved && d.outside) { setCrop(false); const h = hitTest(d.s0); if (h) select(h.id); }
   if (d.kind === 'move' && !d.moved) {
     const e = selEl(), now = Date.now();
     if (e && e.t === 'img' && !e.src) pickPhotos(e.id);
@@ -661,10 +676,22 @@ cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e
 cv.addEventListener('wheel', ev => {
   ev.preventDefault();
   if (ev.ctrlKey || ev.metaKey) { const p = pt(ev), z = clamp(view.z * Math.exp(-ev.deltaY * .01), .05, 3); view.ox = p.x - (p.x - view.ox) * z / view.z; view.oy = p.y - (p.y - view.oy) * z / view.z; view.z = z; }
-  else if (cropMode && selEl()) { const e = selEl(); e.cz = clamp((e.cz || 1) * Math.exp(-ev.deltaY * .002), 1, 6); }
+  else if (cropMode && selEl()) { const e = selEl(); zoomPhoto(e, (e.cz || 1) * Math.exp(-ev.deltaY * .002)); clearTimeout(wheelT); wheelT = setTimeout(commit, 400); dirty(); return; }
   else { view.ox -= ev.deltaX || (ev.shiftKey || H() * view.z < stage.clientHeight ? ev.deltaY : 0); if (!ev.shiftKey && H() * view.z >= stage.clientHeight) view.oy -= ev.deltaY; }
   autoFit = false; clampView(); dirty();
 }, {passive:false});
+let wheelT = 0;
+const adjustable = e => !!(e && e.t === 'img' && e.src && !e.cut);
+// Zooms the photo in e by k from its state in o, moving the point under `from` to `to`. The frame never changes.
+function movePhoto(e, o, from, to, k){
+  const src = getSrc(e); if (!src) return;
+  const b = frameBox(e), sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height, sc = Math.max(b.w / sw, b.h / sh), z0 = Math.max(1, o.cz || 1), m = e.flip ? -1 : 1;
+  e.cz = clamp(z0 * k, 1, 6); const q = e.cz / z0, p0 = toLocal(o, from), p1 = toLocal(o, to), bx = b.x || 0, by = b.y || 0;
+  const axis = (size, box, c0, a, z) => { const off = z - (a + c0 * (size * z0 - box) / 2) * q, ex = size * e.cz - box; return ex > 1 ? clamp(-2 * off / ex, -1, 1) : 0; };
+  e.cx = axis(sw * sc, b.w, o.cx || 0, (p0.x - bx) * m, (p1.x - bx) * m); e.cy = axis(sh * sc, b.h, o.cy || 0, p0.y - by, p1.y - by);
+}
+// Zooms the photo around the middle of its frame.
+function zoomPhoto(e, z){ const b = frameBox(e), r = rot(b.x || 0, b.y || 0, e.r || 0), c = {x:e.x + e.w / 2 + r.x, y:e.y + e.h / 2 + r.y}; movePhoto(e, clone(e), c, c, z / Math.max(1, e.cz || 1)); }
 const rot = (x, y, a) => { a *= deg; return {x:x * Math.cos(a) - y * Math.sin(a), y:x * Math.sin(a) + y * Math.cos(a)}; };
 function snapAngle(a){ a = ((a % 360) + 540) % 360 - 180; for (const t of [-180, -90, -45, 0, 45, 90, 180]) if (Math.abs(a - t) < 4) return t; return Math.round(a * 10) / 10; }
 function scaleAbout(e, o, k){
@@ -718,8 +745,14 @@ function add(e, noSel){
   e.id = uid(); P.els.push(e); if (!noSel) select(e.id); commit(); return e;
 }
 function centerOfView(){ const s = curSlide(); return {x:(s + .5) * W(), y:H() / 2}; }
-function select(id){ sel = id; if (cropMode && !id) cropMode = false; showPanel(); dirty(); }
-function setCrop(on){ cropMode = on; showPanel(); dirty(); if (on) toast('Drag to move the photo inside its frame. Pinch to zoom.'); }
+function select(id){ if (id !== sel) cropMode = false; sel = id; showPanel(); dirty(); }
+// Adjust mode: the frame stays as it is while the photo inside it is zoomed and moved.
+function setCrop(on, touching){ cropMode = on; showPanel(); if (on) { hideHint(); if (!touching && mobile() && sheet !== 'min') setSheet('min'); } dirty(); }
+$('#adjBtn').onclick = () => setCrop(true);
+$('#adjDone').onclick = () => setCrop(false);
+$('#adjReset').onclick = () => { const e = selEl(); if (e) { e.cz = 1; e.cx = e.cy = 0; commit(); dirty(); } };
+$('#adjZ').oninput = ev => { const e = selEl(); if (e) { zoomPhoto(e, +ev.target.value); dirty(); } };
+$('#adjZ').onchange = () => commit();
 function del(){ const e = selEl(); if (!e) return; P.els = P.els.filter(o => o !== e); sel = null; cropMode = false; commit(); showPanel(); dirty(); }
 function dup(){ const e = selEl(); if (!e) return; const c = clone(e); c.x += 40; c.y += 40; add(c); }
 function layer(dir){ const e = selEl(); if (!e) return; const i = P.els.indexOf(e); const j = dir === 'top' ? P.els.length - 1 : dir === 'bottom' ? 0 : clamp(i + dir, 0, P.els.length - 1); P.els.splice(i, 1); P.els.splice(j, 0, e); commit(); dirty(); }
@@ -1318,10 +1351,10 @@ function editPanel(e){
     <div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>${common}`;
   if (e.t === 'img') {
     const cf = frameOf(e);
-    return top + `<div class="row"><button class="btn s p" data-act="replace">${e.src ? 'Replace photo' : 'Choose photo'}</button>${e.src ? `<button class="btn s${cropMode ? ' y' : ''}" data-act="crop">${ic('crop', 18)} ${cropMode ? 'Done adjusting' : 'Adjust'}</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>` : ''}<button class="btn s" data-act="fill">Fill slide</button></div>
+    return top + `<div class="row"><button class="btn s p" data-act="replace">${e.src ? 'Replace photo' : 'Choose photo'}</button>${e.src ? `<button class="btn s${cropMode ? ' y' : ''}" data-act="crop">${ic('crop', 18)} ${cropMode ? 'Done' : 'Zoom and move'}</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button>` : ''}<button class="btn s" data-act="fill">Fill slide</button></div>
+    ${e.src ? slider('cz', 'Photo zoom', e.cz || 1, 1, 6, .01) : ''}
     ${e.src ? `<div class="lbl">Cut out the person</div><div class="row"><button class="btn s y" data-act="cutout" ${cutting ? 'disabled' : ''}>${ic('person', 18)} ${cutting ? 'Cutting out…' : 'Remove background'}</button><button class="btn s" data-act="popout" ${cutting ? 'disabled' : ''}>Lift to the front</button></div>
     <p class="note">Lift to the front keeps the photo and puts a copy of the person on top, so they can stand over tears and slide edges.</p>` : ''}
-    ${cropMode ? slider('cz', 'Zoom', e.cz || 1, 1, 6, .01) : ''}
     ${trayPhotos().length ? `<div class="lbl">Your photos</div><div class="tray">${trayPhotos().map(id => `<button class="tthumb" data-tray="${id}" aria-label="Photo. Tap to put it in this frame"><img alt="" draggable="false" src="${P.assets[id]}">${uses(id) ? `<span class="used">${uses(id) > 1 ? uses(id) : '✓'}</span>` : ''}</button>`).join('')}</div><p class="note">Tap one to put it in this frame, or drag it onto any frame.</p>` : ''}
     ${e.src ? `<div class="lbl">Filters</div><div class="chips">${Object.keys(FILTERS).map(k => `<button class="chip${(e.fp || 'none') === k ? ' on' : ''}" data-set="fp" data-v="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
     <details><summary class="lbl" style="cursor:pointer">Fine-tune</summary>${ADJ.map(([k, l]) => slider('fx.' + k, l, (e.fx || {})[k] || 0, k === 'vi' || k === 'gr' || k === 'fa' ? 0 : -100, 100, 1)).join('')}<button class="btn s" data-act="fxreset">Reset</button></details>` : ''}
@@ -1387,6 +1420,7 @@ function setVal(o, k, v, scope){
   if (scope === 'bg' && /^c\d$/.test(k)) { P.bg.c[+k[1]] = v; return; }
   if (k.startsWith('fx.')) { o.fx = Object.assign({}, o.fx); o.fx[k.slice(3)] = v; return; }
   if (k === 'fs' && o.t === 'text') { const cy = o.y + o.h / 2; o.fs = v; o.h = layoutText(ctx, o).h; o.y = cy - o.h / 2; return; }
+  if (k === 'cz') { zoomPhoto(o, v); return; }
   o[k] = v;
 }
 const panel = $('#panel');
@@ -1612,7 +1646,7 @@ function askDelete(id){
   const m = modal(`<div class="sheet"><h3>Delete this project?</h3><p class="note">It will be removed from this device. This can't be undone.</p><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-x="no">Keep it</button><button class="btn p" data-x="yes">Delete</button></div></div>`);
   m.onclick = async ev => { const x = ev.target.closest('[data-x]'); if (ev.target === m || x) { closeModal(); if (x && x.dataset.x === 'yes') { await dbDel(id); showHome(); } } };
 }
-function openProject(p, isNew){
+function openProject(p, isNew){ startClosed = false;
   P = p; P.els = P.els || []; P.assets = P.assets || {}; sel = null; cropMode = false; hist = []; fut = []; lastSnap = snap(); lastFit = '';
   for (const k of Object.keys(imgs)) delete imgs[k]; fcache.clear();
   Object.keys(P.assets).forEach(loadImg);
@@ -1624,11 +1658,11 @@ function openProject(p, isNew){
 
 /* ================= Wiring ================= */
 let toastT; function toast(msg){ hideHint(); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
-$('#startcard').innerHTML = `<h3>What are we making?</h3><p>Pick a starting point. You can change everything later.</p><div class="opts">
+$('#startcard').innerHTML = `<button class="ib x" data-sc="close" aria-label="Close and start from scratch" title="Start from scratch">${ic('x', 20)}</button><h3>What are we making?</h3><p>Pick a starting point. You can change everything later.</p><div class="opts">
   <button class="o" data-sc="tpl"><span class="ic">${ic('spark')}</span><span><b>Use a template</b><small>Ready-made designs, just add photos</small></span></button>
   <button class="o" data-sc="layout"><span class="ic">${ic('layout')}</span><span><b>Pick a collage layout</b><small>Frames across one or all slides</small></span></button>
   <button class="o" data-sc="photo"><span class="ic">${ic('photo')}</span><span><b>Add photos</b><small>Drop them in and arrange freely</small></span></button></div>`;
-$('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
+$('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'close') { startClosed = true; dirty(); return; } if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
 $('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
 $('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
 $('#nPrev').onclick = () => fitView(Math.max(0, curSlide() - 1)); $('#nNext').onclick = () => fitView(Math.min(P.n - 1, curSlide() + 1)); $('#nFit').onclick = () => fitView('all'); $('#nAdd').onclick = addSlideEnd; $('#nDel').onclick = () => { const s = curSlide(); removeSlide(s); toast(`Slide ${s + 1} deleted. Its content stayed on the canvas.`); };
