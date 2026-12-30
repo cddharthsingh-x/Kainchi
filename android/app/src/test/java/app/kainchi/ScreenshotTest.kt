@@ -7,6 +7,9 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -144,13 +147,15 @@ class ScreenshotTest {
     }
     @Config(qualifiers = "+night") @Test fun homeFirstTimeDark() = home(emptyList(), "home-first-dark")
     @Test fun homeWithProjects() = home(someProjects(), "home")
-    /** The wall, the trips and the menu, each reached the way a person would. */
+    /** The wall, the projects and the menu, each reached the way a person would. */
     @Test fun pages() {
         home(someProjects(), "home-again")
         rule.onNodeWithContentDescription("Templates").performClick(); settle(3000); shot("wall")
         rule.onNodeWithTag("templates").performTouchInput { swipeUp() }; settle(2000); shot("wall-scrolled")
-        rule.onNodeWithText("Magazine").performClick(); rule.waitForIdle(); org.junit.Assert.assertNotNull(started)
-        rule.onNodeWithContentDescription("Projects").performClick(); settle(800); shot("trips")
+        val name = rule.onAllNodesWithText("Color border").onFirst(); name.performClick(); settle(1500)
+        org.junit.Assert.assertNull(started); rule.onNodeWithText("Go back").performClick(); settle(); rule.onNodeWithText("Use template").assertDoesNotExist(); org.junit.Assert.assertNull(started)
+        name.performClick(); settle(1500); rule.onNodeWithText("Use template").performClick(); settle(); org.junit.Assert.assertEquals("border", started)
+        rule.onNodeWithContentDescription("Projects").performClick(); settle(800); shot("projects")
         rule.onNodeWithContentDescription("Delete Goa trip").performClick(); dialogShot("ask-delete")
         rule.onNodeWithText("Delete").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals("p0", deleted)
         rule.onNodeWithContentDescription("Menu").performClick(); settle(); shot("menu")
@@ -191,7 +196,36 @@ class ScreenshotTest {
         rule.waitForIdle(); shot("editor-text")
     }
 
+    /** Tapping a template only shows it: every slide can be swiped, and nothing changes until it is used. */
+    private fun look(name: String) {
+        val p = newProject("portrait"); p.n = 5; buildTemplate(p, TEMPLATES.first { it.k == "scrap" }); val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.runOnIdle { ed.applyTemplate("headline") }; settle(1500); shot(name)
+        rule.onNodeWithTag("slides").performTouchInput { swipeLeft() }; settle(); rule.onNodeWithText("2/5").assertExists()
+        rule.onNodeWithContentDescription("The whole template, 5 slides").performTouchInput { click(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)) }; settle(); rule.onNodeWithText("5/5").assertExists(); shot("$name-last")
+        rule.onNodeWithText("Go back").performClick(); settle(); org.junit.Assert.assertEquals("scrap", p.tpl)
+        rule.runOnIdle { ed.applyTemplate("headline") }; settle(); rule.onNodeWithText("Use template").performClick(); settle(); org.junit.Assert.assertEquals("headline", p.tpl); org.junit.Assert.assertEquals(5, p.n)
+    }
+    @Test fun templateLook() = look("look")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun templateLookSmall() = look("look-small")
+    @Config(qualifiers = "w1000dp-h700dp-land-xhdpi") @Test fun templateLookTablet() = look("look-tablet")
+
+    /** Save and a tap elsewhere keep the new name, Cancel brings the old one back. */
+    @Test fun renaming() {
+        val p = newProject("portrait").apply { name = "Headline"; buildTemplate(this, TEMPLATES.first { it.k == "headline" }) }; val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        fun type(s: String) { rule.onNodeWithText(p.name).performClick(); settle(200); rule.onNodeWithContentDescription("Project name").performTextReplacement(s); settle(200) }
+        settle(); shot("name"); type("Metro story"); shot("naming"); org.junit.Assert.assertEquals("Headline", p.name)
+        rule.onNodeWithText("Save").performClick(); settle(200); org.junit.Assert.assertEquals("Metro story", p.name); rule.onNodeWithText("Metro story").assertExists()
+        type("Nope"); rule.onNodeWithText("Cancel").performClick(); settle(200); org.junit.Assert.assertEquals("Metro story", p.name)
+        type("  "); rule.onNodeWithText("Save").performClick(); settle(200); org.junit.Assert.assertEquals("Metro story", p.name)
+        type("Tapped away"); rule.onRoot().performTouchInput { click(center) }; settle(200); org.junit.Assert.assertEquals("Tapped away", p.name)
+    }
+
     @Test fun newTemplates() {
+        for (t in TEMPLATES.filter { it.cat in setOf("news", "memes", "stories", "guides") }) for (f in listOf("square", "story")) {
+            val p = newProject(f); p.n = 6; buildTemplate(p, t); save(Render.renderBitmap(p, { null }, .15f, 0f, p.TW, Ph.SAMPLE), "posts-$f-${t.k}")
+        }
         for (t in TEMPLATES.filter { it.cat != "classic" }) {
             val p = newProject("portrait"); p.n = t.n; buildTemplate(p, t); fillPhotos(p, t.k)
             save(Render.renderBitmap(p, { ImageCache.get(it) }, .3f, 0f, p.TW, Ph.NONE), "new-${t.k}")

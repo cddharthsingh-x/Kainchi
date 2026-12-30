@@ -18,8 +18,12 @@ class Template(
     val trans: String? = null,
     /** How many slides the design was made for, or 0 when any number works. */
     val n: Int = 0,
+    /** Set for templates the person made, with a way to draw them. */
+    val own: Project? = null, val draw: (suspend (Int) -> android.graphics.Bitmap)? = null,
     val slide: (Dims, Int) -> List<El>,
 )
+
+fun ownTemplate(p: Project, draw: suspend (Int) -> android.graphics.Bitmap) = Template("my:" + p.id, "yours", p.name, "Your template", p.bg, n = p.n, own = p, draw = draw) { _, _ -> emptyList() }
 
 fun frameEl(x: Float, y: Float, w: Float, h: Float, o: El.() -> Unit = {}) =
     El(id = uid(), t = "img", x = x, y = y, w = w, h = h).apply(o)
@@ -42,14 +46,38 @@ private fun bg(type: String, vararg c: String, o: Bg.() -> Unit = {}) = Bg(type 
 
 /* The new designs are written in slide units (one slide is 1 wide and 1 tall) over four slides, and start again every fourth slide.
    Keep in sync with app.js. */
-private class Unit4(val photo: String?, val words: String, val x: Float, val y: Float, val w: Float, val h: Float, val frame: String?, val color: String, val face: Char, val tilt: Float)
+private class Unit4(val photo: String?, val words: String, val x: Float, val y: Float, val w: Float, val h: Float, val frame: String?, val color: String, val face: Char, val tilt: Float, val o: More? = null)
 private fun ph(n: String, x: Float, y: Float, w: Float, h: Float, frame: String? = null, tilt: Float = 0f) = Unit4(n, "", x, y, w, h, frame, "", ' ', tilt)
 /** [face]: d display, i italic, u plain, h handwriting. */
 private fun tx(s: String, x: Float, y: Float, size: Float, color: String, face: Char = 'd', tilt: Float = 0f) = Unit4(null, s, x, y, 0f, size, null, color, face, tilt)
+/** Extras for the posts below. */
+private class More(val rad: Float = 0f, val mask: String = "rect", val col: Float = 0f, val al: String = "left", val lh: Float = 1.15f, val up: Boolean = false, val bg: String? = null, val bgk: String? = null,
+    val sw: Float = 0f, val sc: String = "#000000", val box: String? = null)
+/** A photo with rounded corners or a mask. [h] 0 makes it square. */
+private fun pr(n: String, x: Float, y: Float, w: Float, h: Float, rad: Float = 0f, mask: String = "rect") = Unit4(n, "", x, y, w, h, null, "", ' ', 0f, More(rad, mask))
+/** Words that wrap inside a column [w] wide. [bg] colors each line, [bgk] the whole block. Faces also have b (bold) and a (tall capitals). */
+private fun tb(s: String, x: Float, y: Float, w: Float, size: Float, color: String, face: Char = 'u', al: String = "left", lh: Float = 1.15f, up: Boolean = false, bg: String? = null, bgk: String? = null, sw: Float = 0f, sc: String = "#000000") =
+    Unit4(null, s, x, y, w, size, null, color, face, 0f, More(al = al, lh = lh, up = up, bg = bg, bgk = bgk, sw = sw, sc = sc))
+private fun bx(x: Float, y: Float, w: Float, h: Float, fill: String, rad: Float = 0f, shape: String = "rect") = Unit4(null, "", x, y, w, h, null, fill, ' ', 0f, More(rad, box = shape))
 private fun film(y: Float, d: Float, vararg o: String) = o.mapIndexed { i, n -> ph(n, d + i * .69f, y, .69f, .3f, "film") }.toTypedArray()
 
 private fun build(q: Unit4, place: Int, off: Int, d: Dims): El {
     val x0 = (q.x + off) * d.w; val y0 = q.y * d.h
+    q.o?.let { o ->
+        val hh = if (q.h > 0f) q.h * d.h else q.w * d.w; val round = kotlin.math.round(o.rad * d.w)
+        val e = when {
+            q.photo != null -> F(x0, y0, q.w * d.w, hh) { demo = q.photo; rad = round; mask = o.mask }
+            o.box != null -> sh(o.box, x0, y0, q.w * d.w, hh, q.color) { rad = round }
+            else -> T(q.words) {
+                fs = kotlin.math.round(q.h * minOf(d.h, d.w * 1.25f))
+                font = when (q.face) { 'u', 'b' -> "Figtree"; 'a' -> "Anton"; 'h' -> "Nothing You Could Do"; else -> "Bodoni Moda" }
+                it = q.face == 'i'; bold = q.face == 'b'; lh = o.lh; ls = if (q.face == 'd' || q.face == 'i') kotlin.math.round(-.02f * fs) else 0f
+                color = q.color; al = o.al; up = o.up; bg = o.bg ?: o.bgk; bgm = if (o.bg != null) "line" else if (o.bgk != null) "block" else "none"
+                sw = kotlin.math.round(o.sw * d.h); sc = o.sc; x = x0; y = y0; w = q.w * d.w
+            }
+        }
+        e.z = place; return e
+    }
     val e = if (q.photo != null) F(x0, y0, q.w * d.w, q.h * d.h) {
         seed = 11 + place * 7
         q.frame?.let { k -> val ww = w; val hh = h; dress(k); w = ww; h = hh; y = y0; if (k == "ripmat") ft = .35f }
@@ -66,9 +94,13 @@ private fun build(q: Unit4, place: Int, off: Int, d: Dims): El {
     e.z = place; return e
 }
 
-private fun unitTemplate(k: String, cat: String, name: String, sub: String, color: String, vararg items: Unit4) =
+private fun unitTemplate(k: String, cat: String, name: String, sub: String, color: String, vararg items: Unit4) = unitTemplate(k, cat, name, sub, color, intArrayOf(0, 1, 2, 3), items)
+
+/** [loop]: the slides that repeat after the fourth, so a cover is never shown twice. */
+private fun unitTemplate(k: String, cat: String, name: String, sub: String, color: String, loop: IntArray, items: Array<out Unit4>) =
     Template(k, cat, name, sub, bg("solid", color), n = 4) { d, i ->
-        items.mapIndexedNotNull { place, q -> if (maxOf(0, kotlin.math.floor(q.x).toInt()) == i % 4) build(q, place, i - i % 4, d) else null }
+        val at = if (i < 4) i else loop[(i - 4) % loop.size]
+        items.mapIndexedNotNull { place, q -> if (maxOf(0, kotlin.math.floor(q.x).toInt()) == at) build(q, place, i - at, d) else null }
     }
 
 val TEMPLATES: List<Template> = listOf(
@@ -103,6 +135,275 @@ val TEMPLATES: List<Template> = listOf(
     unitTemplate("salon", "gallery", "Salon", "Space, and small captions", "#f8f6f3",
         ph("salt", 0.2f, 0.18f, 1.5f, 0.6f), ph("palace", 2.0f, 0.1f, 0.62f, 0.5f), ph("canal", 2.0f, 0.66f, 0.36f, 0.22f),
         ph("sail", 2.86f, 0.18f, 0.94f, 0.6f), tx("Salt flats, before anyone woke", 0.2f, 0.83f, 0.038f, "#4d4644", 'u'), tx("The crossing", 2.86f, 0.83f, 0.038f, "#4d4644", 'u')),
+  // <posts>
+    unitTemplate("headline", "news", "Headline", "Photo, headline, facts, sources", "#f5f0e8", loop = intArrayOf(1, 2), items = arrayOf(
+        ph("street", 0f, 0f, 1f, 0.58f),
+        tb("City news", 0.08f, 0.553f, 0.5f, 0.034f, "#ffffff", 'b', bg = "#c02a1c"),
+        tb("Buses go free on Sundays from March", 0.08f, 0.64f, 0.84f, 0.092f, "#17130f", 'd', lh = 1f),
+        tb("What changes, and when", 0.08f, 0.93f, 0.84f, 0.032f, "#17130f", 'u'),
+        tb("What is changing", 1.08f, 0.08f, 0.84f, 0.092f, "#17130f", 'd', lh = 1f),
+        bx(1.08f, 0.31f, 0.84f, 0.0022f, "#17130f"),
+        tb("Every route, all day", 1.08f, 0.332f, 0.84f, 0.044f, "#17130f", 'b'),
+        tb("Buses and trams are free from 5 am to midnight.", 1.08f, 0.393f, 0.8f, 0.036f, "#17130f", 'u', lh = 1.35f),
+        bx(1.08f, 0.52f, 0.84f, 0.0022f, "#17130f"),
+        tb("No ticket needed", 1.08f, 0.542f, 0.84f, 0.044f, "#17130f", 'b'),
+        tb("Get on through any door. Nothing to tap or show.", 1.08f, 0.603f, 0.8f, 0.036f, "#17130f", 'u', lh = 1.35f),
+        bx(1.08f, 0.73f, 0.84f, 0.0022f, "#17130f"),
+        tb("Night buses stay paid", 1.08f, 0.752f, 0.84f, 0.044f, "#17130f", 'b'),
+        tb("The usual fare starts again after midnight.", 1.08f, 0.813f, 0.8f, 0.036f, "#17130f", 'u', lh = 1.35f),
+        ph("canal", 2f, 0f, 1f, 0.46f),
+        tb("“People will come back to the center.”", 2.08f, 0.51f, 0.84f, 0.082f, "#17130f", 'i', lh = 1.05f),
+        tb("Name, and why they matter here", 2.08f, 0.9f, 0.84f, 0.034f, "#17130f", 'u'),
+        tb("What happens next", 3.08f, 0.08f, 0.84f, 0.092f, "#17130f", 'd', lh = 1f),
+        tb("1 March", 3.08f, 0.33f, 0.36f, 0.04f, "#c02a1c", 'b'),
+        tb("First free Sunday", 3.42f, 0.33f, 0.5f, 0.04f, "#17130f", 'u', lh = 1.3f),
+        tb("30 June", 3.08f, 0.48f, 0.36f, 0.04f, "#c02a1c", 'b'),
+        tb("The city counts the riders", 3.42f, 0.48f, 0.5f, 0.04f, "#17130f", 'u', lh = 1.3f),
+        tb("September", 3.08f, 0.63f, 0.36f, 0.04f, "#c02a1c", 'b'),
+        tb("A vote on keeping it", 3.42f, 0.63f, 0.5f, 0.04f, "#17130f", 'u', lh = 1.3f),
+        bx(3.08f, 0.84f, 0.84f, 0.0022f, "#17130f"),
+        tb("Sources: add names or links here", 3.08f, 0.865f, 0.84f, 0.034f, "#17130f", 'u'))),
+    unitTemplate("frontpage", "news", "Front page", "A newspaper across the slides", "#ebe4d4", loop = intArrayOf(2, 3), items = arrayOf(
+        tb("The Daily Post", 0.08f, 0.05f, 1.86f, 0.23f, "#1d1a17", 'd', lh = 1f),
+        bx(0.08f, 0.3f, 1f, 0.0035f, "#1d1a17"),
+        bx(1f, 0.3f, 0.92f, 0.0035f, "#1d1a17"),
+        pr("palace", 0.08f, 0.335f, 0.84f, 0.37f),
+        tb("Old market reopens after nine years", 0.08f, 0.735f, 0.84f, 0.074f, "#1d1a17", 'd', lh = 1f),
+        tb("Page one, Saturday", 0.08f, 0.915f, 0.84f, 0.03f, "#1d1a17", 'u'),
+        tb("The gates opened at six and the queue already reached the river. Traders who had sold from carts since the fire carried their old signs back inside.", 1.08f, 0.335f, 0.4f, 0.0335f, "#1d1a17", 'u', lh = 1.4f),
+        tb("The roof is new, the tiles are not. Most were cleaned by hand and put back in the order they came down.", 1.52f, 0.335f, 0.4f, 0.0335f, "#1d1a17", 'u', lh = 1.4f),
+        bx(1.5f, 0.34f, 0.0025f, 0.4f, "#1d1a17"),
+        pr("street", 1.08f, 0.775f, 0.84f, 0.17f),
+        pr("coast", 2.08f, 0.06f, 0.84f, 0.44f),
+        tb("The town, seen from the ridge", 2.08f, 0.515f, 0.84f, 0.028f, "#1d1a17", 'u'),
+        tb("“We kept every sign.”", 2.08f, 0.585f, 0.84f, 0.1f, "#1d1a17", 'i', lh = 1f),
+        tb("Add a quote here, and who said it.", 2.08f, 0.83f, 0.7f, 0.036f, "#1d1a17", 'u', lh = 1.35f),
+        tb("Also today", 3.08f, 0.06f, 0.84f, 0.1f, "#1d1a17", 'd'),
+        bx(3.08f, 0.22f, 0.84f, 0.0025f, "#1d1a17"),
+        tb("Ferry adds a late crossing", 3.08f, 0.245f, 0.8f, 0.055f, "#1d1a17", 'd', lh = 1.05f),
+        bx(3.08f, 0.385f, 0.84f, 0.0025f, "#1d1a17"),
+        tb("School garden wins again", 3.08f, 0.41f, 0.8f, 0.055f, "#1d1a17", 'd', lh = 1.05f),
+        bx(3.08f, 0.55f, 0.84f, 0.0025f, "#1d1a17"),
+        tb("Rain expected by Monday", 3.08f, 0.575f, 0.8f, 0.055f, "#1d1a17", 'd', lh = 1.05f),
+        bx(3.08f, 0.715f, 0.84f, 0.0025f, "#1d1a17"),
+        tb("Library opens on Sundays", 3.08f, 0.74f, 0.8f, 0.055f, "#1d1a17", 'd', lh = 1.05f),
+        bx(3.08f, 0.88f, 0.84f, 0.0025f, "#1d1a17"),
+        tb("Read more: add your link", 3.08f, 0.905f, 0.84f, 0.032f, "#1d1a17", 'u'))),
+    unitTemplate("numbers", "news", "By the numbers", "Big figures over a rising chart", "#17382d", loop = intArrayOf(1, 2, 3), items = arrayOf(
+        bx(0.06f, 0.91f, 0.2f, 0.05f, "#2f5c4c"),
+        bx(0.31f, 0.8795f, 0.2f, 0.0805f, "#2f5c4c"),
+        bx(0.56f, 0.885f, 0.2f, 0.075f, "#2f5c4c"),
+        bx(0.81f, 0.8725f, 0.2f, 0.0875f, "#2f5c4c"),
+        bx(1.06f, 0.842f, 0.2f, 0.118f, "#2f5c4c"),
+        bx(1.31f, 0.8475f, 0.2f, 0.1125f, "#2f5c4c"),
+        bx(1.56f, 0.835f, 0.2f, 0.125f, "#2f5c4c"),
+        bx(1.81f, 0.8045f, 0.2f, 0.1555f, "#2f5c4c"),
+        bx(2.06f, 0.81f, 0.2f, 0.15f, "#2f5c4c"),
+        bx(2.31f, 0.7975f, 0.2f, 0.1625f, "#2f5c4c"),
+        bx(2.56f, 0.767f, 0.2f, 0.193f, "#2f5c4c"),
+        bx(2.81f, 0.7725f, 0.2f, 0.1875f, "#2f5c4c"),
+        bx(3.06f, 0.76f, 0.2f, 0.2f, "#2f5c4c"),
+        bx(3.31f, 0.7295f, 0.2f, 0.2305f, "#2f5c4c"),
+        bx(3.56f, 0.735f, 0.2f, 0.225f, "#2f5c4c"),
+        bx(3.81f, 0.7225f, 0.2f, 0.2375f, "#f6d873"),
+        tb("How the city moved this year", 0.08f, 0.1f, 0.84f, 0.13f, "#fdf6e0", 'd', lh = 0.98f),
+        tb("Three numbers worth knowing", 0.08f, 0.62f, 0.84f, 0.038f, "#f6d873", 'u'),
+        tb("62%", 1.08f, 0.12f, 0.9f, 0.27f, "#f6d873", 'd', lh = 1f),
+        tb("of trips were made on foot, by bike or by bus", 1.08f, 0.45f, 0.74f, 0.054f, "#fdf6e0", 'u', lh = 1.25f),
+        tb("4.1k", 2.08f, 0.12f, 0.9f, 0.27f, "#f6d873", 'd', lh = 1f),
+        tb("new trees along the roads into town", 2.08f, 0.45f, 0.74f, 0.054f, "#fdf6e0", 'u', lh = 1.25f),
+        tb("9 in 10", 3.08f, 0.12f, 0.9f, 0.19f, "#f6d873", 'd', lh = 1f),
+        tb("riders said they would do it again", 3.08f, 0.45f, 0.74f, 0.054f, "#fdf6e0", 'u', lh = 1.25f))),
+    unitTemplate("brief", "news", "Morning brief", "A few stories, one per slide", "#bcd9ee", loop = intArrayOf(2, 3), items = arrayOf(
+        tb("Three things to know today", 0.08f, 0.08f, 0.84f, 0.12f, "#112b45", 'd', lh = 0.98f),
+        tb("Wednesday", 0.08f, 0.55f, 0.8f, 0.04f, "#112b45", 'b'),
+        pr("beach", 0.08f, 0.62f, 1.5f, 0.3f, rad = 0.04f),
+        tb("1", 1.08f, 0.07f, 0.22f, 0.17f, "#112b45", 'i', lh = 1f),
+        tb("The coast road is open again", 1.08f, 0.28f, 0.84f, 0.084f, "#112b45", 'd', lh = 1f),
+        tb("Repairs finished a week early. Expect slow traffic at the bridge.", 1.08f, 0.47f, 0.8f, 0.037f, "#112b45", 'u', lh = 1.35f),
+        tb("2", 2.08f, 0.07f, 0.22f, 0.17f, "#112b45", 'i', lh = 1f),
+        tb("Rail strike called off", 2.08f, 0.62f, 0.84f, 0.084f, "#112b45", 'd', lh = 1f),
+        tb("Trains run as normal from tomorrow morning.", 2.08f, 0.81f, 0.8f, 0.037f, "#112b45", 'u', lh = 1.35f),
+        tb("3", 3.08f, 0.07f, 0.22f, 0.17f, "#112b45", 'i', lh = 1f),
+        tb("A record summer for sailing", 3.08f, 0.62f, 0.84f, 0.084f, "#112b45", 'd', lh = 1f),
+        tb("The harbor counted more boats than in any year before.", 3.08f, 0.81f, 0.8f, 0.037f, "#112b45", 'u', lh = 1.35f),
+        pr("volcano", 2.36f, 0.08f, 0.56f, 0.48f, rad = 0.04f),
+        pr("sail", 3.36f, 0.08f, 0.56f, 0.48f, rad = 0.04f))),
+    unitTemplate("captiontop", "memes", "Caption on top", "Plain words over a photo", "#ffffff", items = arrayOf(
+        tb("“Just one coffee.”\nThree hours later:", 0.06f, 0.055f, 0.88f, 0.062f, "#111111", 'b', lh = 1.2f),
+        ph("latte", 0f, 0.27f, 1f, 0.73f),
+        tb("My bank account after the trip:", 1.06f, 0.055f, 0.88f, 0.062f, "#111111", 'b', lh = 1.2f),
+        ph("salt", 1f, 0.27f, 1f, 0.73f),
+        tb("Nobody:\nMe on holiday at 5 am:", 2.06f, 0.055f, 0.88f, 0.062f, "#111111", 'b', lh = 1.2f),
+        ph("dunes", 2f, 0.27f, 1f, 0.73f),
+        tb("The group chat choosing where to eat:", 3.06f, 0.055f, 0.88f, 0.062f, "#111111", 'b', lh = 1.2f),
+        ph("volcano", 3f, 0.27f, 1f, 0.73f))),
+    unitTemplate("loud", "memes", "Loud caption", "White capitals, top and bottom", "#111111", items = arrayOf(
+        ph("street", 0f, 0f, 1f, 1f),
+        tb("We leave at 8", 0.04f, 0.035f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        tb("It is 11", 0.04f, 0.845f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        ph("canal", 1f, 0f, 1f, 1f),
+        tb("Short cut", 1.04f, 0.035f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        tb("They said", 1.04f, 0.845f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        ph("sail", 2f, 0f, 1f, 1f),
+        tb("I get seasick", 2.04f, 0.035f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        tb("Said too late", 2.04f, 0.845f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        ph("palace", 3f, 0f, 1f, 1f),
+        tb("Just one photo", 3.04f, 0.035f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"),
+        tb("Photo 214", 3.04f, 0.845f, 0.92f, 0.112f, "#ffffff", 'a', al = "center", up = true, lh = 1.05f, sw = 0.006f, sc = "#000000"))),
+    unitTemplate("expect", "memes", "Plan, reality", "Two photos that disagree", "#f2542d", items = arrayOf(
+        ph("beach", 0.06f, 0.05f, 0.88f, 0.44f),
+        ph("street", 0.06f, 0.51f, 0.88f, 0.44f),
+        tb("The plan", 0.1f, 0.415f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        tb("The day", 0.1f, 0.875f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        ph("latte", 1.06f, 0.05f, 0.88f, 0.44f),
+        ph("salt", 1.06f, 0.51f, 0.88f, 0.44f),
+        tb("Breakfast in the photo", 1.1f, 0.415f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        tb("Breakfast", 1.1f, 0.875f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        ph("sail", 2.06f, 0.05f, 0.88f, 0.44f),
+        ph("volcano", 2.06f, 0.51f, 0.88f, 0.44f),
+        tb("Me, before the meeting", 2.1f, 0.415f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        tb("Me, after", 2.1f, 0.875f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        ph("coast", 3.06f, 0.05f, 0.88f, 0.44f),
+        ph("canal", 3.06f, 0.51f, 0.88f, 0.44f),
+        tb("The view we paid for", 3.1f, 0.415f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"),
+        tb("Our window", 3.1f, 0.875f, 0.8f, 0.046f, "#17130f", 'b', bg = "#fff4e6"))),
+    unitTemplate("hottake", "memes", "Hot take", "A post card for one opinion", "#c9b6f2", items = arrayOf(
+        bx(0.07f, 0.2f, 0.86f, 0.6f, "#ffffff", rad = 0.06f),
+        pr("sail", 0.13f, 0.25f, 0.13f, 0f, mask = "circle"),
+        tb("Your name", 0.29f, 0.258f, 0.55f, 0.036f, "#17121f", 'b'),
+        tb("@yourhandle", 0.29f, 0.303f, 0.55f, 0.032f, "#6a6275", 'u'),
+        tb("Window seats are for people who actually look out of the window.", 0.13f, 0.39f, 0.74f, 0.062f, "#17121f", 'u', lh = 1.25f),
+        bx(1.07f, 0.2f, 0.86f, 0.6f, "#ffffff", rad = 0.06f),
+        pr("latte", 1.13f, 0.25f, 0.13f, 0f, mask = "circle"),
+        tb("Your name", 1.29f, 0.258f, 0.55f, 0.036f, "#17121f", 'b'),
+        tb("@yourhandle", 1.29f, 0.303f, 0.55f, 0.032f, "#6a6275", 'u'),
+        tb("Airport coffee tastes better because you have nowhere else to be.", 1.13f, 0.39f, 0.74f, 0.062f, "#17121f", 'u', lh = 1.25f),
+        bx(2.07f, 0.2f, 0.86f, 0.6f, "#ffffff", rad = 0.06f),
+        pr("street", 2.13f, 0.25f, 0.13f, 0f, mask = "circle"),
+        tb("Your name", 2.29f, 0.258f, 0.55f, 0.036f, "#17121f", 'b'),
+        tb("@yourhandle", 2.29f, 0.303f, 0.55f, 0.032f, "#6a6275", 'u'),
+        tb("The best meal of any trip is the one you did not plan.", 2.13f, 0.39f, 0.74f, 0.062f, "#17121f", 'u', lh = 1.25f),
+        bx(3.07f, 0.2f, 0.86f, 0.6f, "#ffffff", rad = 0.06f),
+        pr("dunes", 3.13f, 0.25f, 0.13f, 0f, mask = "circle"),
+        tb("Your name", 3.29f, 0.258f, 0.55f, 0.036f, "#17121f", 'b'),
+        tb("@yourhandle", 3.29f, 0.303f, 0.55f, 0.032f, "#6a6275", 'u'),
+        tb("Nobody has ever regretted packing fewer shoes.", 3.13f, 0.39f, 0.74f, 0.062f, "#17121f", 'u', lh = 1.25f))),
+    unitTemplate("storytime", "stories", "Storytime", "One story, told in four slides", "#2a1220", loop = intArrayOf(1, 2), items = arrayOf(
+        ph("canal", 0f, 0f, 1f, 0.55f),
+        tb("We missed the last boat home", 0.08f, 0.595f, 0.84f, 0.115f, "#f8ead6", 'd', lh = 0.98f),
+        tb("It was ten past nine. The ticket window was shut and the only light came from a bakery across the water.", 1.08f, 0.09f, 0.82f, 0.056f, "#f8ead6", 'u', lh = 1.4f),
+        tb("We had two coins and half a map.", 1.08f, 0.66f, 0.82f, 0.09f, "#f2a65a", 'i', lh = 1.02f),
+        ph("dunes", 2f, 0f, 1f, 0.62f),
+        tb("So we walked. Someone started singing, badly, and nobody asked them to stop.", 2.08f, 0.67f, 0.84f, 0.05f, "#f8ead6", 'u', lh = 1.35f),
+        tb("We got in at sunrise. The bakery was open again.", 3.08f, 0.09f, 0.84f, 0.115f, "#f8ead6", 'd', lh = 1f),
+        pr("latte", 3.08f, 0.6f, 0.4f, 0.32f),
+        tb("Your turn. What did you miss?", 3.54f, 0.6f, 0.38f, 0.044f, "#f2a65a", 'u', lh = 1.3f))),
+    unitTemplate("chat", "stories", "Group chat", "A story in messages", "#dfe9df", loop = intArrayOf(1, 2), items = arrayOf(
+        tb("The night the car broke down", 0.08f, 0.08f, 0.84f, 0.115f, "#1a241f", 'd', lh = 0.98f),
+        tb("Where are you all?", 0.06f, 0.5f, 0.4665f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f),
+        tb("Do not panic", 0.5975f, 0.61f, 0.3425f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        tb("I was not panicking until you said that", 0.06f, 0.72f, 0.74f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f),
+        tb("The car is making a noise", 1.3283f, 0.08f, 0.6117f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        tb("What kind of noise?", 1.06f, 0.19f, 0.4991f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f),
+        tb("A goodbye noise", 1.5071f, 0.3f, 0.4329f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        pr("dunes", 1.32f, 0.42f, 0.62f, 0.3f, rad = 0.04f),
+        tb("We are here. Wherever that is.", 1.2156f, 0.75f, 0.7244f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        tb("Is that a volcano", 2.06f, 0.08f, 0.4225f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f),
+        tb("It is a hill", 2.6916f, 0.19f, 0.2484f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        pr("volcano", 2.32f, 0.31f, 0.62f, 0.34f, rad = 0.04f),
+        tb("THAT IS A VOLCANO", 2.06f, 0.69f, 0.5448f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f),
+        tb("It is a tall hill", 2.613f, 0.8f, 0.327f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        tb("Update?", 3.06f, 0.08f, 0.2479f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f),
+        tb("A farmer fixed it with a spoon", 3.2251f, 0.19f, 0.7149f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        pr("street", 3.32f, 0.31f, 0.62f, 0.34f, rad = 0.04f),
+        tb("Home by ten. Keep dinner warm.", 3.2f, 0.69f, 0.74f, 0.04f, "#ffffff", 'u', bgk = "#17604a", lh = 1.28f),
+        tb("Dinner is gone", 3.06f, 0.83f, 0.3761f, 0.04f, "#1a241f", 'u', bgk = "#ffffff", lh = 1.28f))),
+    unitTemplate("timeline", "stories", "Timeline", "One line through every slide", "#f1ddbd", loop = intArrayOf(1, 2), items = arrayOf(
+        bx(0f, 0.5f, 1f, 0.004f, "#3b2314"),
+        bx(1f, 0.5f, 1f, 0.004f, "#3b2314"),
+        bx(2f, 0.5f, 1f, 0.004f, "#3b2314"),
+        bx(3f, 0.5f, 1f, 0.004f, "#3b2314"),
+        tb("How we got here", 0.08f, 0.08f, 0.84f, 0.15f, "#3b2314", 'd', lh = 0.96f),
+        tb("Four years, one kitchen table", 0.08f, 0.56f, 0.7f, 0.042f, "#3b2314", 'u', lh = 1.3f),
+        bx(1.08f, 0.4865f, 0.034f, 0f, "#b4481e", shape = "circle"),
+        pr("latte", 1.08f, 0.08f, 0.84f, 0.36f),
+        tb("2023", 1.08f, 0.55f, 0.84f, 0.14f, "#b4481e", 'd', lh = 1f),
+        tb("We sold cakes from the back window.", 1.08f, 0.72f, 0.8f, 0.046f, "#3b2314", 'u', lh = 1.3f),
+        bx(2.08f, 0.4865f, 0.034f, 0f, "#b4481e", shape = "circle"),
+        tb("2025", 2.08f, 0.08f, 0.84f, 0.14f, "#b4481e", 'd', lh = 1f),
+        tb("The first real shop, with one table.", 2.08f, 0.25f, 0.8f, 0.046f, "#3b2314", 'u', lh = 1.3f),
+        pr("street", 2.08f, 0.56f, 0.84f, 0.36f),
+        bx(3.08f, 0.4865f, 0.034f, 0f, "#b4481e", shape = "circle"),
+        pr("coast", 3.08f, 0.08f, 0.84f, 0.36f),
+        tb("2027", 3.08f, 0.55f, 0.84f, 0.14f, "#b4481e", 'd', lh = 1f),
+        tb("A second one, by the sea.", 3.08f, 0.72f, 0.8f, 0.046f, "#3b2314", 'u', lh = 1.3f))),
+    unitTemplate("howto", "guides", "How to", "Steps, one per slide", "#d5e4bd", loop = intArrayOf(1, 2, 3), items = arrayOf(
+        tb("How to pack a week into one bag", 0.08f, 0.08f, 0.84f, 0.105f, "#1f2d16", 'd', lh = 0.98f),
+        pr("coast", 0.08f, 0.54f, 0.84f, 0.38f, rad = 0.04f),
+        tb("1", 1.08f, 0.03f, 0.4f, 0.3f, "#1f2d16", 'i', lh = 1f),
+        pr("salt", 1.46f, 0.08f, 0.46f, 0.36f, rad = 0.04f),
+        tb("Lay it all out", 1.08f, 0.53f, 0.84f, 0.1f, "#1f2d16", 'd', lh = 1f),
+        tb("Then put a third of it back.", 1.08f, 0.76f, 0.76f, 0.046f, "#1f2d16", 'u', lh = 1.3f),
+        tb("2", 2.08f, 0.03f, 0.4f, 0.3f, "#1f2d16", 'i', lh = 1f),
+        pr("dunes", 2.46f, 0.08f, 0.46f, 0.36f, rad = 0.04f),
+        tb("Roll, do not fold", 2.08f, 0.53f, 0.84f, 0.1f, "#1f2d16", 'd', lh = 1f),
+        tb("Shoes go in first, along the bottom.", 2.08f, 0.76f, 0.76f, 0.046f, "#1f2d16", 'u', lh = 1.3f),
+        tb("3", 3.08f, 0.03f, 0.4f, 0.3f, "#1f2d16", 'i', lh = 1f),
+        pr("street", 3.46f, 0.08f, 0.46f, 0.36f, rad = 0.04f),
+        tb("Leave a gap", 3.08f, 0.53f, 0.84f, 0.1f, "#1f2d16", 'd', lh = 1f),
+        tb("You will bring something home.", 3.08f, 0.76f, 0.76f, 0.046f, "#1f2d16", 'u', lh = 1.3f))),
+    unitTemplate("places", "guides", "Save this list", "Places, picks and favorites", "#fbeae2", loop = intArrayOf(1, 2, 3), items = arrayOf(
+        ph("palace", 0f, 0f, 1f, 0.56f),
+        tb("Nine places to eat in one weekend", 0.08f, 0.61f, 0.84f, 0.1f, "#5a1a2b", 'd', lh = 1f),
+        pr("street", 1.08f, 0.08f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Corner stall", 1.43f, 0.095f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("Go early. Order whatever is on the board.", 1.43f, 0.17f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("latte", 1.08f, 0.375f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Cafe Aurora", 1.43f, 0.39f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("For the window seats and the second coffee.", 1.43f, 0.465f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("canal", 1.08f, 0.67f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Upstairs", 1.43f, 0.685f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("Ring the bell. Yes, that door.", 1.43f, 0.76f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("sail", 2.08f, 0.08f, 0.3f, 0.255f, rad = 0.03f),
+        tb("The boat house", 2.43f, 0.095f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("Grilled fish, paper plates, no menu.", 2.43f, 0.17f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("salt", 2.08f, 0.375f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Sal", 2.43f, 0.39f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("Breakfast until four.", 2.43f, 0.465f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("coast", 2.08f, 0.67f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Hill Street", 2.43f, 0.685f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("A long walk up, a longer lunch.", 2.43f, 0.76f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("dunes", 3.08f, 0.08f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Last Light", 3.43f, 0.095f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("Dinner outside, if you book it.", 3.43f, 0.17f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("volcano", 3.08f, 0.375f, 0.3f, 0.255f, rad = 0.03f),
+        tb("The Red Door", 3.43f, 0.39f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("One dish a day, and it runs out.", 3.43f, 0.465f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f),
+        pr("beach", 3.08f, 0.67f, 0.3f, 0.255f, rad = 0.03f),
+        tb("Number nine", 3.43f, 0.685f, 0.5f, 0.06f, "#5a1a2b", 'd', lh = 1f),
+        tb("Your pick. Tell us in the comments.", 3.43f, 0.76f, 0.49f, 0.034f, "#5a1a2b", 'u', lh = 1.35f))),
+    unitTemplate("recipe", "guides", "Recipe", "Ingredients, steps and the result", "#f6cf9b", loop = intArrayOf(2), items = arrayOf(
+        pr("latte", 0.46f, 0.3f, 0.98f, 0f, mask = "circle"),
+        tb("Cardamom latte", 0.08f, 0.07f, 0.86f, 0.14f, "#7b2712", 'd', lh = 0.96f),
+        tb("Ten minutes,\ntwo cups", 0.08f, 0.88f, 0.5f, 0.04f, "#7b2712", 'b', lh = 1.25f),
+        tb("You need", 1.08f, 0.05f, 0.8f, 0.085f, "#7b2712", 'i', lh = 1f),
+        tb("2 shots of coffee, 300 ml milk, 4 cardamom pods, honey", 1.08f, 0.155f, 0.84f, 0.038f, "#7b2712", 'u', lh = 1.35f),
+        tb("Then", 2.08f, 0.07f, 0.84f, 0.13f, "#7b2712", 'd', lh = 1f),
+        tb("1", 2.08f, 0.275f, 0.16f, 0.12f, "#7b2712", 'i', lh = 1f),
+        tb("Crush the pods and warm them in the milk.", 2.27f, 0.295f, 0.64f, 0.048f, "#7b2712", 'u', lh = 1.3f),
+        tb("2", 2.08f, 0.485f, 0.16f, 0.12f, "#7b2712", 'i', lh = 1f),
+        tb("Strain. Whisk until it doubles.", 2.27f, 0.505f, 0.64f, 0.048f, "#7b2712", 'u', lh = 1.3f),
+        tb("3", 2.08f, 0.695f, 0.16f, 0.12f, "#7b2712", 'i', lh = 1f),
+        tb("Pour over the coffee. Honey last.", 2.27f, 0.715f, 0.64f, 0.048f, "#7b2712", 'u', lh = 1.3f),
+        ph("street", 3f, 0f, 1f, 0.7f),
+        tb("Best on a cold step.", 3.08f, 0.75f, 0.84f, 0.1f, "#7b2712", 'd', lh = 1f))),
+    unitTemplate("bigquote", "guides", "Big words", "A quote that runs across the cuts", "#1b3aa6", loop = intArrayOf(3), items = arrayOf(
+        tb("Take the slow road", 0.09f, 0.1f, 3.86f, 0.36f, "#fff1d8", 'd', lh = 1f),
+        tb("and look out of the window", 0.09f, 0.5f, 3.86f, 0.27f, "#fff1d8", 'i', lh = 1f),
+        tb("Add who said it", 0.1f, 0.9f, 0.8f, 0.036f, "#fff1d8", 'u'),
+        pr("beach", 2.2f, 0.83f, 1.7f, 0.12f))),
+  // </posts>
     // ---------- Simple ----------
     Template("clean", "classic", "Clean white", "One photo per slide, white border", bg("solid", "#ffffff")) { d, k ->
         val x = k * d.w

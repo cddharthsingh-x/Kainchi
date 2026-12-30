@@ -80,6 +80,8 @@ data class El(
     var sc: String = "#000000",
     var sh: String = "none",
     var hollow: Boolean = false,
+    /** In a template of your own: this picture comes along, like a logo. Others become empty frames. */
+    var keep: Boolean? = null,
     // sticker
     var emoji: String = "",
     // shape
@@ -139,7 +141,10 @@ data class Project(
     var tpl: String? = null,
     /** Photos brought into the project, in the order they were added, whether placed yet or not. */
     var tray: MutableList<String> = mutableListOf(),
+    /** A template the person made, not a post. */
+    var own: Boolean = false,
 ) {
+    val usedAssets get() = (els.flatMap { it.assets } + listOfNotNull(bg.img)).toSet()
     val fmt get() = FORMATS[format] ?: FORMATS.getValue("portrait")
     val W get() = fmt.w.toFloat()
     val H get() = fmt.h.toFloat()

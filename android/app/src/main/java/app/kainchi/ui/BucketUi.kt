@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 private fun photos(n: Int) = if (n == 1) "1 photo" else "$n photos"
 
 @Composable
-private fun FileThumb(f: File, modifier: Modifier = Modifier, shape: Shape = ThumbShape) {
+internal fun FileThumb(f: File, modifier: Modifier = Modifier, shape: Shape = ThumbShape) {
     val bmp by produceState<Bitmap?>(null, f) { value = withContext(Dispatchers.IO) { decodeFile(f, 300) } }
     Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }

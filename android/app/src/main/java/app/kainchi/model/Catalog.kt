@@ -146,4 +146,10 @@ val LSN = mapOf(
     "herogrid" to "Hero spill", "ribbon" to "Ribbon", "steps" to "Steps",
 )
 
-val TCATS = listOf("all" to "All", "editorial" to "Editorial", "gallery" to "Gallery", "keepsake" to "Keepsake", "classic" to "Classic")
+val TCATS = listOf("all" to "All", "news" to "News", "memes" to "Memes", "stories" to "Stories", "guides" to "Guides", "editorial" to "Editorial", "gallery" to "Gallery", "keepsake" to "Keepsake", "classic" to "Classic")
+
+/** The same, with the person's own templates near the front. */
+val CATS = listOf(TCATS[0], "yours" to "Yours") + TCATS.drop(1)
+
+/** Shown first: a few of each kind. Same as FEATURED in app.js. */
+val FEATURED = listOf("postbag", "headline", "captiontop", "weekend", "storytime", "places", "contact", "hottake", "coverstory", "timeline", "nocturne", "recipe")

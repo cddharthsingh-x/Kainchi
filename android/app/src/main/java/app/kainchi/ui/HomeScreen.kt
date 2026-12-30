@@ -120,13 +120,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.kainchi.data.ProjectMeta
 import app.kainchi.data.decodeFile
+import app.kainchi.model.CATS
+import app.kainchi.model.FEATURED
 import app.kainchi.model.FORMATS
-import app.kainchi.model.TCATS
 import app.kainchi.model.TEMPLATES
 import app.kainchi.model.Template
 import app.kainchi.render.Samples
@@ -152,10 +154,11 @@ fun BrandMark(size: Dp = 28.dp) {
     }
 }
 
-private enum class Page(val label: String, val menu: String, val icon: ImageVector) { HOME("Home", "Home", Ic.home), TEMPLATES("Templates", "Templates", Ic.tpl), TRIPS("Projects", "Your trips", Ic.proj) }
+private enum class Page(val label: String, val menu: String, val icon: ImageVector) { HOME("Home", "Home", Ic.home), TEMPLATES("Templates", "Templates", Ic.tpl), TRIPS("Projects", "Your projects", Ic.proj) }
 
-/** The designs shown first: the new ones, made to be opened at full length. */
-private val SHOWN = TEMPLATES.filter { it.cat != "classic" }
+/** The designs shown first, then the wall with all of them. */
+private val SHOWN = FEATURED.map { k -> TEMPLATES.first { it.k == k } }
+private val WALL = SHOWN + (TEMPLATES - SHOWN.toSet())
 
 @Composable
 fun HomeScreen(
@@ -163,15 +166,22 @@ fun HomeScreen(
     onNew: (String) -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit,
     bucket: List<File> = emptyList(), onBucketPost: (List<File>) -> Unit = {}, onBucketRemove: (List<File>) -> Unit = {},
     onPhotos: (String) -> Unit = {}, showBucket: Boolean = false, onBucketShown: () -> Unit = {},
+    mine: List<Template> = emptyList(), onNewTemplate: (String) -> Unit = {}, onSaveAsTemplate: (String) -> Unit = {}, showYours: Boolean = false, onYoursShown: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme; val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var newPost by rememberSaveable { mutableStateOf(false) }
     var bucketOpen by rememberSaveable { mutableStateOf(false) }
+    var look by rememberSaveable { mutableStateOf<String?>(null) }
+    var newTpl by rememberSaveable { mutableStateOf(false) }
+    var cat by rememberSaveable { mutableStateOf("all") }
+    var askTpl by remember { mutableStateOf<String?>(null) }
     var credits by rememberSaveable { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(showBucket) { if (showBucket) { bucketOpen = true; onBucketShown() } }
+
+    LaunchedEffect(showYours) { if (showYours) { cat = "yours"; page = Page.TEMPLATES; look = null; onYoursShown() } }
 
     val homeScroll = rememberScrollState(); val wall = rememberLazyStaggeredGridState(); val trips = rememberLazyListState()
     val flow = rememberPagerState(if (LocalConfiguration.current.screenWidthDp >= 700) 1 else 0) { SHOWN.size }
@@ -195,9 +205,9 @@ fun HomeScreen(
             }, label = "page") { p ->
                 val bar = @Composable { TopBar(pad) { menu = true } }
                 when (p) {
-                    Page.HOME -> HomePage(projects, bucket, homeScroll, flow, pad, screenH, wide, bar, { newPost = true }, { bucketOpen = true }, { go(Page.TRIPS) }, onTemplate, onOpen)
-                    Page.TEMPLATES -> WallPage(wall, pad, bar, onTemplate)
-                    Page.TRIPS -> TripsPage(projects, trips, pad, wide, bar, onOpen, { askDelete = it }) { newPost = true }
+                    Page.HOME -> HomePage(projects, bucket, homeScroll, flow, pad, screenH, wide, bar, { newPost = true }, { bucketOpen = true }, { go(Page.TRIPS) }, { look = it }, onOpen)
+                    Page.TEMPLATES -> WallPage(wall, mine, cat, { cat = it }, pad, bar, { newTpl = true }) { look = it }
+                    Page.TRIPS -> TripsPage(projects, trips, pad, wide, bar, onOpen, { askDelete = it }, onSaveAsTemplate) { newPost = true }
                 }
             }
             FloatingNav(page, ::go, { newPost = true }, Modifier.align(Alignment.BottomCenter))
@@ -205,8 +215,11 @@ fun HomeScreen(
         }
     }
 
+    TemplateLook(look?.let { k -> (mine + TEMPLATES).find { it.k == k } }, onBack = { look = null }, onEdit = { look = null; it.own?.let { p -> onOpen(p.id) } }, onDelete = { askTpl = it.own?.id }) { look = null; onTemplate(it.k) }
     if (newPost) NewPostSheet({ newPost = false }, onNew, onPhotos)
     if (bucketOpen) BucketSheet(bucket, { bucketOpen = false }, onBucketPost, onBucketRemove)
+    if (newTpl) NewTemplateSheet({ newTpl = false }, onNewTemplate)
+    askTpl?.let { id -> AskSheet("Delete this template?", "It will be removed from this device. Posts you made with it stay.", "Delete", "Keep it", { askTpl = null }) { look = null; onDelete(id) } }
     if (credits) BottomSheet({ credits = false }) { close ->
         Text("Photo credits", style = MaterialTheme.typography.headlineMedium)
         Text(Samples.CREDIT, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
@@ -235,18 +248,18 @@ private fun HomePage(
         bar()
         Showcase(flow, screenH * .46f, onTemplate)
         SwapTitle(SHOWN[flow.currentPage].name, Modifier.padding(top = 20.dp))
-        Text("Swipe for more, tap to open", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+        Text("Swipe for more, tap to preview", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
         Button(onPost, big = true) { Icon(Ic.plus, null, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("Choose photos") }
         AnimatedVisibility(bucket.isNotEmpty(), enter = scaleIn(lively(), .8f) + fadeIn() + expandVertically(lively()), exit = fadeOut() + shrinkVertically()) { BucketPill(bucket, onBucket) }
         if (projects.isNotEmpty()) {
-            SectionHead("Your trips", pad, "See all", onTrips)
+            SectionHead("Your projects", pad, "See all", onTrips)
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(projects.take(5), key = { it.id }) { p -> TripTile(p, wide, Modifier.animateItem()) { onOpen(p.id) } }
             }
         } else {
             SectionHead("One long picture, cut into slides", pad)
             LongPicture(pad, if (wide) 300.dp else 230.dp)
-            Text("Choose your trip photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
+            Text("Choose your photos and arrange them on one strip. Kainchi cuts it where Instagram swipes.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.Start).padding(horizontal = pad).padding(top = 14.dp).widthIn(max = 520.dp))
         }
     }
@@ -255,15 +268,15 @@ private fun HomePage(
 /** The designs as cards in a row. The ones at the sides step back, and each long picture slides along as its card passes. */
 @Composable
 private fun Showcase(flow: PagerState, h: Dp, onTemplate: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val cw = minOf(maxWidth * .74f, h * 1.02f, 520.dp); val fly = LocalFly.current; val r = with(LocalDensity.current) { 26.dp.toPx() }
+    val cw = minOf(maxWidth * .74f, h * 1.02f, 520.dp)
     HorizontalPager(flow, Modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "Designs to start from" }, contentPadding = PaddingValues(horizontal = (maxWidth - cw) / 2), pageSize = PageSize.Fixed(cw), beyondViewportPageCount = 1,
         flingBehavior = PagerDefaults.flingBehavior(flow, snapAnimationSpec = lively())) { i ->
-        val t = SHOWN[i]; val bmp = design(t); val pad = remember { Pad() }; val src = remember { MutableInteractionSource() }
+        val t = SHOWN[i]; val bmp = design(t); val src = remember { MutableInteractionSource() }
         fun off() = i - flow.currentPage - flow.currentPageOffsetFraction
         fun shift() = (-off()).coerceIn(0f, 1f) * .5f
         Box(Modifier.graphicsLayer { val d = off(); val k = 1 - minOf(1f, abs(d)) * .13f; translationX = -d * .05f * size.width; scaleX = k; scaleY = k }
-            .pressScale(src, .98f).fillMaxWidth().height(h).onGloballyPositioned { pad.at = it }.clip(RoundedCornerShape(26.dp)).background(hexColor(t.bg.c[0]))
-            .clickable(src, null, role = Role.Button) { pad.flight(bmp, shift(), r)?.let(fly); onTemplate(t.k) }.semantics { contentDescription = "Start with ${t.name}" }) {
+            .pressScale(src, .98f).fillMaxWidth().height(h).clip(RoundedCornerShape(26.dp)).background(hexColor(t.bg.c[0]))
+            .clickable(src, null, role = Role.Button) { onTemplate(t.k) }.semantics { contentDescription = "Preview ${t.name}" }) {
             Picture(bmp) { shift() }
         }
     }
@@ -288,11 +301,11 @@ private fun SectionHead(title: String, pad: Dp, action: String? = null, onAction
     }
 }
 
-/** The whole idea in one picture: a strip of trip photos, with the cuts marked. */
+/** The whole idea in one picture: a strip of photos, with the cuts marked. */
 @Composable
 private fun LongPicture(pad: Dp, h: Dp) {
     val strip by produceState<Bitmap?>(null) { value = withContext(Dispatchers.Default) { Samples.stripBitmap(700) } }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = pad).semantics { contentDescription = "Trip photos laid side by side on one strip, cut into four slides" }) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = pad).semantics { contentDescription = "Photos laid side by side on one strip, cut into four slides" }) {
         Canvas(Modifier.size(h * 3.2f, h).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
             strip?.let { strip(it, 0f) }
             for (i in 1..3) drawLine(Color(0xF2FFFAF8), Offset(size.width * i / 4, 0f), Offset(size.width * i / 4, size.height), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
@@ -313,17 +326,25 @@ private fun TripTile(p: ProjectMeta, wide: Boolean, modifier: Modifier, onOpen: 
 /* ---------------- Templates ---------------- */
 
 @Composable
-private fun WallPage(state: LazyStaggeredGridState, pad: Dp, bar: @Composable () -> Unit, onTemplate: (String) -> Unit) {
-    var cat by rememberSaveable { mutableStateOf("all") }
-    val list = remember(cat) { TEMPLATES.filter { cat == "all" || it.cat == cat } }
+private fun WallPage(state: LazyStaggeredGridState, mine: List<Template>, cat: String, onCat: (String) -> Unit, pad: Dp, bar: @Composable () -> Unit, onCreate: () -> Unit, onTemplate: (String) -> Unit) {
+    val list = remember(cat, mine) { (mine + WALL).filter { cat == "all" || it.cat == cat } }
     LazyVerticalStaggeredGrid(StaggeredGridCells.Adaptive(168.dp), Modifier.fillMaxSize().testTag("templates"), state, contentPadding = PaddingValues(start = pad - 7.dp, end = pad - 7.dp, bottom = 130.dp)) {
         item(span = StaggeredGridItemSpan.FullLine) {
             Column(Modifier.bleed(pad - 7.dp)) {
                 bar()
-                Text("Templates", style = MaterialTheme.typography.displayLarge, modifier = Modifier.padding(start = pad, top = 4.dp, bottom = 16.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 18.dp)) {
-                    items(TCATS) { (k, l) -> Chip(l, cat == k, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface) { cat = k } }
+                Row(Modifier.padding(start = pad, end = pad, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Templates", style = MaterialTheme.typography.displayLarge, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
+                    Button(onCreate, Modifier.height(46.dp).semantics { contentDescription = "Create a template" }) { Icon(Ic.plus, null, Modifier.size(20.dp)); Spacer(Modifier.width(7.dp)); Text("Create") }
                 }
+                LazyRow(contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 18.dp)) {
+                    items(CATS) { (k, l) -> Chip(l, cat == k, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurface) { onCat(k) } }
+                }
+            }
+        }
+        if (list.isEmpty()) item(span = StaggeredGridItemSpan.FullLine) {
+            Column(Modifier.padding(horizontal = 7.dp, vertical = 10.dp)) {
+                Text(NO_TEMPLATES, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 20.dp))
+                Button(onCreate, big = true) { Icon(Ic.plus, null, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("Create a template") }
             }
         }
         itemsIndexed(list, key = { _, t -> cat + t.k }) { i, t -> WallTile(t, listOf(1.32f, .98f, 1.15f)[i % 3], Modifier.padding(horizontal = 7.dp).padding(bottom = 18.dp).arrive(i, cat)) { onTemplate(t.k) } }
@@ -332,9 +353,9 @@ private fun WallPage(state: LazyStaggeredGridState, pad: Dp, bar: @Composable ()
 
 @Composable
 private fun WallTile(t: Template, tall: Float, modifier: Modifier, onOpen: () -> Unit) {
-    val bmp = design(t); val pad = remember { Pad() }; val fly = LocalFly.current; val r = with(LocalDensity.current) { 14.dp.toPx() }; val src = remember { MutableInteractionSource() }; val drift = drift(48_000)
-    Column(modifier.pressScale(src).clickable(src, null, role = Role.Button) { pad.flight(bmp, drift.value, r)?.let(fly); onOpen() }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1 / tall).onGloballyPositioned { pad.at = it }.clip(ThumbShape).background(hexColor(t.bg.c[0]))
+    val bmp = design(t); val src = remember { MutableInteractionSource() }; val drift = drift(48_000)
+    Column(modifier.pressScale(src).clickable(src, null, role = Role.Button, onClick = onOpen)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1 / tall).clip(ThumbShape).background(hexColor(t.bg.c[0]))
             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .06f), ThumbShape)) { Picture(bmp) { drift.value } }
         Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
     }
@@ -346,13 +367,13 @@ private fun Modifier.bleed(by: Dp) = layout { m, c ->
     layout(c.maxWidth, p.height) { p.place(-e, 0) }
 }
 
-/* ---------------- Your trips ---------------- */
+/* ---------------- Your projects ---------------- */
 
 @Composable
-private fun TripsPage(projects: List<ProjectMeta>, state: LazyListState, pad: Dp, wide: Boolean, bar: @Composable () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onPost: () -> Unit) {
+private fun TripsPage(projects: List<ProjectMeta>, state: LazyListState, pad: Dp, wide: Boolean, bar: @Composable () -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit, onTemplate: (String) -> Unit, onPost: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     LazyColumn(Modifier.fillMaxSize().testTag("trips"), state, contentPadding = PaddingValues(bottom = 130.dp)) {
-        item(key = "top") { bar(); Text("Your trips", style = MaterialTheme.typography.displayLarge, modifier = Modifier.padding(start = pad, top = 4.dp, bottom = 16.dp)) }
+        item(key = "top") { bar(); Text("Your projects", style = MaterialTheme.typography.displayLarge, modifier = Modifier.padding(start = pad, top = 4.dp, bottom = 16.dp)) }
         if (projects.isEmpty()) item(key = "none") {
             Column(Modifier.padding(horizontal = pad)) {
                 Text("Nothing here yet. Your posts are kept here, each at its full length.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 20.dp))
@@ -368,6 +389,7 @@ private fun TripsPage(projects: List<ProjectMeta>, state: LazyListState, pad: Dp
                         Text(p.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).alignByBaseline())
                         Text(meta(p), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, modifier = Modifier.alignByBaseline())
                     }
+                    RoundButton(Ic.tplplus, "Save ${p.name} as a template", tint = cs.onSurfaceVariant) { onTemplate(p.id) }
                     RoundButton(Ic.trash, "Delete ${p.name}", tint = cs.onSurfaceVariant) { onDelete(p.id) }
                 }
                 // the whole strip, to slide through without opening it
@@ -399,8 +421,8 @@ private fun drift(ms: Int): State<Float> =
 
 @Composable
 private fun design(t: Template): Bitmap? {
-    var b by remember(t.k) { mutableStateOf(Thumbs.cached(t)) }
-    LaunchedEffect(t.k) { if (b == null) b = Thumbs.get(t) }
+    var b by remember(t.k, t.own?.updated) { mutableStateOf(Thumbs.cached(t)) }
+    LaunchedEffect(t.k, t.own?.updated) { if (b == null) b = Thumbs.get(t) }
     return b
 }
 
@@ -485,15 +507,33 @@ private fun NewPostSheet(onDismiss: () -> Unit, onNew: (String) -> Unit, onPhoto
     var format by rememberSaveable { mutableStateOf("portrait") }
     BottomSheet(onDismiss) { close ->
         Text("New post", style = MaterialTheme.typography.displaySmall)
-        Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FORMATS.forEach { (k, f) -> ShapeOption(f.w.toFloat() / f.h, f.n, shapeName(k), k == format, Modifier.weight(1f)) { format = k } }
-        }
+        Shapes(format) { format = it }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             QuietButton({ close { onNew(format) } }, big = true) { Text("Start blank") }
             Button({ close { onPhotos(format) } }, Modifier.weight(1f), big = true) { Text("Choose photos") }
         }
         Text("Your photos never leave your phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
     }
+}
+
+@Composable
+private fun NewTemplateSheet(onDismiss: () -> Unit, onNew: (String) -> Unit) {
+    var format by rememberSaveable { mutableStateOf("portrait") }; val cs = MaterialTheme.colorScheme
+    BottomSheet(onDismiss) { close ->
+        Text("New template", style = MaterialTheme.typography.displaySmall)
+        Text("Set your colors, fonts and logo once, then start every post from it.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Shapes(format) { format = it }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuietButton({ close {} }, big = true) { Text("Cancel") }
+            Button({ close { onNew(format) } }, Modifier.weight(1f), big = true) { Text("Start designing") }
+        }
+        Text("Already have a design? Open your projects and save one as a template.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp))
+    }
+}
+
+@Composable
+private fun Shapes(format: String, onPick: (String) -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    FORMATS.forEach { (k, f) -> ShapeOption(f.w.toFloat() / f.h, f.n, shapeName(k), k == format, Modifier.weight(1f)) { onPick(k) } }
 }
 
 @Composable

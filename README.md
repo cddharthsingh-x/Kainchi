@@ -17,7 +17,8 @@ Kainchi is a web app for making Instagram carousels, collages, posts and stories
 - Emoji stickers, doodles and washi tape
 - Transitions that join slides with torn paper, ripped layers, deckle, pinking, wave, scallop or brush edges, plus single tears you can place anywhere, and torn and cut edges for photos
 - Solid, gradient and aurora backgrounds, a photo stretched across every slide, and grain or pattern textures
-- 33 templates in four styles, undo and redo, and automatic saving on your device
+- 48 templates for news, memes, stories, guides and photos, each shown in full before you use it, undo and redo, and automatic saving on your device
+- Your own templates: design one from scratch or save a project as one, choose which pictures stay (such as a logo), and start every post from it
 - Instagram-style preview, then export as JPG or PNG slides, a .zip, or one panorama image. On phones, Share sends every slide to Instagram in order.
 
 ## Install on your phone

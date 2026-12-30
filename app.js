@@ -798,7 +798,7 @@ async function saveNow(){
 // the whole strip, small: projects are shown at full length
 async function thumb(){
   const s = Math.min(480 / H(), 8000 / TW()), c = document.createElement('canvas'); c.width = Math.round(TW() * s); c.height = Math.round(H() * s);
-  const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'soft'}); return c.toDataURL('image/jpeg', .78);
+  const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:P.own ? 'sample' : 'soft'}); return c.toDataURL('image/jpeg', .78);
 }
 let lastFit = '';
 function fitIfNeeded(){ const k = P.format + P.n; if (k !== lastFit) { lastFit = k; fitView(); } }
@@ -1134,20 +1134,31 @@ function layoutSvg(rects, n){
    Each template builds one slide at a time (slide), plus optional pieces that cross a seam (seam),
    so adding a slide later continues the design. Elements with sp:1 stretch across the whole strip. */
 const F = (x, y, w, h, o) => Object.assign(frame(x, y, w, h, o), {id:uid()});
-const TCATS = [['all','All'],['editorial','Editorial'],['gallery','Gallery'],['keepsake','Keepsake'],['classic','Classic']];
+const FEATURED = ['postbag','headline','captiontop','weekend','storytime','places','contact','hottake','coverstory','timeline','nocturne','recipe'];   // shown first: a few of each kind. Keep in sync with Catalog.kt
+const TCATS = [['all','All'],['news','News'],['memes','Memes'],['stories','Stories'],['guides','Guides'],['editorial','Editorial'],['gallery','Gallery'],['keepsake','Keepsake'],['classic','Classic']];
 /* The new designs, written in slide units (one slide is 1 wide and 1 tall) over four slides. They start again every fourth slide.
    Keep in sync with Templates.kt. ph: sample, x, y, w, h, frame, tilt. tx: words, x, y, size, color, font (d display, i italic, u plain, h handwriting), tilt. */
 const ph = (n, x, y, w, h, f, r = 0) => ({n, x, y, w, h, f, r}), tx = (s, x, y, z, c, ff = 'd', r = 0) => ({s, x, y, z, c, ff, r});
-const TFONT = {d:['Bodoni Moda', false, -.02], i:['Bodoni Moda', true, -.02], u:['Figtree', false, 0], h:['Nothing You Could Do', false, 0]};
+const TFONT = {d:['Bodoni Moda', false, -.02], i:['Bodoni Moda', true, -.02], u:['Figtree', false, 0], b:['Figtree', false, 0, true], a:['Anton', false, 0], h:['Nothing You Could Do', false, 0]};
+// pr: a photo with rounded corners (rad, in slide widths), a mask or a filter; a height of 0 means square. tb: words in a column w wide. bx: a plain shape.
+const pr = (n, x, y, w, h, o = {}) => ({n, x, y, w, h, r:0, o}), tb = (s, x, y, bw, z, c, ff = 'u', o = {}) => ({s, x, y, bw, z, c, ff, r:0, o}), bx = (x, y, w, h, fill, o = {}) => ({box:fill, x, y, w, h, r:0, o});
 const film = (y, d, o) => o.map((n, i) => ph(n, d + i * .69, y, .69, .3, 'film'));
 function unit(q, z, off){
   const w = W(), h = H(), x = (q.x + off) * w, y = q.y * h;
+  if (q.o) {
+    const o = q.o, hh = q.h ? q.h * h : q.w * w, rad = Math.round((o.rad || 0) * w); let e;
+    if (q.n) e = F(x, y, q.w * w, hh, {demo:q.n, rad, mask:o.mask || 'rect', fp:o.fp || 'none'});
+    else if (q.box) e = Object.assign(sh(o.shape || 'rect', x, y, q.w * w, hh, q.box), {rad});
+    else { const [font, it, ls, bold] = TFONT[q.ff], fs = Math.round(q.z * Math.min(h, w * 1.25)); e = T(q.s, {font, it, bold:!!bold, fs, lh:o.lh || 1.15, ls:Math.round(ls * fs), color:q.c, al:o.al || 'left', up:!!o.up, bg:o.bg || o.bgk || null, bgm:o.bg ? 'line' : o.bgk ? 'block' : 'none', sw:Math.round((o.sw || 0) * h), sc:o.sc || '#000', x, y, w:q.bw * w}); }
+    e.z = z; return e;
+  }
   if (q.n) { const e = F(x, y, q.w * w, q.h * h, {demo:q.n, r:q.r, seed:11 + z * 7}); if (q.f) { const size = [e.w, e.h, e.y]; dressFrame(e, q.f); [e.w, e.h, e.y] = size; if (q.f === 'ripmat') e.ft = .35; } e.z = z; return e; }
   const [font, it, ls] = TFONT[q.ff], fs = q.z * h, e = T(q.s, {font, it, bold:false, fs, lh:1, ls:Math.round(ls * fs), color:q.c, al:'left', x, y, r:q.r, w:q.s.length * fs});
   ctx.save(); ctx.font = textFont(e); if ('letterSpacing' in ctx) ctx.letterSpacing = e.ls + 'px'; e.w = Math.ceil(ctx.measureText(q.s).width * 1.03 + fs * .12); ctx.restore(); e.h = fs; e.z = z; return e;
 }
-const D = (k, cat, name, sub, bg, items) => ({k, cat, name, sub, n:4, bg:{type:'solid', c:[bg], pat:'none'},
-  slide(i){ const off = i - i % 4; return items.flatMap((q, z) => Math.max(0, Math.floor(q.x)) === i % 4 ? [unit(q, z, off)] : []); }});
+// loop: the slides that repeat after the fourth, so a cover is never shown twice.
+const D = (k, cat, name, sub, bg, items, loop) => ({k, cat, name, sub, n:4, bg:{type:'solid', c:[bg], pat:'none'},
+  slide(i){ const at = i < 4 || !loop ? i % 4 : loop[(i - 4) % loop.length], off = i - at; return items.flatMap((q, z) => Math.max(0, Math.floor(q.x)) === at ? [unit(q, z, off)] : []); }});
 const TEMPLATES = [
   D('postbag', 'keepsake', 'Postbag', 'Instants, tape and a note', '#2a3f73', [ph('coast',-.1,.3,.62,.5,'print',-4), ph('palace',.3,.07,.66,.58,'polaroid',-3), ph('canal',.78,.36,.64,.56,'polaroid',5), ph('sail',1.5,.09,.84,.44,'taped',2), ph('latte',2.02,.44,.6,.5,'polaroid',-5), ph('beach',2.6,.1,.96,.46,'print',3), ph('volcano',3.24,.42,.64,.54,'stamp',-3), tx('we stayed',1.52,.64,.062,'#ffeebc','h',-4), tx('an extra day',1.5,.74,.062,'#ffeebc','h',-4), tx('next year?',2.76,.72,.06,'#ffeebc','h',3)]),
   D('weekend', 'editorial', 'Long weekend', 'A big title and one wide view', '#0f3f49', [ph('beach',.7,0,1.95,1), tx('Long',.09,.1,.3,'#fff6ea'), tx('weekend',.09,.37,.3,'#fff6ea','i'), ph('sail',2.8,.09,1.05,.5), ph('salt',2.8,.64,.46,.27), tx('Out early, back late',3.33,.66,.042,'#fff6ea','u'), tx('Four days by the sea',.1,.88,.042,'#fff6ea','u')]),
@@ -1158,6 +1169,23 @@ const TEMPLATES = [
   D('horizon', 'gallery', 'Horizon', 'Four places on one line', '#cfe0e6', [ph('beach',0,.32,1.56,.42), ph('salt',1.56,.32,.9,.42), ph('sail',2.46,.32,.74,.42), ph('dunes',3.2,.32,.8,.42), tx('Same line,',.12,.09,.125,'#14323c'), tx('four mornings',1.12,.09,.125,'#14323c','i'), tx('Bay',.12,.79,.04,'#14323c','u'), tx('Flats',1.62,.79,.04,'#14323c','u'), tx('Strait',2.52,.79,.04,'#14323c','u'), tx('Dunes',3.26,.79,.04,'#14323c','u')]),
   D('tornpages', 'keepsake', 'Torn pages', 'Four photos, ripped and joined', '#e7b18f', [ph('coast',-.06,-.03,1.2,1.06,'ripmat'), ph('dunes',2.0,-.03,1.3,1.06,'ripmat'), ph('beach',1.02,-.03,1.14,1.06,'ripmat'), ph('palace',3.14,-.03,.95,1.06,'ripmat'), tx('Southbound',.5,.42,.27,'#fffaf0','i')]),
   D('salon', 'gallery', 'Salon', 'Space, and small captions', '#f8f6f3', [ph('salt',.2,.18,1.5,.6), ph('palace',2.0,.1,.62,.5), ph('canal',2.0,.66,.36,.22), ph('sail',2.86,.18,.94,.6), tx('Salt flats, before anyone woke',.2,.83,.038,'#4d4644','u'), tx('The crossing',2.86,.83,.038,'#4d4644','u')]),
+  // <posts>
+  D('headline', 'news', 'Headline', 'Photo, headline, facts, sources', '#f5f0e8', [ph('street',0,0,1,0.58), tb('City news',0.08,0.553,0.5,0.034,'#ffffff','b',{bg:'#c02a1c'}), tb('Buses go free on Sundays from March',0.08,0.64,0.84,0.092,'#17130f','d',{lh:1}), tb('What changes, and when',0.08,0.93,0.84,0.032,'#17130f','u'), tb('What is changing',1.08,0.08,0.84,0.092,'#17130f','d',{lh:1}), bx(1.08,0.31,0.84,0.0022,'#17130f'), tb('Every route, all day',1.08,0.332,0.84,0.044,'#17130f','b'), tb('Buses and trams are free from 5 am to midnight.',1.08,0.393,0.8,0.036,'#17130f','u',{lh:1.35}), bx(1.08,0.52,0.84,0.0022,'#17130f'), tb('No ticket needed',1.08,0.542,0.84,0.044,'#17130f','b'), tb('Get on through any door. Nothing to tap or show.',1.08,0.603,0.8,0.036,'#17130f','u',{lh:1.35}), bx(1.08,0.73,0.84,0.0022,'#17130f'), tb('Night buses stay paid',1.08,0.752,0.84,0.044,'#17130f','b'), tb('The usual fare starts again after midnight.',1.08,0.813,0.8,0.036,'#17130f','u',{lh:1.35}), ph('canal',2,0,1,0.46), tb('“People will come back to the center.”',2.08,0.51,0.84,0.082,'#17130f','i',{lh:1.05}), tb('Name, and why they matter here',2.08,0.9,0.84,0.034,'#17130f','u'), tb('What happens next',3.08,0.08,0.84,0.092,'#17130f','d',{lh:1}), tb('1 March',3.08,0.33,0.36,0.04,'#c02a1c','b'), tb('First free Sunday',3.42,0.33,0.5,0.04,'#17130f','u',{lh:1.3}), tb('30 June',3.08,0.48,0.36,0.04,'#c02a1c','b'), tb('The city counts the riders',3.42,0.48,0.5,0.04,'#17130f','u',{lh:1.3}), tb('September',3.08,0.63,0.36,0.04,'#c02a1c','b'), tb('A vote on keeping it',3.42,0.63,0.5,0.04,'#17130f','u',{lh:1.3}), bx(3.08,0.84,0.84,0.0022,'#17130f'), tb('Sources: add names or links here',3.08,0.865,0.84,0.034,'#17130f','u')], [1,2]),
+  D('frontpage', 'news', 'Front page', 'A newspaper across the slides', '#ebe4d4', [tb('The Daily Post',0.08,0.05,1.86,0.23,'#1d1a17','d',{lh:1}), bx(0.08,0.3,1,0.0035,'#1d1a17'), bx(1,0.3,0.92,0.0035,'#1d1a17'), pr('palace',0.08,0.335,0.84,0.37), tb('Old market reopens after nine years',0.08,0.735,0.84,0.074,'#1d1a17','d',{lh:1}), tb('Page one, Saturday',0.08,0.915,0.84,0.03,'#1d1a17','u'), tb('The gates opened at six and the queue already reached the river. Traders who had sold from carts since the fire carried their old signs back inside.',1.08,0.335,0.4,0.0335,'#1d1a17','u',{lh:1.4}), tb('The roof is new, the tiles are not. Most were cleaned by hand and put back in the order they came down.',1.52,0.335,0.4,0.0335,'#1d1a17','u',{lh:1.4}), bx(1.5,0.34,0.0025,0.4,'#1d1a17'), pr('street',1.08,0.775,0.84,0.17), pr('coast',2.08,0.06,0.84,0.44), tb('The town, seen from the ridge',2.08,0.515,0.84,0.028,'#1d1a17','u'), tb('“We kept every sign.”',2.08,0.585,0.84,0.1,'#1d1a17','i',{lh:1}), tb('Add a quote here, and who said it.',2.08,0.83,0.7,0.036,'#1d1a17','u',{lh:1.35}), tb('Also today',3.08,0.06,0.84,0.1,'#1d1a17','d'), bx(3.08,0.22,0.84,0.0025,'#1d1a17'), tb('Ferry adds a late crossing',3.08,0.245,0.8,0.055,'#1d1a17','d',{lh:1.05}), bx(3.08,0.385,0.84,0.0025,'#1d1a17'), tb('School garden wins again',3.08,0.41,0.8,0.055,'#1d1a17','d',{lh:1.05}), bx(3.08,0.55,0.84,0.0025,'#1d1a17'), tb('Rain expected by Monday',3.08,0.575,0.8,0.055,'#1d1a17','d',{lh:1.05}), bx(3.08,0.715,0.84,0.0025,'#1d1a17'), tb('Library opens on Sundays',3.08,0.74,0.8,0.055,'#1d1a17','d',{lh:1.05}), bx(3.08,0.88,0.84,0.0025,'#1d1a17'), tb('Read more: add your link',3.08,0.905,0.84,0.032,'#1d1a17','u')], [2,3]),
+  D('numbers', 'news', 'By the numbers', 'Big figures over a rising chart', '#17382d', [bx(0.06,0.91,0.2,0.05,'#2f5c4c'), bx(0.31,0.8795,0.2,0.0805,'#2f5c4c'), bx(0.56,0.885,0.2,0.075,'#2f5c4c'), bx(0.81,0.8725,0.2,0.0875,'#2f5c4c'), bx(1.06,0.842,0.2,0.118,'#2f5c4c'), bx(1.31,0.8475,0.2,0.1125,'#2f5c4c'), bx(1.56,0.835,0.2,0.125,'#2f5c4c'), bx(1.81,0.8045,0.2,0.1555,'#2f5c4c'), bx(2.06,0.81,0.2,0.15,'#2f5c4c'), bx(2.31,0.7975,0.2,0.1625,'#2f5c4c'), bx(2.56,0.767,0.2,0.193,'#2f5c4c'), bx(2.81,0.7725,0.2,0.1875,'#2f5c4c'), bx(3.06,0.76,0.2,0.2,'#2f5c4c'), bx(3.31,0.7295,0.2,0.2305,'#2f5c4c'), bx(3.56,0.735,0.2,0.225,'#2f5c4c'), bx(3.81,0.7225,0.2,0.2375,'#f6d873'), tb('How the city moved this year',0.08,0.1,0.84,0.13,'#fdf6e0','d',{lh:0.98}), tb('Three numbers worth knowing',0.08,0.62,0.84,0.038,'#f6d873','u'), tb('62%',1.08,0.12,0.9,0.27,'#f6d873','d',{lh:1}), tb('of trips were made on foot, by bike or by bus',1.08,0.45,0.74,0.054,'#fdf6e0','u',{lh:1.25}), tb('4.1k',2.08,0.12,0.9,0.27,'#f6d873','d',{lh:1}), tb('new trees along the roads into town',2.08,0.45,0.74,0.054,'#fdf6e0','u',{lh:1.25}), tb('9 in 10',3.08,0.12,0.9,0.19,'#f6d873','d',{lh:1}), tb('riders said they would do it again',3.08,0.45,0.74,0.054,'#fdf6e0','u',{lh:1.25})], [1,2,3]),
+  D('brief', 'news', 'Morning brief', 'A few stories, one per slide', '#bcd9ee', [tb('Three things to know today',0.08,0.08,0.84,0.12,'#112b45','d',{lh:0.98}), tb('Wednesday',0.08,0.55,0.8,0.04,'#112b45','b'), pr('beach',0.08,0.62,1.5,0.3,{rad:0.04}), tb('1',1.08,0.07,0.22,0.17,'#112b45','i',{lh:1}), tb('The coast road is open again',1.08,0.28,0.84,0.084,'#112b45','d',{lh:1}), tb('Repairs finished a week early. Expect slow traffic at the bridge.',1.08,0.47,0.8,0.037,'#112b45','u',{lh:1.35}), tb('2',2.08,0.07,0.22,0.17,'#112b45','i',{lh:1}), tb('Rail strike called off',2.08,0.62,0.84,0.084,'#112b45','d',{lh:1}), tb('Trains run as normal from tomorrow morning.',2.08,0.81,0.8,0.037,'#112b45','u',{lh:1.35}), tb('3',3.08,0.07,0.22,0.17,'#112b45','i',{lh:1}), tb('A record summer for sailing',3.08,0.62,0.84,0.084,'#112b45','d',{lh:1}), tb('The harbor counted more boats than in any year before.',3.08,0.81,0.8,0.037,'#112b45','u',{lh:1.35}), pr('volcano',2.36,0.08,0.56,0.48,{rad:0.04}), pr('sail',3.36,0.08,0.56,0.48,{rad:0.04})], [2,3]),
+  D('captiontop', 'memes', 'Caption on top', 'Plain words over a photo', '#ffffff', [tb('“Just one coffee.”\nThree hours later:',0.06,0.055,0.88,0.062,'#111111','b',{lh:1.2}), ph('latte',0,0.27,1,0.73), tb('My bank account after the trip:',1.06,0.055,0.88,0.062,'#111111','b',{lh:1.2}), ph('salt',1,0.27,1,0.73), tb('Nobody:\nMe on holiday at 5 am:',2.06,0.055,0.88,0.062,'#111111','b',{lh:1.2}), ph('dunes',2,0.27,1,0.73), tb('The group chat choosing where to eat:',3.06,0.055,0.88,0.062,'#111111','b',{lh:1.2}), ph('volcano',3,0.27,1,0.73)]),
+  D('loud', 'memes', 'Loud caption', 'White capitals, top and bottom', '#111111', [ph('street',0,0,1,1), tb('We leave at 8',0.04,0.035,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), tb('It is 11',0.04,0.845,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), ph('canal',1,0,1,1), tb('Short cut',1.04,0.035,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), tb('They said',1.04,0.845,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), ph('sail',2,0,1,1), tb('I get seasick',2.04,0.035,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), tb('Said too late',2.04,0.845,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), ph('palace',3,0,1,1), tb('Just one photo',3.04,0.035,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'}), tb('Photo 214',3.04,0.845,0.92,0.112,'#ffffff','a',{al:'center', up:1, lh:1.05, sw:0.006, sc:'#000000'})]),
+  D('expect', 'memes', 'Plan, reality', 'Two photos that disagree', '#f2542d', [ph('beach',0.06,0.05,0.88,0.44), ph('street',0.06,0.51,0.88,0.44), tb('The plan',0.1,0.415,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), tb('The day',0.1,0.875,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), ph('latte',1.06,0.05,0.88,0.44), ph('salt',1.06,0.51,0.88,0.44), tb('Breakfast in the photo',1.1,0.415,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), tb('Breakfast',1.1,0.875,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), ph('sail',2.06,0.05,0.88,0.44), ph('volcano',2.06,0.51,0.88,0.44), tb('Me, before the meeting',2.1,0.415,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), tb('Me, after',2.1,0.875,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), ph('coast',3.06,0.05,0.88,0.44), ph('canal',3.06,0.51,0.88,0.44), tb('The view we paid for',3.1,0.415,0.8,0.046,'#17130f','b',{bg:'#fff4e6'}), tb('Our window',3.1,0.875,0.8,0.046,'#17130f','b',{bg:'#fff4e6'})]),
+  D('hottake', 'memes', 'Hot take', 'A post card for one opinion', '#c9b6f2', [bx(0.07,0.2,0.86,0.6,'#ffffff',{rad:0.06}), pr('sail',0.13,0.25,0.13,0,{mask:'circle'}), tb('Your name',0.29,0.258,0.55,0.036,'#17121f','b'), tb('@yourhandle',0.29,0.303,0.55,0.032,'#6a6275','u'), tb('Window seats are for people who actually look out of the window.',0.13,0.39,0.74,0.062,'#17121f','u',{lh:1.25}), bx(1.07,0.2,0.86,0.6,'#ffffff',{rad:0.06}), pr('latte',1.13,0.25,0.13,0,{mask:'circle'}), tb('Your name',1.29,0.258,0.55,0.036,'#17121f','b'), tb('@yourhandle',1.29,0.303,0.55,0.032,'#6a6275','u'), tb('Airport coffee tastes better because you have nowhere else to be.',1.13,0.39,0.74,0.062,'#17121f','u',{lh:1.25}), bx(2.07,0.2,0.86,0.6,'#ffffff',{rad:0.06}), pr('street',2.13,0.25,0.13,0,{mask:'circle'}), tb('Your name',2.29,0.258,0.55,0.036,'#17121f','b'), tb('@yourhandle',2.29,0.303,0.55,0.032,'#6a6275','u'), tb('The best meal of any trip is the one you did not plan.',2.13,0.39,0.74,0.062,'#17121f','u',{lh:1.25}), bx(3.07,0.2,0.86,0.6,'#ffffff',{rad:0.06}), pr('dunes',3.13,0.25,0.13,0,{mask:'circle'}), tb('Your name',3.29,0.258,0.55,0.036,'#17121f','b'), tb('@yourhandle',3.29,0.303,0.55,0.032,'#6a6275','u'), tb('Nobody has ever regretted packing fewer shoes.',3.13,0.39,0.74,0.062,'#17121f','u',{lh:1.25})]),
+  D('storytime', 'stories', 'Storytime', 'One story, told in four slides', '#2a1220', [ph('canal',0,0,1,0.55), tb('We missed the last boat home',0.08,0.595,0.84,0.115,'#f8ead6','d',{lh:0.98}), tb('It was ten past nine. The ticket window was shut and the only light came from a bakery across the water.',1.08,0.09,0.82,0.056,'#f8ead6','u',{lh:1.4}), tb('We had two coins and half a map.',1.08,0.66,0.82,0.09,'#f2a65a','i',{lh:1.02}), ph('dunes',2,0,1,0.62), tb('So we walked. Someone started singing, badly, and nobody asked them to stop.',2.08,0.67,0.84,0.05,'#f8ead6','u',{lh:1.35}), tb('We got in at sunrise. The bakery was open again.',3.08,0.09,0.84,0.115,'#f8ead6','d',{lh:1}), pr('latte',3.08,0.6,0.4,0.32), tb('Your turn. What did you miss?',3.54,0.6,0.38,0.044,'#f2a65a','u',{lh:1.3})], [1,2]),
+  D('chat', 'stories', 'Group chat', 'A story in messages', '#dfe9df', [tb('The night the car broke down',0.08,0.08,0.84,0.115,'#1a241f','d',{lh:0.98}), tb('Where are you all?',0.06,0.5,0.4665,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28}), tb('Do not panic',0.5975,0.61,0.3425,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), tb('I was not panicking until you said that',0.06,0.72,0.74,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28}), tb('The car is making a noise',1.3283,0.08,0.6117,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), tb('What kind of noise?',1.06,0.19,0.4991,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28}), tb('A goodbye noise',1.5071,0.3,0.4329,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), pr('dunes',1.32,0.42,0.62,0.3,{rad:0.04}), tb('We are here. Wherever that is.',1.2156,0.75,0.7244,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), tb('Is that a volcano',2.06,0.08,0.4225,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28}), tb('It is a hill',2.6916,0.19,0.2484,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), pr('volcano',2.32,0.31,0.62,0.34,{rad:0.04}), tb('THAT IS A VOLCANO',2.06,0.69,0.5448,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28}), tb('It is a tall hill',2.613,0.8,0.327,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), tb('Update?',3.06,0.08,0.2479,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28}), tb('A farmer fixed it with a spoon',3.2251,0.19,0.7149,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), pr('street',3.32,0.31,0.62,0.34,{rad:0.04}), tb('Home by ten. Keep dinner warm.',3.2,0.69,0.74,0.04,'#ffffff','u',{bgk:'#17604a', lh:1.28}), tb('Dinner is gone',3.06,0.83,0.3761,0.04,'#1a241f','u',{bgk:'#ffffff', lh:1.28})], [1,2]),
+  D('timeline', 'stories', 'Timeline', 'One line through every slide', '#f1ddbd', [bx(0,0.5,1,0.004,'#3b2314'), bx(1,0.5,1,0.004,'#3b2314'), bx(2,0.5,1,0.004,'#3b2314'), bx(3,0.5,1,0.004,'#3b2314'), tb('How we got here',0.08,0.08,0.84,0.15,'#3b2314','d',{lh:0.96}), tb('Four years, one kitchen table',0.08,0.56,0.7,0.042,'#3b2314','u',{lh:1.3}), bx(1.08,0.4865,0.034,0,'#b4481e',{shape:'circle'}), pr('latte',1.08,0.08,0.84,0.36), tb('2023',1.08,0.55,0.84,0.14,'#b4481e','d',{lh:1}), tb('We sold cakes from the back window.',1.08,0.72,0.8,0.046,'#3b2314','u',{lh:1.3}), bx(2.08,0.4865,0.034,0,'#b4481e',{shape:'circle'}), tb('2025',2.08,0.08,0.84,0.14,'#b4481e','d',{lh:1}), tb('The first real shop, with one table.',2.08,0.25,0.8,0.046,'#3b2314','u',{lh:1.3}), pr('street',2.08,0.56,0.84,0.36), bx(3.08,0.4865,0.034,0,'#b4481e',{shape:'circle'}), pr('coast',3.08,0.08,0.84,0.36), tb('2027',3.08,0.55,0.84,0.14,'#b4481e','d',{lh:1}), tb('A second one, by the sea.',3.08,0.72,0.8,0.046,'#3b2314','u',{lh:1.3})], [1,2]),
+  D('howto', 'guides', 'How to', 'Steps, one per slide', '#d5e4bd', [tb('How to pack a week into one bag',0.08,0.08,0.84,0.105,'#1f2d16','d',{lh:0.98}), pr('coast',0.08,0.54,0.84,0.38,{rad:0.04}), tb('1',1.08,0.03,0.4,0.3,'#1f2d16','i',{lh:1}), pr('salt',1.46,0.08,0.46,0.36,{rad:0.04}), tb('Lay it all out',1.08,0.53,0.84,0.1,'#1f2d16','d',{lh:1}), tb('Then put a third of it back.',1.08,0.76,0.76,0.046,'#1f2d16','u',{lh:1.3}), tb('2',2.08,0.03,0.4,0.3,'#1f2d16','i',{lh:1}), pr('dunes',2.46,0.08,0.46,0.36,{rad:0.04}), tb('Roll, do not fold',2.08,0.53,0.84,0.1,'#1f2d16','d',{lh:1}), tb('Shoes go in first, along the bottom.',2.08,0.76,0.76,0.046,'#1f2d16','u',{lh:1.3}), tb('3',3.08,0.03,0.4,0.3,'#1f2d16','i',{lh:1}), pr('street',3.46,0.08,0.46,0.36,{rad:0.04}), tb('Leave a gap',3.08,0.53,0.84,0.1,'#1f2d16','d',{lh:1}), tb('You will bring something home.',3.08,0.76,0.76,0.046,'#1f2d16','u',{lh:1.3})], [1,2,3]),
+  D('places', 'guides', 'Save this list', 'Places, picks and favorites', '#fbeae2', [ph('palace',0,0,1,0.56), tb('Nine places to eat in one weekend',0.08,0.61,0.84,0.1,'#5a1a2b','d',{lh:1}), pr('street',1.08,0.08,0.3,0.255,{rad:0.03}), tb('Corner stall',1.43,0.095,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('Go early. Order whatever is on the board.',1.43,0.17,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('latte',1.08,0.375,0.3,0.255,{rad:0.03}), tb('Cafe Aurora',1.43,0.39,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('For the window seats and the second coffee.',1.43,0.465,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('canal',1.08,0.67,0.3,0.255,{rad:0.03}), tb('Upstairs',1.43,0.685,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('Ring the bell. Yes, that door.',1.43,0.76,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('sail',2.08,0.08,0.3,0.255,{rad:0.03}), tb('The boat house',2.43,0.095,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('Grilled fish, paper plates, no menu.',2.43,0.17,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('salt',2.08,0.375,0.3,0.255,{rad:0.03}), tb('Sal',2.43,0.39,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('Breakfast until four.',2.43,0.465,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('coast',2.08,0.67,0.3,0.255,{rad:0.03}), tb('Hill Street',2.43,0.685,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('A long walk up, a longer lunch.',2.43,0.76,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('dunes',3.08,0.08,0.3,0.255,{rad:0.03}), tb('Last Light',3.43,0.095,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('Dinner outside, if you book it.',3.43,0.17,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('volcano',3.08,0.375,0.3,0.255,{rad:0.03}), tb('The Red Door',3.43,0.39,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('One dish a day, and it runs out.',3.43,0.465,0.49,0.034,'#5a1a2b','u',{lh:1.35}), pr('beach',3.08,0.67,0.3,0.255,{rad:0.03}), tb('Number nine',3.43,0.685,0.5,0.06,'#5a1a2b','d',{lh:1}), tb('Your pick. Tell us in the comments.',3.43,0.76,0.49,0.034,'#5a1a2b','u',{lh:1.35})], [1,2,3]),
+  D('recipe', 'guides', 'Recipe', 'Ingredients, steps and the result', '#f6cf9b', [pr('latte',0.46,0.3,0.98,0,{mask:'circle'}), tb('Cardamom latte',0.08,0.07,0.86,0.14,'#7b2712','d',{lh:0.96}), tb('Ten minutes,\ntwo cups',0.08,0.88,0.5,0.04,'#7b2712','b',{lh:1.25}), tb('You need',1.08,0.05,0.8,0.085,'#7b2712','i',{lh:1}), tb('2 shots of coffee, 300 ml milk, 4 cardamom pods, honey',1.08,0.155,0.84,0.038,'#7b2712','u',{lh:1.35}), tb('Then',2.08,0.07,0.84,0.13,'#7b2712','d',{lh:1}), tb('1',2.08,0.275,0.16,0.12,'#7b2712','i',{lh:1}), tb('Crush the pods and warm them in the milk.',2.27,0.295,0.64,0.048,'#7b2712','u',{lh:1.3}), tb('2',2.08,0.485,0.16,0.12,'#7b2712','i',{lh:1}), tb('Strain. Whisk until it doubles.',2.27,0.505,0.64,0.048,'#7b2712','u',{lh:1.3}), tb('3',2.08,0.695,0.16,0.12,'#7b2712','i',{lh:1}), tb('Pour over the coffee. Honey last.',2.27,0.715,0.64,0.048,'#7b2712','u',{lh:1.3}), ph('street',3,0,1,0.7), tb('Best on a cold step.',3.08,0.75,0.84,0.1,'#7b2712','d',{lh:1})], [2]),
+  D('bigquote', 'guides', 'Big words', 'A quote that runs across the cuts', '#1b3aa6', [tb('Take the slow road',0.09,0.1,3.86,0.36,'#fff1d8','d',{lh:1}), tb('and look out of the window',0.09,0.5,3.86,0.27,'#fff1d8','i',{lh:1}), tb('Add who said it',0.1,0.9,0.8,0.036,'#fff1d8','u'), pr('beach',2.2,0.83,1.7,0.12)], [3]),
+  // </posts>
   // ---------- Simple ----------
   {k:'clean', cat:'classic', name:'Clean white', sub:'One photo per slide, white border',
     bg:{type:'solid', c:['#ffffff'], pat:'none'},
@@ -1339,18 +1367,18 @@ function extendTemplate(at){
   return !!t;
 }
 function applyTemplate(k){
-  const t = TEMPLATES.find(x => x.k === k); if (!t) return;
-  if (P.els.length) { askConfirm('Replace your current design with this template?', () => applyTemplate2(t)); return; }
-  applyTemplate2(t);
+  const t = findT(k); if (!t) return;
+  // your own template brings its shape and slide count
+  if (t.own) return previewTemplate(t, t.own.format, t.own.n, () => { const q = fromOwn(t.own); Object.assign(P.assets, q.assets); delete q.assets; Object.assign(P, q); Object.keys(P.assets).forEach(loadImg); sel = null; pop(P.els.map(e => e.id), .8, 30); commit(); fitIfNeeded(); showPanel(); dirty(); }, P.els.length > 0);
+  previewTemplate(t, P.format, tplSlides(t), () => applyTemplate2(t), P.els.length > 0);
 }
-function applyTemplate2(t, quiet){ if (t.k === 'ba' && P.n < 2) P.n = 2; if (t.n && P.n < t.n && P.format !== 'post') P.n = t.n; buildTemplate(t); sel = null; if (!quiet) pop(P.els.map(e => e.id), .8, 30); commit(); fitIfNeeded(); showPanel(); dirty(); toast('Tap a photo to put yours in its place'); }
-function askConfirm(msg, yes){
-  const m = modal(`<div class="sheet"><h3>${esc(msg)}</h3><p class="note">You can undo this afterwards.</p><div class="row two"><button class="btn" data-x="no">Cancel</button><button class="btn p" data-x="yes">Replace</button></div></div>`);
-  m.onclick = ev => { const x = ev.target.closest('[data-x]'); if (ev.target === m || x) { closeModal(); if (x && x.dataset.x === 'yes') yes(); } };
-}
+const tplSlides = t => t.k === 'ba' && P.n < 2 ? 2 : t.n && P.n < t.n && P.format !== 'post' ? t.n : P.n;
+function applyTemplate2(t, quiet){ P.n = tplSlides(t); buildTemplate(t); sel = null; if (!quiet) pop(P.els.map(e => e.id), .8, 30); commit(); fitIfNeeded(); showPanel(); dirty(); toast('Tap a photo to put yours in its place'); }
 
 /* ================= Panels ================= */
 const ICONS = {
+  tplplus:'<path d="M4 5h7v14H4zM13 5h7v6h-7zM16.5 14v6M13.5 17h6"/>', pencil:'<path d="M4 20l1-4L16.5 4.5a1.8 1.8 0 012.6 0l.4.4a1.8 1.8 0 010 2.6L8 19z"/>',
+  back:'<path d="M20 12H4M11 5l-7 7 7 7"/>',
   spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
   photo:'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
   text:'<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', sticker:'<path d="M20 12a8 8 0 11-8-8h8z"/><path d="M9 14s1 2 3 2 3-2 3-2M9 10h.01M15 10h.01"/>',
@@ -1456,7 +1484,7 @@ const PANELS = {
     <div class="lbl">Palettes</div><div class="grid sm">${PALETTES.map((p, i) => `<button class="card" data-pal="${i}" aria-label="Palette ${i + 1}" style="height:44px;background:linear-gradient(90deg,${p.join(',')})"></button>`).join('')}</div>
     <div class="lbl">Texture</div><div class="chips">${[['none','None'],['grain','Film grain'],['dots','Dots'],['grid','Grid'],['lines','Lines'],['stripes','Stripes']].map(([k, l]) => `<button class="chip${b.pat === k ? ' on' : ''}" data-set="pat" data-v="${k}" data-scope="bg">${l}</button>`).join('')}</div>
     ${b.pat !== 'none' ? slider('po', 'Strength', b.po, .02, .6, .01, 'bg') + (b.pat !== 'grain' ? swatches('pc', b.pc, 'bg') : '') : ''}`; },
-  tpl:() => `${head()}<div class="chips" style="margin-bottom:10px">${TCATS.map(([k, l]) => `<button class="chip${tcat === k ? ' on' : ''}" data-tcat="${k}">${l}</button>`).join('')}</div><div class="tgrid">${TEMPLATES.filter(t => tcat === 'all' || t.cat === tcat).map(t => `<button class="tpl" data-tpl="${t.k}" data-in><img alt="" src="${tplThumb(t)}"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('')}</div><p class="note">Templates use your current size and slide count. Add a slide later and the design continues onto it.</p>`,
+  tpl:() => `${head()}<div class="chips one" style="margin-bottom:10px">${CATS.map(([k, l]) => `<button class="chip${tcat === k ? ' on' : ''}" data-tcat="${k}">${l}</button>`).join('')}</div>${P.own ? '' : `<button class="btn s savet" data-act="savetpl">${ic('tplplus', 20)}Save this design as a template</button>`}${tcat === 'yours' && !mine.length ? `<div class="note">${NOMINE}</div>` : ''}<div class="tgrid">${[...mine, ...TEMPLATES].filter(t => tcat === 'all' || t.cat === tcat).map(t => `<button class="tpl" data-tpl="${t.k}" data-in><img alt="" src="${tplThumb(t)}"><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></button>`).join('')}</div><p class="note">Templates use your current size and slide count. Add a slide later and the design continues onto it.</p>`,
   canvas:() => `${head()}
     <div class="lbl">Shape</div><div class="chips">${Object.entries(FORMATS).filter(([k]) => k !== 'post').map(([k, f]) => `<button class="chip${P.format === k ? ' on' : ''}" data-fmt="${k}">${shapeName(k)} ${f.sub.split(' ')[0]}</button>`).join('')}</div>
     <div class="lbl">Slides</div><div class="row"><div class="step"><button data-act="nminus" aria-label="Fewer slides">−</button><b>${P.n}</b><button data-act="nplus" aria-label="More slides">+</button></div>
@@ -1464,8 +1492,53 @@ const PANELS = {
     <p class="note">Instagram allows up to 20 slides in one carousel. Each slide exports at ${W()} × ${H()} px.</p>`,
 };
 function shapeSvg(k){ const c = document.createElement('canvas'); return ({sparkle:'<path d="M0-26Q0 0 26 0Q0 0 0 26Q0 0-26 0Q0 0 0-26z" fill="currentColor"/>', star:'<path d="M0-26L7-8 26-8 11 4 16 24 0 12-16 24-11 4-26-8-7-8z" fill="#ffd23f"/>', heart:'<path d="M0-12C0-26-26-26-26-6-26 8 0 22 0 26 0 22 26 8 26-6 26-26 0-26 0-12z" fill="#ff5a4e"/>', tape:'<path d="M-28-9H28L24-3 28 3 24 9H-28L-24 3-28-3z" fill="#f4e9d8" opacity=".9"/>', arrow:'<path d="M-26-5H8V-16L26 0 8 16V5H-26z" fill="currentColor"/>', blob:'<path d="M-20-12Q-10-28 10-22T24 4 4 24-22 14-20-12z" fill="#8e6cff"/>', circle:'<circle r="24" fill="#4cd6a1"/>', rect:'<rect x="-22" y="-22" width="44" height="44" rx="8" fill="#3a86ff"/>', line:'<rect x="-26" y="-3" width="52" height="6" rx="3" fill="currentColor"/>', hex:'<path d="M24 0L12 21H-12L-24 0-12-21H12z" fill="#ff8fc7"/>'})[k]; }
+/* ---- the person's own templates: projects marked own. Photos marked keep, such as a logo, come along; the others become empty frames ---- */
+let mine = [];
+const CATS = [TCATS[0], ['yours', 'Yours'], ...TCATS.slice(1)];
+const ownT = p => ({k:'my:' + p.id, cat:'yours', name:p.name, sub:'Your template', bg:p.bg, n:p.n, own:p}), findT = k => k.startsWith('my:') ? mine.find(t => t.k === k) : TEMPLATES.find(t => t.k === k);
+async function loadMine(all){ mine = (all || await dbAll() || []).filter(p => p.own).sort((a, b) => b.updated - a.updated).map(ownT); return mine; }
+const usedAssets = q => new Set([...q.els.flatMap(srcs), q.bg.img].filter(Boolean));
+const onlyUsed = q => { const u = usedAssets(q); return Object.fromEntries(Object.entries(q.assets).filter(([k]) => u.has(k))); };
+function fromOwn(p){
+  const q = clone({format:p.format, n:p.n, bg:p.bg, els:p.els, tpl:p.tpl || null, assets:p.assets}); let i = 0;
+  for (const e of q.els) { if (e.t === 'img' && e.src && !e.keep) { if (e.cut) uncut(e); e.src = null; Object.assign(e, {cz:1, cx:0, cy:0}); e.demo = e.demo || SAMPLES[i++ % SAMPLES.length]; } delete e.keep; }
+  q.assets = onlyUsed(q); return q;
+}
+// Draws a saved project on its own, whichever project is open.
+async function drawOwn(p, h){
+  const has = fn => { const o = P; P = p; try { return fn(); } finally { P = o; } };
+  await samplesReady; await Promise.all(has(() => [...usedAssets(p)].map(loadImg)));
+  await Promise.race([Promise.all(p.els.filter(e => e.t === 'text').map(e => document.fonts.load(textFont(e), 'a').catch(() => {}))), new Promise(r => setTimeout(r, 2500))]);
+  return has(() => { const s = Math.min(h / H(), 6000 / TW()), c = document.createElement('canvas'); c.width = Math.round(TW() * s); c.height = Math.round(H() * s); const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'sample'}); return c; });
+}
+/* The sheet that turns a project into a template, or finishes one being made. */
+function saveTpl(p, done){
+  const photos = [...new Map(p.els.filter(e => e.t === 'img' && e.src && p.assets[e.src]).map(e => [photoOf(e), e])).values()];
+  const on = new Set(photos.filter(e => e.keep != null ? e.keep : !e.cut && p.assets[e.src].startsWith('data:image/png')).map(photoOf));   // see-through pictures are usually logos
+  const m = modal(`<form class="sheet"><h3>${p.own ? 'Save template' : 'Save as template'}</h3><p class="note">It keeps your colors, fonts, text and layout. Find it under Templates, in Yours.</p><label class="lbl" for="tname">Name</label><input class="field" id="tname" maxlength="40" autocomplete="off" enterkeyhint="done" value="${esc(p.name)}">
+    ${photos.length ? `<div class="lbl">Pictures that stay</div><p class="note">Tap the ones every post should have, like your logo. The others become empty frames to fill.</p><div class="tray keep">${photos.map(e => { const id = photoOf(e); return `<button type="button" class="tthumb${on.has(id) ? ' on' : ''}" data-keepp="${id}" aria-pressed="${on.has(id)}" aria-label="Picture"><img alt="" src="${p.assets[e.src]}"><i>${ic('check', 16)}</i></button>`; }).join('')}</div>` : ''}
+    <div class="row two"><button type="button" class="btn" data-x="no">Cancel</button><button class="btn p">Save template</button></div></form>`), f = m.firstElementChild;
+  m.onclick = ev => { const b = ev.target.closest('[data-keepp]'); if (ev.target === m || ev.target.closest('[data-x]')) return closeModal(); if (!b) return; const id = b.dataset.keepp, v = !on.has(id); v ? on.add(id) : on.delete(id); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); };
+  f.onsubmit = async ev => { ev.preventDefault(); const go = f.querySelector('.btn.p'); go.disabled = true;
+    const q = clone(p); q.name = $('#tname').value.trim() || p.name; q.own = true; q.tray = []; q.updated = Date.now(); if (!p.own) { q.id = uid(); q.created = q.updated; }
+    for (const e of q.els) if (e.t === 'img') { if (e.src) e.keep = on.has(photoOf(e)); else delete e.keep; }
+    q.assets = onlyUsed(q); try { q.thumb = (await drawOwn(q, 480)).toDataURL('image/jpeg', .8); q.wide = true; } catch (e) {}
+    if (await dbPut(q) == null) { go.disabled = false; return toast('There is no room to save this template'); }
+    await loadMine(); closeModal(); done(q); };
+}
+function newTemplate(){
+  const m = modal(`<div class="sheet"><h3 class="xl">New template</h3><p class="note">Set your colors, fonts and logo once, then start every post from it.</p><div class="starts" id="starts" role="radiogroup" aria-label="Slide shape"></div><div class="row two"><button class="btn" data-x="no">Cancel</button><button class="btn p" data-x="go">Start designing</button></div><p class="note mid">Already have a design? Open your projects and save one as a template.</p></div>`); drawShapes();
+  m.onclick = ev => { const b = ev.target.closest('button'), d = b && b.dataset; if (ev.target === m) return closeModal(); if (!b) return;
+    if (d.shape) { shape = d.shape; drawShapes(); $(`#starts [data-shape="${shape}"]`).focus({preventScroll:true}); }
+    if (d.x) closeModal(); if (d.x === 'go') { const p = newProject(shape); p.own = p.fresh = true; p.name = 'My template'; openProject(p, true); } };
+}
+const finish = () => { if (!P.own) return openExport(); select(null); saveTpl(P, q => { P.fresh = false; P = null; wallCat = 'yours'; page = 'templates'; showPage(); showHome(); toast(`${q.name} is ready to use`); }); };
+function showPage(){ PAGES.forEach(([k]) => { pageEl(k).hidden = k !== page; }); $('#wall').innerHTML = ''; drawCats(); drawWall(); }
+const drawCats = () => { $('#cats').innerHTML = CATS.map(([k, l]) => `<button class="chip${k === wallCat ? ' on' : ''}" data-hcat="${k}">${l}</button>`).join(''); };
+const NOMINE = '<p>Nothing here yet. Save your own colors, fonts and logo as a template, then start every post from it.</p>';
 const tplCache = {}; let tcat = 'all';
 function tplThumb(t){
+  if (t.own) return cover(t.own);
   const key = t.k + P.format + P.n; if (tplCache[key]) return tplCache[key];
   const save = {bg:clone(P.bg), els:P.els, n:P.n, lay:clone(lay), tpl:P.tpl}; P.els = []; if (P.n < 2) P.n = 2; if (t.n) P.n = Math.max(P.n, t.n);
   buildTemplate(t); 
@@ -1588,6 +1661,7 @@ panel.addEventListener('click', ev => {
   if (d.swap && e) { e.emoji = d.swap; commit(); dirty(); return; }
   if (d.shape) return addShape(d.shape);
   if (d.lay) { const [kind, key] = d.lay.split(':'); return applyLayout(kind, key); }
+  if (d.act === 'savetpl') return saveTpl(P, q => { showPanel(); toast('Saved in Templates, under Yours'); });
   if (d.tpl) return applyTemplate(d.tpl);
   if (d.trans) return applyTrans(d.trans);
   if (d.tear) return addTear(d.tear);
@@ -1738,11 +1812,11 @@ async function openPreview(){
   const sheet = m.querySelector('.sheet'); if (!sheet) return;
   sheet.innerHTML = story ? `<div class="story"><div class="pb">${urls.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><img id="stImg" src="${urls[0]}" alt="Story 1"><div class="tap"><button data-st="-1" aria-label="Previous"></button><button data-st="1" aria-label="Next"></button></div></div>`
     : `<div class="ig"><div class="bar"><span class="av"></span>you<span style="margin-left:auto;font-weight:400;color:#666" id="igN">1/${P.n}</span></div><div class="sc" id="igSc" tabindex="0">${urls.map((u, i) => `<img src="${u}" alt="Slide ${i + 1}">`).join('')}</div><div class="dots">${urls.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><div class="cap"><b>you</b> ${esc(P.name)}</div></div>`;
-  sheet.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-x="close">Back to editing</button><button class="btn p" data-x="export">Export</button></div>`);
+  sheet.insertAdjacentHTML('beforeend', `<div class="row" style="justify-content:center;margin-top:14px"><button class="btn" data-x="close">Back to editing</button><button class="btn p" data-x="export">${P.own ? 'Save template' : 'Export'}</button></div>`);
   let si = 0;
   m.onclick = ev => {
     const x = ev.target.closest('[data-x]'); if (ev.target === m || (x && x.dataset.x === 'close')) return closeModal();
-    if (x && x.dataset.x === 'export') { closeModal(true); return openExport(); }
+    if (x && x.dataset.x === 'export') { closeModal(true); return finish(); }
     const st = ev.target.closest('[data-st]'); if (st) { si = clamp(si + +st.dataset.st, 0, urls.length - 1); $('#stImg').src = urls[si]; m.querySelectorAll('.pb i').forEach((d, i) => d.classList.toggle('on', i <= si)); }
   };
   const sc = $('#igSc');
@@ -1764,34 +1838,36 @@ const drawShapes = () => { $('#starts').innerHTML = Object.entries(FORMATS).map(
 const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 /* ---- the designs as pictures ---- */
 const strips = {};
-// Draws a design at full length, four slides of 4:5, on a project of its own.
-async function stripOf(t){
-  if (strips[t.k]) return strips[t.k]; await samplesReady;
-  const make = () => { const keep = P, kl = lay; P = newProject('portrait'); P.n = 4; lay = clone(lay); try { buildTemplate(t); return P; } finally { P = keep; lay = kl; } };
+// Draws a design at full length on a project of its own: four slides of 4:5, or the shape and count given.
+async function stripOf(t, format = 'portrait', n = 4){
+  if (t.own) { const key = t.k + t.own.updated; return strips[key] = strips[key] || await drawOwn(t.own, 760).then(c => new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', .88))); }
+  const key = t.k + (format === 'portrait' && n === 4 ? '' : format + n); if (strips[key]) return strips[key]; await samplesReady;
+  const make = () => { const keep = P, kl = lay; P = newProject(format); P.n = n; lay = clone(lay); try { buildTemplate(t); return P; } finally { P = keep; lay = kl; } };
   const fams = [...new Set(make().els.filter(e => e.t === 'text').map(textFont))]; await Promise.race([Promise.all(fams.map(f => document.fonts.load(f, 'a').catch(() => {}))), new Promise(r => setTimeout(r, 2500))]);
-  const q = make(), keep = P, c = document.createElement('canvas'), s = 760 / 1350; c.width = 4 * 1080 * s; c.height = 760;
-  P = q; try { const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'sample'}); } finally { P = keep; }
-  const u = await new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', .86)); return strips[t.k] = strips[t.k] || u;
+  const q = make(), keep = P, c = document.createElement('canvas'); P = q; const s = Math.min(760 / H(), 4096 / TW()); c.width = Math.round(TW() * s); c.height = Math.round(H() * s);
+  try { const x = c.getContext('2d'); x.scale(s, s); drawScene(x, {ph:'sample'}); } finally { P = keep; }
+  const u = await new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', .88)); return strips[key] = strips[key] || u;
 }
 const stripImg = (t, cls = '') => `<img class="st ${cls}" alt="" data-strip="${t.k}" width="608" height="190" draggable="false">`;
 // Fills the pictures one at a time, so the page never stops moving.
-async function fillStrips(root){ for (const im of root.querySelectorAll('img[data-strip]:not([src])')) { if (!im.isConnected) return; im.src = await stripOf(TEMPLATES.find(t => t.k === im.dataset.strip)); await im.decode().catch(() => {}); if (!still) fadeIn(im, 300); pan(im.closest('[data-pan]')); await frames(); } }
+async function fillStrips(root){ for (const im of root.querySelectorAll('img[data-strip]:not([src])')) { if (!im.isConnected) return; const t = findT(im.dataset.strip); if (!t) continue; im.src = await stripOf(t); await im.decode().catch(() => {}); if (!still) fadeIn(im, 300); pan(im.closest('[data-pan]')); await frames(); } }
 // Long strips drift slowly inside their window, while they can be seen.
 const eye = new IntersectionObserver(es => es.forEach(e => { const a = e.target._pan; if (a) e.isIntersecting ? a.play() : a.pause(); }));
 function pan(box){ if (!box || still || box._pan) return; const im = box.querySelector('img'), d = im.offsetWidth - box.offsetWidth; if (d < 20) return; box._pan = im.animate([{transform:'none'}, {transform:`translateX(${-d}px)`}], {duration:d * +box.dataset.pan, direction:'alternate', iterations:Infinity, easing:'ease-in-out'}); eye.observe(box); }
 /* ---- the pages: Home, Templates and Projects ---- */
-const NEW = TEMPLATES.filter(t => t.cat !== 'classic'), PAGES = [['home','Home','home'],['templates','Templates','tpl'],['projects','Projects','proj']];
+const NEW = FEATURED.map(k => TEMPLATES.find(t => t.k === k)), WALL = [...NEW, ...TEMPLATES.filter(t => !NEW.includes(t))], PAGES = [['home','Home','home'],['templates','Templates','tpl'],['projects','Projects','proj']];
 let page = 'home', wallCat = 'all';
 const pageEl = p => $('#p-' + p);
 document.querySelectorAll('#home .bar').forEach(b => { b.innerHTML = `<span class="logo">Kainchi</span><button class="ib" data-menu aria-label="Menu">${ic('menu', 24)}</button>`; });
 function buildHome(){
-  $('#flow').innerHTML = NEW.map(t => `<button class="fcardx" data-htpl="${t.k}" aria-label="Start with ${esc(t.name)}" style="background:${t.bg.c[0]}">${stripImg(t)}</button>`).join('');
-  $('#cats').innerHTML = TCATS.map(([k, l]) => `<button class="chip${k === wallCat ? ' on' : ''}" data-hcat="${k}">${l}</button>`).join('');
+  $('#flow').innerHTML = NEW.map(t => `<button class="fcardx" data-htpl="${t.k}" aria-label="Preview ${esc(t.name)}" style="background:${t.bg.c[0]}">${stripImg(t)}</button>`).join('');
+  drawCats();
   flow(); fillStrips($('#flow'));
 }
 function drawWall(){
-  const l = TEMPLATES.filter(t => wallCat === 'all' || t.cat === wallCat), n = innerWidth >= 1100 ? 4 : innerWidth >= 700 ? 3 : 2, cols = Array.from({length:n}, () => []), tall = Array(n).fill(0);
+  const l = [...mine, ...WALL].filter(t => wallCat === 'all' || t.cat === wallCat), n = innerWidth >= 1100 ? 4 : innerWidth >= 700 ? 3 : 2, cols = Array.from({length:n}, () => []), tall = Array(n).fill(0);
   l.forEach((t, i) => { const h = [1.32, .98, 1.15][i % 3], c = tall.indexOf(Math.min(...tall)); tall[c] += h + .3; cols[c].push(`<button class="wtile" data-htpl="${t.k}" data-in><span class="clip" data-pan="90" style="aspect-ratio:${1 / h};background:${t.bg.c[0]}">${stripImg(t)}</span><b>${esc(t.name)}</b></button>`); });
+  if (!l.length) { $('#wall').innerHTML = `<div class="none">${NOMINE}<button class="btn p" data-newtpl>${ic('plus')}Create a template</button></div>`; return; }
   $('#wall').innerHTML = cols.map(c => `<div>${c.join('')}</div>`).join(''); fillStrips($('#wall'));
 }
 // The cards on the first page shrink away from the middle, and each strip slides along as it passes.
@@ -1821,7 +1897,7 @@ function drawNav(){
 }
 /* ---- the menu: the app leans aside ---- */
 function openMenu(){
-  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your trips' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-credits data-in>Photo credits</button></div>`;
+  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-credits data-in>Photo credits</button></div>`;
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
@@ -1837,16 +1913,38 @@ function newPost(){
 }
 const cover = p => p.thumb && p.thumb.startsWith('data:image/') ? p.thumb : '';
 const meta = p => `${p.n} ${p.n > 1 ? 'slides' : 'slide'}, ${ago(p.updated)}`;
+/* ---- a template before it is used: the whole strip on top, and one slide at a time below, swiped like a post ---- */
+function previewTemplate(t, format, n, use, replaces, edit){
+  const f = FORMATS[format], ar = f.w / f.h, one = n < 2;
+  const m = modal(`<div class="sheet full tpv" style="--ar:${ar};--n:${n}"><div class="bar"><button class="ib" data-x="back" aria-label="Go back">${ic('back')}</button><div><h3>${esc(t.name)}</h3><small>${esc(t.sub)}</small></div>${edit ? `<button class="ib" data-x="edit" aria-label="Edit template" title="Edit" style="margin-left:auto">${ic('pencil')}</button><button class="ib" data-x="del" aria-label="Delete template" title="Delete">${ic('trash')}</button>` : ''}</div>
+    <div class="whole"${one ? ' hidden' : ''}><button class="clip" aria-label="The whole template, ${n} slides"><img alt="" draggable="false">${Array.from({length:n - 1}, (_, i) => `<i style="left:${(i + 1) / n * 100}%"></i>`).join('')}<b></b></button></div>
+    <div class="stagep"><button class="ib" data-step="-1" aria-label="Previous slide">${ic('back')}</button><div class="win"><div class="pages" tabindex="0" aria-label="Slides">${Array.from({length:n}, (_, i) => `<div role="img" aria-label="Slide ${i + 1}" style="background-position:${n > 1 ? i / (n - 1) * 100 : 0}% 0"></div>`).join('')}</div>${one ? '' : `<span class="cnt">1/${n}</span>`}</div><button class="ib" data-step="1" aria-label="Next slide">${ic('back')}</button></div>
+    <div class="pdots" aria-hidden="true">${one ? '' : Array.from({length:n}, (_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>
+    <div class="foot">${replaces ? '<p class="note mid">This replaces your current design. You can undo it.</p>' : ''}<div class="row two"><button class="btn" data-x="back">Go back</button><button class="btn p" data-x="use">Use template</button></div></div></div>`);
+  const pages = m.querySelector('.pages'), whole = m.querySelector('.whole'), clip = whole.querySelector('.clip'), mark = clip.querySelector('b'), dots = m.querySelectorAll('.pdots i'), cnt = m.querySelector('.cnt'); let at = 0;
+  stripOf(t, format, n).then(u => { if (!pages.isConnected) return; const im = clip.querySelector('img'); im.src = u; pages.style.setProperty('--strip', `url("${u}")`); if (!still) { fadeIn(im, 240); fadeIn(pages, 240); } });
+  const to = i => pages.scrollTo({left:clamp(i, 0, n - 1) * pages.clientWidth, behavior:still ? 'auto' : 'smooth'});
+  pages.onscroll = () => { const v = pages.scrollLeft / pages.clientWidth, i = clamp(Math.round(v), 0, n - 1); mark.style.transform = `translateX(${v * 100}%)`;
+    const w = clip.offsetWidth / n, x = v * w; if (clip.offsetWidth > whole.clientWidth) whole.scrollLeft = x - (whole.clientWidth - w) / 2;
+    if (i !== at) { dots[at].classList.remove('on'); dots[i].classList.add('on'); at = i; cnt.textContent = `${i + 1}/${n}`; } };
+  pages.onkeydown = ev => { if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); to(at + (ev.key === 'ArrowRight' ? 1 : -1)); } };
+  m.onclick = ev => { const x = ev.target.closest('[data-x]'), s = ev.target.closest('[data-step]');
+    if (s) return to(at + +s.dataset.step);
+    if (ev.target.closest('.clip')) { const r = clip.getBoundingClientRect(); return to(Math.floor((ev.clientX - r.left) / r.width * n)); }
+    if (!x) return; if (x.dataset.x === 'back') return closeModal(); if (x.dataset.x === 'del') return askDelete(t.own.id, 'template'); (x.dataset.x === 'edit' ? edit : use)(whole); closeModal(true); };
+  pages.focus({preventScroll:true});
+}
 async function showHome(){
-  const back = !!P; if (P) await saveNow();
+  const back = !!P; if (P && P.fresh && !P.els.length && !hist.length) await dbDel(P.id); else if (P) await saveNow();   // a template that was never started is not kept
   P = null; sel = null; tab = null; cropMode = false; $('#editor').hidden = true; $('#home').hidden = false; $('#nav').classList.remove('off');
   showBucket(); loadBucket().then(() => { if (!P) showBucket(); });
   if (!$('#flow').children.length) buildHome(); else if (page === 'home') flow.run(); drawNav();
   if (back && !still) { const h = $('#home'); fadeIn(h, 260); mv(h, [{transform:'scale(.965)'}, {transform:'none'}]); }
-  const all = ((await dbAll()) || []).sort((a, b) => b.updated - a.updated), had = $('#projects').children.length; if (P) return;
+  const every = (await dbAll()) || [], was = mine.map(t => t.k + t.own.updated).join(); if (P) return; await loadMine(every); if ($('#wall').children.length && was !== mine.map(t => t.k + t.own.updated).join()) drawWall();
+  const all = every.filter(p => !p.own).sort((a, b) => b.updated - a.updated), had = $('#projects').children.length; if (P) return;
   $('#recent').hidden = !all.length; $('#welcome').hidden = !!all.length; $('#noproj').hidden = !!all.length;
   $('#shelf').innerHTML = all.slice(0, 5).map(p => `<button class="tile" data-open="${esc(p.id)}"><span class="clip" data-pan="70"><img alt="" src="${cover(p)}"></span><b>${esc(p.name)}</b><small>${meta(p)}</small></button>`).join('');
-  $('#projects').innerHTML = all.map(p => `<article class="pstrip" data-in><div class="prow"><h2>${esc(p.name)}</h2><small>${meta(p)}</small><button class="ib" data-delp="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">${ic('trash', 20)}</button></div><div class="px"><button data-open="${esc(p.id)}" aria-label="Open ${esc(p.name)}"><img alt="" src="${cover(p)}"></button></div></article>`).join('');
+  $('#projects').innerHTML = all.map(p => `<article class="pstrip" data-in><div class="prow"><h2>${esc(p.name)}</h2><small>${meta(p)}</small><button class="ib" data-astpl="${esc(p.id)}" aria-label="Save ${esc(p.name)} as a template" title="Save as template">${ic('tplplus', 20)}</button><button class="ib" data-delp="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">${ic('trash', 20)}</button></div><div class="px"><button data-open="${esc(p.id)}" aria-label="Open ${esc(p.name)}"><img alt="" src="${cover(p)}"></button></div></article>`).join('');
   if (page === 'projects' && !had) enter($('#projects'));
   document.querySelectorAll('#shelf img').forEach(im => im.decode().then(() => pan(im.closest('[data-pan]')), () => {}));
   if (!all.length && !$('#heroStrip canvas')) { await samplesReady; const c = document.createElement('canvas'), k = .6; c.width = 4320 * k; c.height = 1350 * k; const x = c.getContext('2d'); x.scale(k, k); x.fillStyle = '#fcf4f3'; x.fillRect(0, 0, 4320, 1350); for (const [n, l, t, w, h] of HERO) { x.save(); x.translate(l + w / 2, t + h / 2); drawImg(x, frame(0, 0, w, h, {demo:n, own:true}), 'sample'); x.restore(); } $('#heroStrip').prepend(c); }
@@ -1868,22 +1966,24 @@ document.addEventListener('click', async ev => {
   if (d.go) return go(d.go);
   if ('newpost' in d) return newPost();
   if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
-  if (d.htpl) return fly(b, () => { const t = TEMPLATES.find(x => x.k === d.htpl), p = newProject('portrait'); p.name = t.name; p.n = t.n || 4; openProject(p, true); applyTemplate2(t, true); });
+  if ('newtpl' in d) return newTemplate();
+  if (d.astpl) { const p = await dbGet(d.astpl); if (p) saveTpl(p, q => { wallCat = 'yours'; drawCats(); drawWall(); go('templates'); toast(`${q.name} is ready to use`); }); return; }
+  if (d.htpl) { const t = findT(d.htpl); if (t.own) return previewTemplate(t, t.own.format, t.own.n, el => fly(el, () => { const p = Object.assign(newProject(t.own.format), fromOwn(t.own), {name:t.name}); openProject(p, true); if (p.els.some(e => e.t === 'img' && !e.src)) toast('Tap a photo to put yours in its place'); }), false, el => fly(el, () => openProject(clone(t.own)))); return previewTemplate(t, 'portrait', t.n || 4, el => fly(el, () => { const p = newProject('portrait'); p.name = t.name; p.n = t.n || 4; openProject(p, true); applyTemplate2(t, true); })); }
   if (d.hcat) { wallCat = d.hcat; document.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x === b)); drawWall(); enter($('#wall')); return; }
   if (d.open) { const p = await dbGet(d.open); if (p) fly(b, () => openProject(p)); return; }
   if (d.delp) askDelete(d.delp);
 });
 let wallN = innerWidth; window.addEventListener('resize', () => { if (P) return; drawNav(); flow.run && flow.run(); if (wallN !== innerWidth && $('#wall').children.length) { wallN = innerWidth; drawWall(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !P) { closeMenu(); closeModal(); } });
-function askDelete(id){
-  const m = modal(`<div class="sheet"><h3>Delete this project?</h3><p class="note">It will be removed from this device. This can't be undone.</p><div class="row two"><button class="btn" data-x="no">Keep it</button><button class="btn p" data-x="yes">Delete</button></div></div>`);
+function askDelete(id, what = 'project'){
+  const m = modal(`<div class="sheet"><h3>Delete this ${what}?</h3><p class="note">It will be removed from this device. This can't be undone.</p><div class="row two"><button class="btn" data-x="no">Keep it</button><button class="btn p" data-x="yes">Delete</button></div></div>`);
   m.onclick = async ev => { const x = ev.target.closest('[data-x]'); if (ev.target === m || x) { closeModal(); if (x && x.dataset.x === 'yes') { await dbDel(id); showHome(); } } };
 }
 function openProject(p, isNew){ startClosed = false; railKey = ''; closeMenu();
   P = p; P.els = P.els || []; P.assets = P.assets || {}; sel = null; cropMode = false; hist = []; fut = []; lastSnap = snap(); lastFit = '';
   for (const k of Object.keys(imgs)) delete imgs[k]; fcache.clear();
   Object.keys(P.assets).forEach(loadImg);
-  $('#home').hidden = true; $('#nav').classList.add('off'); $('#editor').hidden = false; $('#pname').value = P.name;
+  $('#home').hidden = true; $('#nav').classList.add('off'); $('#editor').hidden = false; nameShown();
   tab = null; sheet = 'half'; $('#panel').innerHTML = ''; tryKey = '';
   undoBtns(); showPanel(); resize(); requestAnimationFrame(() => { if (P) { fitIfNeeded(); showPanel(); } });
   if (!still) [['.top', -30], ['.rail', 30], ['#dock', 60]].forEach(([q, y]) => { mv($(q), [{transform:`translateY(${y}px)`}, {transform:'none'}], {delay:90}); fadeIn($(q), 240, 90); });
@@ -1895,8 +1995,18 @@ let toastT; function toast(msg){ hideHint(); let t = $('.toast'); const up = t &
 $('#startcard').innerHTML = `<div class="ph"><h3>Start with</h3><button class="ib" data-sc="close" aria-label="Close and start from scratch" title="Start from scratch">${ic('x', 20)}</button></div>` +
   [['photo','photo','Your photos','Choose them, then place them'],['tpl','tpl','A template','A finished design to fill'],['layout','layout','A photo grid','On one slide or across them all']].map(([k, i, t, d]) => `<button class="o" data-sc="${k}">${ic(i)}<span><b>${t}</b><small>${d}</small></span></button>`).join('');
 $('#startcard').addEventListener('click', ev => { const b = ev.target.closest('[data-sc]'); if (!b) return; const k = b.dataset.sc; if (k === 'close') { startClosed = true; dirty(); return; } if (k === 'photo') return pickPhotos(); tab = k; sel = null; showPanel(); });
-$('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = openExport; $('#bPreview').onclick = openPreview;
-$('#pname').addEventListener('input', ev => { P.name = ev.target.value; save(); });
+$('#bHome').onclick = showHome; $('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = finish; $('#bPreview').onclick = openPreview;
+/* Renaming: the name becomes a field with Save beside it. Tapping elsewhere keeps the new name too; Cancel and Escape bring the old one back. */
+function nameShown(){ $('#pshow span').textContent = P.name; $('#bExport').textContent = P.own ? 'Save' : 'Export'; $('#pshow').setAttribute('aria-label', P.own ? 'Rename template' : 'Rename project'); $('#pform').hidden = true; $('.top').classList.remove('naming'); }
+function rename(){ const i = $('#pname'), f = $('#pform'); i.value = P.name; f.hidden = false; $('.top').classList.add('naming'); if (!still) mv(f, [{transform:'scale(.96)'}, {transform:'none'}]); fadeIn(f, 160); i.focus(); i.select(); }
+function nameDone(keep){
+  if ($('#pform').hidden || !P) return; const n = $('#pname').value.trim(), changed = keep && n && n !== P.name; if (changed) { P.name = n; saveNow(); }
+  nameShown(); $('#pname').blur(); if (changed) toast(`Saved as ${n}`);
+}
+$('#pshow').onclick = rename; $('#pform').onsubmit = ev => { ev.preventDefault(); nameDone(true); $('#pshow').focus({preventScroll:true}); };
+$('#pcancel').onpointerdown = ev => ev.preventDefault(); $('#pcancel').onclick = () => nameDone(false);
+$('#pname').addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.stopPropagation(); nameDone(false); } });
+$('#pname').addEventListener('blur', ev => { if (!$('#pform').contains(ev.relatedTarget)) nameDone(true); });
 $('#nFit').onclick = () => glideTo('all'); $('#nAdd').onclick = addSlideEnd; $('#nDel').onclick = () => { const s = curSlide(); removeSlide(s); toast(`Slide ${s + 1} deleted. Its content stayed on the canvas.`); };
 document.addEventListener('keydown', ev => {
   if (!P || $('#editor').hidden) return;
@@ -1920,6 +2030,6 @@ stage.addEventListener('dragover', ev => ev.preventDefault());
 stage.addEventListener('drop', async ev => { ev.preventDefault(); const fs = [...ev.dataTransfer.files].filter(f => f.type.startsWith('image/')); if (!fs.length) return; const dt = new DataTransfer(); fs.forEach(f => dt.items.add(f)); $('#file').files = dt.files; $('#file').dispatchEvent(new Event('change')); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.host)) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 
-window.__k = {get P(){ return P; }, openProject, newProject, applyTemplate2, TEMPLATES, renderSlides, applyLayout, addText, select};
+window.__k = {get P(){ return P; }, openProject, newProject, applyTemplate2, TEMPLATES, renderSlides, applyLayout, addText, select, stripOf, get mine(){ return mine; }};
 showHome(); onShare();
 }

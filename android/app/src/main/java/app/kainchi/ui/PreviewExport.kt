@@ -104,7 +104,7 @@ fun PreviewScreen(p: Project, exporter: Exporter, onClose: () -> Unit, onExport:
             if (p.format == "story") StoryMock(f) else PostMock(p, f)
             Row(Modifier.padding(top = 18.dp).wrapContentWidth(unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuietButton(onClose) { Text("Back to editing") }
-                Button(onExport) { Text("Export") }
+                Button(onExport) { Text(if (p.own) "Save template" else "Export") }
             }
         }
     }

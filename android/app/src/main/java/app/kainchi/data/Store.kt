@@ -1,5 +1,10 @@
 package app.kainchi.data
 
+import app.kainchi.render.Samples
+import app.kainchi.render.Render
+import app.kainchi.render.Ph
+import app.kainchi.render.Images
+import app.kainchi.model.photo
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,7 +23,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class ProjectMeta(val id: String, val name: String, val n: Int, val format: String, val updated: Long, val thumb: File?)
+class ProjectMeta(val id: String, val name: String, val n: Int, val format: String, val updated: Long, val thumb: File?, val own: Boolean = false)
 
 class Imported(val id: String, val w: Int, val h: Int)
 
@@ -36,7 +41,7 @@ class Store(private val ctx: Context) {
             val f = File(d, "project.json"); if (!f.exists()) return@mapNotNull null
             try {
                 val p = json.decodeFromString(Project.serializer(), f.readText())
-                ProjectMeta(p.id, p.name, p.n, p.format, p.updated, File(d, "thumb.jpg").takeIf { it.exists() })
+                ProjectMeta(p.id, p.name, p.n, p.format, p.updated, File(d, "thumb.jpg").takeIf { it.exists() }, p.own)
             } catch (e: Exception) { null }
         }.sortedByDescending { it.updated }
     }
@@ -56,6 +61,43 @@ class Store(private val ctx: Context) {
             val old = System.currentTimeMillis() - 10 * 60_000
             File(d, "assets").listFiles()?.forEach { if (it.name !in keepAssets && it.lastModified() < old) it.delete() }
         }
+    }
+
+    /** Draws a project that may not be open, with sample photos in its empty frames. */
+    suspend fun draw(p: Project, size: Int): Bitmap = withContext(Dispatchers.Default) {
+        val pics = p.usedAssets.mapNotNull { id -> assetFile(p, id)?.let { decode(it, ImageCache.PREVIEW) }?.let { id to it } }.toMap()
+        Render.renderBitmap(p, Images { pics[it] }, minOf(size / p.H, 8000f / p.TW), ph = Ph.SAMPLE)
+    }
+
+    private fun copyAssets(from: Project, to: Project, ids: Set<String>) {
+        val d = File(dir(to.id), "assets").apply { mkdirs() }
+        for (id in ids) assetFile(from, id)?.takeIf { it.exists() }?.let { val f = File(d, it.name); if (it != f) it.copyTo(f, overwrite = true) }
+    }
+
+    /** Saves [p] as a template named [name]. A post is copied and stays as it was. [keep] holds the photos every new post should have. */
+    suspend fun saveTemplate(p: Project, name: String, keep: Set<String>) {
+        val q = if (p.own) p else json.decodeFromString(Project.serializer(), json.encodeToString(Project.serializer(), p)).apply { id = uid(); own = true; created = System.currentTimeMillis() }
+        q.name = name; q.updated = System.currentTimeMillis(); q.tray.clear()
+        q.els.forEach { if (it.t == "img") it.keep = if (it.src != null) it.photo in keep else null }
+        val used = q.usedAssets; q.assets.keys.retainAll(used)
+        withContext(Dispatchers.IO) { if (q !== p) copyAssets(p, q, used) }
+        save(q.id, json.encodeToString(Project.serializer(), q), draw(q, 480), q.assets.values.toSet())
+    }
+
+    /** Puts template [t] into [p]: the design and the pictures that stay. Other photos become empty frames. */
+    suspend fun fill(p: Project, t: Project) {
+        val q = json.decodeFromString(Project.serializer(), json.encodeToString(Project.serializer(), t)); var i = 0
+        for (e in q.els) {
+            if (e.t == "img" && e.src != null && e.keep != true) {
+                app.kainchi.editor.restorePhoto(e); e.src = null; e.cz = 1f; e.cx = 0f; e.cy = 0f
+                if (e.demo == null) e.demo = Samples.NAMES[i++ % Samples.NAMES.size]
+            }
+            e.keep = null
+        }
+        val used = q.usedAssets
+        withContext(Dispatchers.IO) { copyAssets(t, p, used) }
+        p.assets += q.assets.filterKeys { it in used }
+        p.format = q.format; p.n = q.n; p.bg = q.bg; p.els = q.els; p.tpl = q.tpl
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) { dir(id).deleteRecursively() }
