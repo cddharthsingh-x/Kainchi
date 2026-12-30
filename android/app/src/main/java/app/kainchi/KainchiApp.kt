@@ -7,5 +7,6 @@ class KainchiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Fonts.init(assets)
+        app.kainchi.render.Samples.init(assets)
     }
 }

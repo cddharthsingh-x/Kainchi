@@ -3,7 +3,10 @@ package app.kainchi
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
+import androidx.activity.SystemBarStyle
+import app.kainchi.ui.lively
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -57,12 +60,12 @@ class ShareActivity : ComponentActivity() {
     private val vm: ShareVM by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT); enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
         val uris = sharedPhotos(intent)
         if (uris.isEmpty()) { finish(); return }
         vm.add(uris)
-        val dynamic = getSharedPreferences("kainchi", Context.MODE_PRIVATE).getBoolean("dynamic", true)
+        val dynamic = getSharedPreferences("kainchi", Context.MODE_PRIVATE).getBoolean("dynamic", false)
         setContent {
             KainchiTheme(dynamic) {
                 val photos by vm.bucket.photos.collectAsState()
@@ -75,7 +78,7 @@ class ShareActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().pointerInput(result != null) {
                     awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (result != null && e.changes.any { it.pressed && !it.previousPressed && !it.isConsumed }) finish() } }
                 }) {
-                    AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), enter = slideInVertically { it / 2 } + fadeIn()) {
+                    AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), enter = slideInVertically(lively()) { it / 2 } + fadeIn()) {
                         Box(Modifier.pointerInput(Unit) {
                             // touching the card keeps it open; touches it does not use must not count as a tap outside
                             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); touched = true; e.changes.forEach { it.consume() } } }
@@ -89,6 +92,7 @@ class ShareActivity : ComponentActivity() {
     }
 
     private fun openApp() {
+        openBucket = true
         packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
         finish()
     }

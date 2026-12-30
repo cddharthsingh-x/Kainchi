@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#141218",
-  "theme_color": "#141218",
+  "background_color": "#fcf4f3",
+  "theme_color": "#fcf4f3",
   "share_target": {
     "action": "./share",
     "method": "POST",

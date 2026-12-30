@@ -15,6 +15,9 @@ object Fonts {
 
     /** family -> available faces as (weight, italic) */
     private val faces: Map<String, List<Pair<Int, Boolean>>> = mapOf(
+        "Bodoni Moda" to listOf(400 to false, 700 to false, 400 to true, 700 to true),
+        "Figtree" to listOf(400 to false, 500 to false, 600 to false, 700 to false),
+        "Nothing You Could Do" to listOf(400 to false),
         "Inter" to listOf(400 to false, 700 to false, 400 to true, 700 to true),
         "Anton" to listOf(400 to false),
         "Bebas Neue" to listOf(400 to false),
@@ -29,7 +32,6 @@ object Fonts {
         "Courier Prime" to listOf(400 to false, 700 to false, 400 to true),
         "Sora" to listOf(400 to false, 600 to false),
         "Unbounded" to listOf(400 to false, 700 to false, 800 to false),
-        "Plus Jakarta Sans" to listOf(400 to false, 500 to false, 600 to false, 700 to false, 800 to false),
     )
 
     fun init(a: AssetManager) { assets = a }

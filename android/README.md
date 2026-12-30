@@ -1,16 +1,16 @@
 # Kainchi for Android
 
-A native Android version of Kainchi, written in Kotlin with Jetpack Compose and Material 3 Expressive. It targets Android 17 (API 37) and runs on Android 10 and newer.
+A native Android version of Kainchi, written in Kotlin with Jetpack Compose and Material 3. It targets Android 17 (API 37) and runs on Android 10 and newer.
 
-It has the same features as the web app: one long canvas cut into seamless slides, 24 templates that continue onto new slides, 18 collage layouts, photo filters and fine-tune sliders, photo shapes, 20 photo frames, person cutouts, torn transitions and single tears, a photo tray with drag and drop, 14 fonts with highlight, outline, glow and offset styles, emoji stickers and doodles, solid, gradient, aurora and photo backgrounds with textures, undo and redo, an Instagram-style preview, and export as JPG or PNG slides, a .zip, or one panorama. Share sends every slide to Instagram in order.
+It has the same features as the web app: one long canvas cut into seamless slides, 33 templates that continue onto new slides, 18 collage layouts, photo filters and fine-tune sliders, photo shapes, 25 photo frames, person cutouts, torn transitions and single tears, a photo tray with drag and drop, 17 fonts with highlight, outline, glow and offset styles, emoji stickers and doodles, solid, gradient, aurora and photo backgrounds with textures, undo and redo, an Instagram-style preview, and export as JPG or PNG slides, a .zip, or one panorama. Share sends every slide to Instagram in order.
 
 What's different on Android:
 
-- Material 3 Expressive design with your wallpaper colors (Material You). You can switch back to Kainchi's coral colors from the ⋮ menu on the home screen.
+- The same look and motion as the web app: pearl paper, pomegranate accents, Bodoni Moda for titles and Figtree for the rest. It is a light design in both phone modes. You can let the wallpaper tint the accents from the menu. Turning off animations on the phone turns them off here too.
 - Photos come from the system photo picker, so the app needs no storage permission.
 - Saved slides go to Pictures/Kainchi and zips to Download/Kainchi.
 - Share photos to Kainchi from Google Photos or any gallery. A small card says they are in your bucket and closes, so you can keep browsing. The bucket waits on the home screen and in the Photos panel until you make a post.
-- On tablets, foldables and desktop windows the tools sit in a side rail and the panel stays open on the right.
+- On tablets, foldables and desktop windows the tools float on the left and the panel stays open on the right.
 - Projects are saved in the app's private storage on your phone.
 
 ## Build
@@ -24,6 +24,6 @@ cd android
 
 The APK is written to `app/build/outputs/apk/release/`. Release builds are signed with the key named in `keystore.properties` (not in git) if it exists, and with the debug key otherwise. GitHub Actions builds the APK on every change under `android/` and attaches it to the run.
 
-Fonts in `app/src/main/assets/fonts` are from Google Fonts and are licensed under the SIL Open Font License, except Permanent Marker, which is under the Apache License 2.0.
+Fonts in `app/src/main/assets/fonts` are from Google Fonts and are licensed under the SIL Open Font License, except Permanent Marker, which is under the Apache License 2.0. The sample trip photos on the home screen and in the templates are credited in [samples/CREDITS.md](../samples/CREDITS.md).
 
 Person cutouts run on the phone with LiteRT. The model ships in the APK and comes from `../cutout/model`, which the web app uses too. `./gradlew :app:connectedDebugAndroidTest` checks it on a device or emulator.

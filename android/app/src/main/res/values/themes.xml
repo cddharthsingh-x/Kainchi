@@ -9,6 +9,6 @@
         <item name="android:backgroundDimEnabled">true</item>
         <item name="android:backgroundDimAmount">0.3</item>
     </style>
-    <color name="splash_bg">#FFF8F6</color>
-    <color name="ic_bg">#FF5A4E</color>
+    <color name="splash_bg">#FCF4F3</color>
+    <color name="ic_bg">#8E1230</color>
 </resources>

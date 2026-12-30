@@ -7,34 +7,41 @@ import kotlin.math.min
  * Ready-made photo frames. Each is a set of photo properties; the ones with a `frame` kind also draw
  * something around or over the photo. Keep in sync with FRAMES in the web app.
  */
-class FrameStyle(val key: String, val label: String, val apply: El.() -> Unit)
+class FrameStyle(val key: String, val label: String, val group: String, val apply: El.() -> Unit)
 
 val FRAMES = listOf(
-    FrameStyle("plain", "Plain") {},
-    FrameStyle("line", "Thin line") { bw = 10f },
-    FrameStyle("polaroid", "Instant") { frame = "polaroid"; shadow = true },
-    FrameStyle("torn", "Torn") { edge = "torn"; ea = 30f; shadow = true },
-    FrameStyle("ripmat", "Torn paper") { frame = "ripmat"; shadow = true },
-    FrameStyle("tornlr", "Torn sides") { edge = "torn"; ea = 34f; es = "lr" },
-    FrameStyle("deckle", "Old print") { edge = "deckle"; ea = 20f; shadow = true },
-    FrameStyle("taped", "Taped") { frame = "taped"; shadow = true },
-    FrameStyle("stamp", "Stamp") { frame = "stamp"; shadow = true },
-    FrameStyle("mat", "Gallery") { frame = "mat"; shadow = true },
-    FrameStyle("film", "Film") { frame = "film"; shadow = true },
-    FrameStyle("corners", "Album") { frame = "corners"; shadow = true },
-    FrameStyle("ink", "Ink") { frame = "ink" },
-    FrameStyle("sketch", "Pen line") { frame = "sketch" },
-    FrameStyle("double", "Double line") { frame = "double" },
-    FrameStyle("finder", "Viewfinder") { frame = "finder" },
-    FrameStyle("notebook", "Notebook") { frame = "notebook"; shadow = true },
-    FrameStyle("check", "Checkers") { frame = "check"; shadow = true },
-    FrameStyle("round", "Rounded") { rad = 70f },
-    FrameStyle("arch", "Arch") { mask = "arch"; bw = 14f },
+    FrameStyle("plain", "Plain", "Fine") {},
+    FrameStyle("hair", "Hairline", "Fine") { frame = "hair" },
+    FrameStyle("mat", "Mat", "Fine") { frame = "mat"; shadow = true },
+    FrameStyle("gilt", "Gilt", "Fine") { frame = "gilt"; shadow = true },
+    FrameStyle("arch", "Arch", "Fine") { mask = "arch" },
+    FrameStyle("line", "Border", "Fine") { bw = 10f },
+    FrameStyle("double", "Double line", "Fine") { frame = "double" },
+    FrameStyle("round", "Rounded", "Fine") { rad = 70f },
+    FrameStyle("polaroid", "Instant", "Paper") { frame = "polaroid"; shadow = true },
+    FrameStyle("print", "Deckle", "Paper") { frame = "print"; shadow = true },
+    FrameStyle("taped", "Taped", "Paper") { frame = "taped"; shadow = true },
+    FrameStyle("stamp", "Stamp", "Paper") { frame = "stamp"; shadow = true },
+    FrameStyle("ripmat", "Torn paper", "Paper") { frame = "ripmat"; shadow = true },
+    FrameStyle("torn", "Torn", "Paper") { edge = "torn"; ea = 30f; shadow = true },
+    FrameStyle("tornlr", "Torn sides", "Paper") { edge = "torn"; ea = 34f; es = "lr" },
+    FrameStyle("deckle", "Old print", "Paper") { edge = "deckle"; ea = 20f; shadow = true },
+    FrameStyle("corners", "Album", "Paper") { frame = "corners"; shadow = true },
+    FrameStyle("notebook", "Notebook", "Paper") { frame = "notebook"; shadow = true },
+    FrameStyle("film", "Film strip", "Film") { frame = "film"; shadow = true },
+    FrameStyle("contact", "Negative", "Film") { frame = "contact"; shadow = true },
+    FrameStyle("mount", "Slide mount", "Film") { frame = "mount"; shadow = true },
+    FrameStyle("finder", "Viewfinder", "Film") { frame = "finder" },
+    FrameStyle("ink", "Ink", "Drawn") { frame = "ink" },
+    FrameStyle("sketch", "Pen line", "Drawn") { frame = "sketch" },
+    FrameStyle("check", "Checkers", "Drawn") { frame = "check"; shadow = true },
 )
+val FGROUPS = listOf("Fine", "Paper", "Film", "Drawn")
 
 val FRAME_COLOR = mapOf(
-    "polaroid" to "#ffffff", "ripmat" to "#ffffff", "taped" to "#ffffff", "stamp" to "#ffffff", "mat" to "#f4ecdf",
-    "film" to "#161616", "corners" to "#efe4d2", "ink" to "#111111", "sketch" to "#111111", "double" to "#ffffff",
+    "hair" to "#fffcf5", "gilt" to "#d3b277", "print" to "#fdfaf3", "contact" to "#120f0f", "mount" to "#f1ece2",
+    "polaroid" to "#fdfcf8", "ripmat" to "#fdfaf3", "taped" to "#ffffff", "stamp" to "#fdfaf3", "mat" to "#fbf8f3",
+    "film" to "#120f0f", "corners" to "#efe4d2", "ink" to "#111111", "sketch" to "#111111", "double" to "#ffffff",
     "finder" to "#ffffff", "notebook" to "#fffdf6", "check" to "#ff5a4e",
 )
 
@@ -52,6 +59,10 @@ fun El.frameBox(): FrameBox {
     fun all(k: Float) = side(m * k, m * k, m * k, m * k)
     return when (frame) {
         "polaroid" -> side(w * .055f, w * .055f, w * .055f, w * .25f)
+        "gilt" -> all(.77f)
+        "print" -> all(.92f)
+        "contact" -> side(m * .67f, m * .67f, m * .67f, m * 2.5f)
+        "mount" -> side(m * 2.2f, m * 2.8f, m * 2.2f, m * 2.8f)
         "ripmat", "check" -> all(1.5f)
         "mat" -> all(1.7f)
         "stamp" -> all(1.3f)

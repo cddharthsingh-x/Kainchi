@@ -99,7 +99,12 @@ data class El(
     var ft: Float = 1f,
     /** Set when [src] is a person cut out of a photo. */
     var cut: Cut? = null,
-)
+    /** The sample photo an empty frame shows until it gets a real one. */
+    var demo: String? = null,
+) {
+    /** Place in the pile while a template is being built; -1 otherwise. */
+    @kotlinx.serialization.Transient var z: Int = -1
+}
 
 /** What a cutout remembers about its photo, so the background can come back. [lx], [ly] is the person's place from the middle of the frame; [cw] their width then. */
 @Serializable
@@ -147,7 +152,7 @@ data class Snap(val format: String, val n: Int, val bg: Bg, val els: List<El>, v
 
 fun newProject(format: String): Project {
     val f = FORMATS.getValue(format)
-    return Project(name = "Untitled " + f.label.lowercase(), format = format, n = f.n)
+    return Project(name = "Untitled", format = format, n = f.n)
 }
 
 fun El.copyDeep(): El = json.decodeFromString(El.serializer(), json.encodeToString(El.serializer(), this))

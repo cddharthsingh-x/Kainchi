@@ -31,7 +31,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** How to draw photo frames that have no photo yet. */
-enum class Ph { NONE, PLACEHOLDER, SAMPLE }
+enum class Ph { NONE, PLACEHOLDER, SOFT, SAMPLE }
 
 fun interface Images { fun get(id: String): Bitmap? }
 
@@ -352,7 +352,6 @@ object Render {
     }
 
     /* ---------------- Photos ---------------- */
-    private val SG = listOf("#ffd6a5" to "#ff7d5a", "#bdf5e2" to "#3fa58b", "#ffd6e8" to "#ff6fae", "#cfe3ff" to "#4e7cf6", "#fff1b8" to "#ffb547", "#e6d8ff" to "#8e6cff")
 
     private fun drawImg(c: Canvas, e: El, ph: Ph, images: Images) {
         if (e.cut != null) return drawCut(c, e, images)
@@ -368,13 +367,13 @@ object Render {
             c.drawPath(edgeRect("torn", w, h, e.ea * .5f, es + 11, e.es), Paint(anti).apply { color = parseColor("#f7f4ee"); if (e.shadow) setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         } else if (e.shadow) {
             val m = max(w, h)
-            c.drawPath(if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
+            c.drawPath(if (ed) edgeRect(e.edge, w, h, e.ea, es, e.es) else path(e.mask, w, h, e.rad, 5), Paint(anti).apply { color = if (e.src == null) parseColor("#d4d5d1") else 0xff000000.toInt(); setShadowLayer(blurRadius(m * .04f), 0f, m * .02f, withAlpha(0, .35f)) })
         }
         c.save(); c.translate(fb.x, fb.y)
         val pth = when {
             ed -> edgeRect(e.edge, w, h, e.ea, es, e.es)
             e.frame == "ink" -> edgeRect("deckle", w, h, e.frameM * .3f, es + 3, "tblr")
-            else -> path(if (fr) "rect" else e.mask, w, h, if (fr) 0f else e.rad, 5)
+            else -> path(if (fr) "rect" else e.mask, w, h, if (!fr) e.rad else if (e.frame == "mount") e.frameM * .34f else 0f, 5)
         }
         c.save(); c.clipPath(pth)
         val src = e.src?.let { images.get(it) }
@@ -394,21 +393,29 @@ object Render {
                 c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = g })
             }
         } else if (ph == Ph.SAMPLE) {
-            val key = ((e.x.toInt()).toString() + (e.y.toInt()).toString()).sumOf { it.code } % SG.size
-            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor(SG[key].first), parseColor(SG[key].second), Shader.TileMode.CLAMP) })
-            c.drawCircle(w * .2f, -h * .15f, min(w, h) * .14f, Paint(anti).apply { color = withAlpha(-1, .35f) })
-            val m = Path().apply { moveTo(-w / 2, h / 2); lineTo(-w * .1f, -h * .05f); lineTo(w * .15f, h * .2f); lineTo(w * .3f, h * .05f); lineTo(w / 2, h / 2); close() }
-            c.drawPath(m, Paint(anti).apply { color = withAlpha(0, .18f) })
-        } else if (ph == Ph.PLACEHOLDER) {
-            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { shader = LinearGradient(-w / 2, -h / 2, w / 2, h / 2, parseColor("#d8d2df"), parseColor("#bdb5c6"), Shader.TileMode.CLAMP) })
-            val s = min(w, h) * .14f
-            val p = Paint(anti).apply { color = withAlpha(-1, .85f); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .12f); strokeCap = Paint.Cap.ROUND }
-            c.drawLine(-s / 2, 0f, s / 2, 0f, p); c.drawLine(0f, -s / 2, 0f, s / 2, p)
-        }
+            if (!drawSample(c, e, w, h, 1f)) c.drawColor(parseColor("#b9bbb6"))
+        } else if (ph != Ph.NONE) {
+            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { color = parseColor("#ecd6d5") })
+            val had = e.demo != null && drawSample(c, e, w, h, .5f)
+            if (ph == Ph.PLACEHOLDER) {
+                val s = min(w, h) * .12f
+                if (had) c.drawCircle(0f, 0f, s, Paint(anti).apply { color = withAlpha(0xfcf4f3, .92f) })
+                val p = Paint(anti).apply { color = parseColor("#8e1230"); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .07f); strokeCap = Paint.Cap.ROUND }
+                c.drawLine(-s / 2, 0f, s / 2, 0f, p); c.drawLine(0f, -s / 2, 0f, s / 2, p)
+            }
+        } else if (fr) c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { color = parseColor("#ece3e0") })
         c.restore()
         if (e.bw > 0 && !fr) c.drawPath(pth, Paint(anti).apply { style = Paint.Style.STROKE; strokeWidth = e.bw; color = parseColor(e.bc) })
         c.restore()
         if (fr) drawFrameFront(c, e)
+    }
+
+    private fun drawSample(c: Canvas, e: El, w: Float, h: Float, a: Float): Boolean {
+        val n = Samples.nameFor(e); val b = Samples.small(n) ?: return false; val (fx, fy) = Samples.focus(n)
+        val s = max(w / b.width, h / b.height); val dw = b.width * s; val dh = b.height * s; val x = -w / 2 - (dw - w) * fx; val y = -h / 2 - (dh - h) * fy
+        c.save(); if (e.flip) c.scale(-1f, 1f)
+        c.drawBitmap(b, null, RectF(x, y, x + dw, y + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { alpha = (a * 255).roundToInt(); colorFilter = colorFilter(filterOf(e)) })
+        c.restore(); return true
     }
 
     /* ---------------- Photo frames (same maths as the web app) ---------------- */
@@ -418,7 +425,7 @@ object Render {
 
     private fun drawFrameBack(c: Canvas, e: El) {
         val w = e.w; val h = e.h; val m = e.frameM; val s = if (e.seed <= 1) 5 else e.seed; val k = e.frame
-        if (k == "finder" || k == "double" || k == "sketch") return
+        if (k == "finder" || k == "double" || k == "sketch" || k == "hair") return
         val col = parseColor(e.fc ?: FRAME_COLOR[k])
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (k == "check") -1 else col
@@ -426,13 +433,26 @@ object Render {
         }
         c.drawPath(when (k) {
             "ripmat" -> edgeRect("torn", w, h, m * .8f, s, "tblr")
+            "print" -> edgeRect("deckle", w, h, m * .32f, s, "tblr")
             "stamp" -> edgeRect("perf", w, h, m * .42f, s, "tblr")
             "ink" -> edgeRect("brush", w, h, m * .7f, s, "tblr")
-            else -> path("rect", w, h, if (k == "film") m * .3f else if (k == "notebook") m * .4f else w * .01f)
+            else -> path("rect", w, h, if (k == "film") m * .3f else if (k == "mount") m * .85f else if (k == "notebook") m * .4f else w * .01f)
         }, p)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         when (k) {
             "mat" -> { val b = e.frameBox(); val o = m * .4f; c.drawRect(-b.w / 2 - o, -b.h / 2 - o, b.w / 2 + o, b.h / 2 + o, line(withAlpha(0, .28f), m * .07f, Paint.Join.MITER)) }
+            // a gilded moulding: a light rim, then a darker channel next to the photo
+            "gilt" -> for ((o, l, a) in listOf(Triple(.085f, .17f, withAlpha(0xfff0cd, .72f)), Triple(.37f, .4f, withAlpha(0x6e4a14, .42f))))
+                c.drawRect(-w / 2 + m * o, -h / 2 + m * o, w / 2 - m * o, h / 2 - m * o, line(a, m * l, Paint.Join.MITER))
+            "mount" -> {
+                val b = e.frameBox(); val o = m * .07f; val ring = Path(); rr(ring, -b.w / 2 - o, -b.h / 2 - o, b.w + o * 2, b.h + o * 2, m * .34f)
+                c.drawPath(ring, line(withAlpha(0x463214, .28f), m * .14f))
+            }
+            "contact" -> {
+                fill.color = parseColor("#f0a24e"); fill.textSize = m * 1.1f; fill.typeface = Fonts.typeface("Figtree", 500, false)
+                val fm = fill.fontMetrics; val y = h / 2 - m * 1.2f - (fm.ascent + fm.descent) / 2
+                c.drawText("24A", -w / 2 + m, y, fill); if (w > m * 11) c.drawText("KAINCHI 400", -w / 2 + m * 4.2f, y, fill)
+            }
             "film" -> {
                 val wide = w >= h; val len = if (wide) w else h; val n = max(2, (len / (m * 1.7f)).toInt()); val st = len / n; val holes = Path()
                 for (i in 0 until n) for (sd in intArrayOf(-1, 1)) {
@@ -461,6 +481,7 @@ object Render {
         val w = e.w; val h = e.h; val m = e.frameM; val b = e.frameBox(); val col = parseColor(e.fc ?: FRAME_COLOR[e.frame])
         val fill = Paint(Paint.ANTI_ALIAS_FLAG); val ends = intArrayOf(-1, 1)
         when (e.frame) {
+            "hair" -> c.drawRect(-w / 2 + m * .75f, -h / 2 + m * .75f, w / 2 - m * .75f, h / 2 - m * .75f, line(withAlpha(col, .9f), m * .09f, Paint.Join.MITER))
             "double" -> for ((o, l) in listOf(.8f to .24f, 1.3f to .09f)) c.drawRect(-w / 2 + m * o, -h / 2 + m * o, w / 2 - m * o, h / 2 - m * o, line(col, m * l, Paint.Join.MITER))
             "finder" -> {
                 val x = w / 2 - m; val y = h / 2 - m; val l = m * 2.4f; val p = Path()

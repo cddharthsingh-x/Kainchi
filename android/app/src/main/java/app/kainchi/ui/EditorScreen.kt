@@ -1,126 +1,67 @@
 package app.kainchi.ui
 
-import androidx.compose.foundation.layout.offset
-
-import androidx.compose.ui.graphics.asImageBitmap
-
-import androidx.compose.foundation.Image
-
-import androidx.compose.ui.layout.positionInRoot
-
-import androidx.compose.ui.layout.onGloballyPositioned
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material.icons.rounded.AddToPhotos
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentCut
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FlipToBack
-import androidx.compose.material.icons.rounded.FlipToFront
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Panorama
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.FloatingActionButtonMenuItem
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.FilterFrames
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.SpaceDashboard
-import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material.icons.rounded.Crop
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -128,50 +69,75 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kainchi.editor.Editor
 import app.kainchi.editor.Sheet
+import app.kainchi.model.El
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-/** Design tools in the phone's bottom dock. Adding things lives behind the + button. */
+/** What the dock offers. A tool with several tabs keeps related things one tap apart. Same groups as TOOLS in app.js. */
+class Tool(val label: String, val icon: ImageVector, vararg val tabs: Pair<String, String>)
 val TOOLS = listOf(
-    Triple("tpl", "Templates", Icons.Rounded.Dashboard), Triple("layout", "Layouts", Icons.Rounded.SpaceDashboard),
-    Triple("trans", "Edges", Icons.Rounded.ContentCut), Triple("bg", "Colors", Icons.Rounded.Palette), Triple("canvas", "Size", Icons.Rounded.AspectRatio),
+    Tool("Photos", Ic.photo, "photo" to "Photos"),
+    Tool("Frames", Ic.frame, "frame" to "Frames"),
+    Tool("Layout", Ic.layout, "tpl" to "Templates", "layout" to "Grids", "canvas" to "Size"),
+    Tool("Text", Ic.text, "text" to "Text"),
+    Tool("Stickers", Ic.sticker, "sticker" to "Stickers"),
+    Tool("Edges", Ic.trans, "trans" to "Edges"),
+    Tool("Backdrop", Ic.bg, "bg" to "Backdrop"),
 )
-val ADD_TOOLS = listOf(
-    Triple("photo", "Photos", Icons.Rounded.PhotoLibrary), Triple("frame", "Frames", Icons.Rounded.FilterFrames), Triple("text", "Text", Icons.Rounded.TextFields), Triple("sticker", "Stickers", Icons.Rounded.EmojiEmotions),
-)
-/** Everything, for the side rail on big screens. */
-val RAIL_TOOLS = ADD_TOOLS + TOOLS
+private fun toolOf(tab: String?) = TOOLS.find { t -> t.tabs.any { it.first == tab } }
 
 class ConfirmReq(val title: String, val body: String, val yes: String, val action: () -> Unit)
+
+/** Slides in from [from] as the editor opens. */
+@Composable
+private fun Modifier.slideIn(from: Dp): Modifier {
+    val a = remember { Animatable(0f) }; LaunchedEffect(Unit) { delay(90); a.animateTo(1f, lively()) }
+    return graphicsLayer { translationY = (1 - a.value) * from.toPx(); alpha = (a.value * 1.5f).coerceIn(0f, 1f) }
+}
 
 @Composable
 fun EditorScreen(
     ed: Editor, onHome: () -> Unit, onPick: (String?) -> Unit, onPreview: () -> Unit, onExport: () -> Unit,
     confirm: ConfirmReq?, onConfirmDone: () -> Unit,
 ) {
-    val sel = ed.selEl()
-    var addOpen by remember { mutableStateOf(false) }
+    val sel = ed.selEl(); val cs = MaterialTheme.colorScheme
     BackHandler {
         when {
             ed.cropMode -> ed.setCrop(false)
-            sel != null -> ed.select(null)
+            sel != null -> { val f = ed.framing; ed.select(null); if (f) ed.tab = null }
             ed.tab != null -> ed.tab = null
             else -> onHome()
         }
     }
     ed.onCanvasWork = { if (ed.sheet != Sheet.MIN && (ed.tab != null || ed.selEl() != null)) ed.sheet = Sheet.MIN }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+    Surface(color = cs.surface, contentColor = cs.onSurface) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
         val screenH = maxHeight
@@ -179,95 +145,65 @@ fun EditorScreen(
             EditorTopBar(ed, onHome, onPreview, onExport)
             if (wide) {
                 Row(Modifier.weight(1f)) {
-                    ToolRail(ed)
-                    Stage(ed, onPick, Modifier.weight(1f).fillMaxHeight())
-                    AnimatedVisibility(ed.tab != null || sel != null, enter = expandHorizontally(spring(dampingRatio = .85f, stiffness = 380f)) + fadeIn(),
-                        exit = shrinkHorizontally(spring(stiffness = 500f)) + fadeOut()) {
-                        Surface(Modifier.width(380.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                            Column(Modifier.padding(horizontal = 16.dp)) { PanelBody(ed, onPick, Modifier.weight(1f), compact = false) }
+                    Box(Modifier.fillMaxHeight().navigationBarsPadding().padding(start = 14.dp), contentAlignment = Alignment.Center) { ToolBar(ed, vertical = true) }
+                    Column(Modifier.weight(1f).fillMaxHeight()) { Stage(ed, onPick, Modifier.weight(1f).fillMaxWidth()); SlideRail(ed, Modifier.navigationBarsPadding()) }
+                    CompositionLocalProvider(LocalQuiet provides cs.surface) {
+                        Column(Modifier.width(396.dp).fillMaxHeight().navigationBarsPadding().padding(top = 6.dp, end = 20.dp, bottom = 20.dp).clip(RoundedCornerShape(30.dp)).background(cs.surfaceContainer).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+                            if (ed.tab == null && sel == null) Text("Pick a tool on the left, or tap anything on the canvas to change it.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
+                            else PanelBody(ed, onPick, Modifier.weight(1f))
                         }
                     }
                 }
             } else {
                 Stage(ed, onPick, Modifier.weight(1f).fillMaxWidth())
-                AnimatedVisibility(ed.tab != null || sel != null,
-                    enter = expandVertically(spring(dampingRatio = .82f, stiffness = 420f), expandFrom = Alignment.Top) + fadeIn(tween(180)),
-                    exit = shrinkVertically(spring(stiffness = 600f), shrinkTowards = Alignment.Top) + fadeOut(tween(120))) {
-                    BottomPanel(ed, onPick, screenH)
-                }
-                Dock(ed, addOpen) { addOpen = it }
+                SlideRail(ed, Modifier.slideIn(30.dp))
+                Dock(ed, onPick, screenH)
             }
         }
-        if (!wide) AddMenu(ed, onPick, addOpen) { addOpen = false }
         DragGhost(ed)
     }
     }
-    confirm?.let { c ->
-        AlertDialog(onDismissRequest = onConfirmDone, title = { Text(c.title) }, text = { Text(c.body) },
-            confirmButton = { Button({ onConfirmDone(); c.action() }) { Text(c.yes) } },
-            dismissButton = { TextButton(onConfirmDone) { Text("Cancel") } })
-    }
+    confirm?.let { c -> AskSheet(c.title, c.body, c.yes, "Cancel", onConfirmDone, c.action) }
 }
 
 @Composable
 private fun EditorTopBar(ed: Editor, onHome: () -> Unit, onPreview: () -> Unit, onExport: () -> Unit) {
     ed.tick
-    Row(Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onHome) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to projects") }
-        Column(Modifier.weight(1f)) {
-            var name by remember(ed.p.id) { mutableStateOf(ed.p.name) }
-            BasicTextField(name, { name = it.take(40); ed.p.name = name; ed.save() }, singleLine = true,
-                textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.semantics { contentDescription = "Project name" })
-            val p = ed.p
-            Text("${p.fmt.label} · ${p.n} ${if (p.n > 1) "slides" else "slide"} · ${p.fmt.w}×${p.fmt.h}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-        val tight = Modifier.size(40.dp)
-        val ic = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface,
-            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .32f))
-        IconButton(ed::undo, tight, enabled = ed.canUndo, colors = ic) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-        IconButton(ed::redo, tight, enabled = ed.canRedo, colors = ic) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-        IconButton(onPreview, tight, colors = ic) { Icon(Icons.Rounded.Visibility, "Preview") }
-        Spacer(Modifier.width(6.dp))
-        Button(onExport, Modifier.padding(end = 8.dp)) { Text("Export") }
+    Row(Modifier.fillMaxWidth().slideIn((-30).dp).statusBarsPadding().padding(start = 6.dp, end = 14.dp, top = 6.dp).height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(Ic.back, "Back to projects", onClick = onHome)
+        var name by remember(ed.p.id) { mutableStateOf(ed.p.name) }
+        BasicTextField(name, { name = it.take(40); ed.p.name = name; ed.save() }, singleLine = true,
+            textStyle = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { contentDescription = "Project name" })
+        RoundButton(Ic.undo, "Undo", enabled = ed.canUndo, onClick = ed::undo)
+        AnimatedVisibility(ed.canRedo, enter = expandHorizontally(lively()) + fadeIn(), exit = shrinkHorizontally() + fadeOut()) { RoundButton(Ic.redo, "Redo", onClick = ed::redo) }
+        RoundButton(Ic.eye, "Preview", onClick = onPreview)
+        Button(onExport, Modifier.padding(start = 4.dp).height(44.dp)) { Text("Export") }
     }
 }
 
 @Composable
 private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(28.dp))) {
+    val rise = slideInVertically(lively()) { it / 2 } + fadeIn(tween(160)); val fall = slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(100))
+    Box(modifier.clipToBounds()) {
         CanvasView(ed, Modifier.fillMaxSize())
         ed.tick
-        // slide navigation, as an expressive floating toolbar
-        HorizontalFloatingToolbar(expanded = true, modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors()) {
-            IconButton({ ed.fitView(maxOf(0, ed.curSlide() - 1)) }) { Icon(Icons.Rounded.ChevronLeft, "Previous slide") }
-            Text("${ed.curSlide() + 1} / ${ed.p.n}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.width(52.dp).align(Alignment.CenterVertically))
-            IconButton({ ed.fitView(minOf(ed.p.n - 1, ed.curSlide() + 1)) }) { Icon(Icons.Rounded.ChevronRight, "Next slide") }
-            IconButton(ed::addSlideEnd) { Icon(Icons.Rounded.Add, "Add a slide", tint = MaterialTheme.colorScheme.primary) }
-            IconButton({ val s = ed.curSlide(); ed.removeSlide(s); ed.host.toast("Slide ${s + 1} deleted. Its content stayed on the canvas.") }, enabled = ed.p.n > 1) {
-                Icon(Icons.Rounded.Remove, "Delete this slide")
-            }
-            IconButton({ ed.fitView(null, all = true) }) { Icon(Icons.Rounded.FitScreen, "Fit all slides") }
-        }
         val showStart = !ed.startClosed && ed.p.els.isEmpty() && ed.p.bg.img == null && !ed.dragging && ed.tab == null && ed.selEl() == null
-        AnimatedVisibility(showStart, Modifier.align(Alignment.Center), enter = fadeIn() + scaleIn(initialScale = .92f), exit = fadeOut() + scaleOut(targetScale = .92f)) {
+        AnimatedVisibility(showStart, Modifier.align(Alignment.Center), enter = scaleIn(lively(), .86f) + fadeIn(tween(160)), exit = scaleOut(tween(120), .94f) + fadeOut(tween(100))) {
             StartCard(onTemplate = { ed.tab = "tpl"; ed.sheet = Sheet.HALF }, onLayout = { ed.tab = "layout"; ed.sheet = Sheet.HALF }, onPhotos = { onPick(null) }, onClose = { ed.startClosed = true })
         }
         var hint by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(6000); hint = false }
         val sel = ed.selEl(); val photo = ed.adjustable(sel)
-        AnimatedVisibility(hint && !showStart && !photo, Modifier.align(Alignment.BottomCenter).padding(12.dp), exit = fadeOut()) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = .85f)) {
-                Text("Drag empty space to scroll. Pinch to zoom.", Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.inverseOnSurface)
-            }
+        AnimatedVisibility(hint && !showStart && ed.tab == null && sel == null, Modifier.align(Alignment.BottomCenter).padding(6.dp), enter = rise, exit = fadeOut()) {
+            Text("Drag empty space to scroll. Pinch to zoom.", Modifier.background(MaterialTheme.colorScheme.onSurface, Pill).padding(horizontal = 18.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.labelMedium, color = OnAnar)
         }
         // zooming and moving a photo inside its frame
-        AnimatedVisibility(photo && !ed.cropMode && !ed.dragging, Modifier.align(Alignment.BottomCenter).padding(12.dp), enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut()) {
-            FilledTonalButton({ ed.setCrop(true) }) { Icon(Icons.Rounded.Crop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Zoom and move photo") }
+        AnimatedVisibility(photo && !ed.cropMode && !ed.dragging && ed.tab != "frame", Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
+            Button({ ed.setCrop(true) }, Modifier.shadow(6.dp, Pill, ambientColor = Ink, spotColor = Ink)) { Icon(Ic.crop, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Zoom and move photo") }
         }
-        AnimatedVisibility(photo && ed.cropMode, Modifier.align(Alignment.BottomCenter).padding(12.dp), enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut()) {
+        AnimatedVisibility(photo && ed.cropMode, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
             if (sel != null) AdjustBar(ed, sel)
         }
     }
@@ -277,246 +213,194 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
 @Composable
 private fun AdjustBar(ed: Editor, e: app.kainchi.model.El) {
     ed.tick
-    Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
-        Column(Modifier.padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 6.dp)) {
-            Text("Drag to move, pinch to zoom. The frame stays put.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Slider(e.cz.coerceIn(1f, 6f), { z -> ed.edit(true) { ed.zoomPhoto(e, z) } }, Modifier.weight(1f).semantics { contentDescription = "Photo zoom" },
-                    onValueChangeFinished = ed::commit, valueRange = 1f..6f)
-                TextButton({ ed.edit { e.cz = 1f; e.cx = 0f; e.cy = 0f } }, enabled = e.cz != 1f || e.cx != 0f || e.cy != 0f) { Text("Reset") }
-                Button({ ed.setCrop(false) }) { Text("Done") }
-            }
+    Column(Modifier.padding(horizontal = 6.dp).widthIn(max = 440.dp).fillMaxWidth().shadow(12.dp, RoundedCornerShape(28.dp), ambientColor = Ink, spotColor = Ink).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+        Text("Drag to move, pinch to zoom. The frame stays put.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThinSlider(e.cz.coerceIn(1f, 6f), 1f..6f, { z -> ed.edit(true) { ed.zoomPhoto(e, z) } }, ed::commit, Modifier.weight(1f).semantics { contentDescription = "Photo zoom" })
+            QuietButton({ ed.edit { e.cz = 1f; e.cx = 0f; e.cy = 0f } }, enabled = e.cz != 1f || e.cx != 0f || e.cy != 0f) { Text("Reset") }
+            Button({ ed.setCrop(false) }) { Text("Done") }
         }
     }
 }
 
+/** On an empty canvas: three ways to begin, photos first. */
 @Composable
 private fun StartCard(onTemplate: () -> Unit, onLayout: () -> Unit, onPhotos: () -> Unit, onClose: () -> Unit) {
-    Surface(Modifier.widthIn(max = 360.dp).padding(24.dp), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 2.dp, shadowElevation = 8.dp) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("What are we making?", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                IconButton(onClose, Modifier.offset(x = 10.dp)) { Icon(Icons.Rounded.Close, "Close and start from scratch") }
-            }
-            Text("Pick a starting point. You can change everything later.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
-            StartOption(Icons.Rounded.AutoAwesome, MaterialShapes.Cookie9Sided, "Use a template", "Ready-made designs, just add photos", onTemplate)
-            StartOption(Icons.Rounded.SpaceDashboard, MaterialShapes.Clover4Leaf, "Pick a collage layout", "Frames across one or all slides", onLayout)
-            StartOption(Icons.Rounded.PhotoLibrary, MaterialShapes.Sunny, "Add photos", "Drop them in and arrange freely", onPhotos)
+    val cs = MaterialTheme.colorScheme; val shape = RoundedCornerShape(30.dp)
+    Column(Modifier.padding(24.dp).widthIn(max = 330.dp).shadow(16.dp, shape, ambientColor = Ink, spotColor = Ink).background(cs.surfaceContainer).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Start with", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            RoundButton(Ic.x, "Close and start from scratch", Modifier.offset(x = 12.dp), onClick = onClose)
         }
+        StartOption(Ic.photo, "Your photos", "Choose them, then place them", onPhotos)
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(cs.outlineVariant))
+        StartOption(Ic.tpl, "A template", "A finished design to fill", onTemplate)
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(cs.outlineVariant))
+        StartOption(Ic.layout, "A photo grid", "On one slide or across them all", onLayout)
     }
 }
 
 @Composable
-private fun StartOption(icon: ImageVector, shape: androidx.graphics.shapes.RoundedPolygon, title: String, sub: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(shape.toShape()).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(14.dp))
-            Column { Text(title, style = MaterialTheme.typography.titleSmall); Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-    }
-}
-
-/** The panel for the open tool or the selected element. Drag its handle between small, half and tall. */
-@Composable
-private fun BottomPanel(ed: Editor, onPick: (String?) -> Unit, screenH: Dp) {
-    val density = LocalDensity.current
-    val minH = 76.dp
-    fun target(s: Sheet): Dp = when (s) {
-        Sheet.MIN -> minH
-        Sheet.HALF -> minOf(screenH * .46f, screenH - 260.dp).coerceAtLeast(minH)
-        Sheet.FULL -> minOf(screenH * .80f, screenH - 200.dp).coerceAtLeast(minH)
-    }
-    var dragPx by remember { mutableFloatStateOf(Float.NaN) }
-    val animated by animateDpAsState(target(ed.sheet), label = "sheet")
-    val h = if (dragPx.isNaN()) animated else with(density) { dragPx.toDp() }.coerceIn(minH, target(Sheet.FULL))
-    val drag = rememberDraggableState { d -> dragPx = (if (dragPx.isNaN()) with(density) { animated.toPx() } else dragPx) - d }
-    Surface(
-        Modifier.fillMaxWidth().height(h), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 6.dp,
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            val dragMod = Modifier.draggable(drag, Orientation.Vertical, onDragStopped = { v ->
-                val cur = with(density) { dragPx.toDp() }; dragPx = Float.NaN
-                ed.sheet = when {
-                    cur < target(Sheet.HALF) * .6f || (v > 600 && cur < target(Sheet.HALF)) -> Sheet.MIN
-                    cur > (target(Sheet.HALF) + target(Sheet.FULL)) / 2 -> Sheet.FULL
-                    else -> Sheet.HALF
-                }
-            })
-            Box(Modifier.fillMaxWidth().height(20.dp).then(dragMod), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .4f))
-                    .semantics { contentDescription = if (ed.sheet == Sheet.MIN) "Expand panel" else "Minimize panel" })
-            }
-            PanelBody(ed, onPick, Modifier.weight(1f), headerMod = dragMod, onHeaderTap = { ed.sheet = if (ed.sheet == Sheet.MIN) Sheet.HALF else ed.sheet })
-        }
-    }
-}
-
-@Composable
-private fun PanelBody(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier, headerMod: Modifier = Modifier, onHeaderTap: () -> Unit = {}, compact: Boolean = true) {
-    ed.tick
-    // switching tools or items slides the new panel in
-    AnimatedContent(ed.sel ?: ("tab:" + ed.tab), modifier, transitionSpec = {
-        (fadeIn(tween(220, delayMillis = 60)) + slideInHorizontally(spring(dampingRatio = .85f, stiffness = 500f)) { it / 8 }) togetherWith
-            fadeOut(tween(90)) using SizeTransform(clip = false)
-    }, label = "panel") { key ->
-        val e = ed.p.els.find { it.id == key }; val tab = if (key.startsWith("tab:")) key.removePrefix("tab:").takeIf { it != "null" } else null
-        Column {
-            Box(headerMod) {
-                if (e != null) PanelTitle(elTitle(e)) {
-                    if (!compact) ElementActions(ed, e)
-                    else if (ed.sheet == Sheet.MIN) TextButton(onHeaderTap) { Text("Edit") }
-                }
-                else if (tab != null) PanelTitle(toolTitle(tab)) {
-                    if (tab == "bg") TextButton(ed::shuffle) { Text("Shuffle colors") }
-                    if (ed.sheet == Sheet.MIN) TextButton(onHeaderTap) { Text("Open") }
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                if (e != null) ElementPanel(ed, e, onPick) else if (tab != null) ToolPanel(ed, tab, onPick)
-            }
-        }
-    }
-}
-
-/**
- * The phone's bottom dock: a floating pill of design tools. When something on the canvas is selected
- * it turns into that item's quick actions. The + button beside it adds photos, text, stickers and slides.
- */
-@Composable
-private fun Dock(ed: Editor, addOpen: Boolean, onAdd: (Boolean) -> Unit) {
-    ed.tick
-    val sel = ed.selEl()
-    Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(84.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-        AnimatedContent(sel != null, transitionSpec = {
-            (slideInVertically(spring(dampingRatio = .7f, stiffness = 520f)) { it } + fadeIn(tween(160))) togetherWith
-                (slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(120))) using SizeTransform(clip = false)
-        }, label = "dock") { editing ->
-            val e = ed.selEl()
-            if (editing && e != null) DockPill(Modifier.fillMaxWidth()) {
-                DockItem(Icons.Rounded.ContentCopy, "Copy", false, Modifier.weight(1f), onClick = ed::dup)
-                DockItem(Icons.Rounded.FlipToFront, "Forward", false, Modifier.weight(1f)) { ed.layer(1) }
-                DockItem(Icons.Rounded.FlipToBack, "Back", false, Modifier.weight(1f)) { ed.layer(-1) }
-                DockItem(if (e.lock) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (e.lock) "Locked" else "Lock", e.lock, Modifier.weight(1f)) { ed.edit { e.lock = !e.lock } }
-                DockItem(Icons.Rounded.DeleteOutline, "Delete", false, Modifier.weight(1f), tint = MaterialTheme.colorScheme.error, onClick = ed::del)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    FilledIconButton({ ed.select(null) }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Check, "Done") }
-                }
-            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                DockPill(Modifier.weight(1f)) {
-                    TOOLS.forEach { (k, l, icon) -> DockItem(icon, l, ed.tab == k && ed.selEl() == null, Modifier.weight(1f)) { toolClick(ed, k) } }
-                }
-                Spacer(Modifier.width(10.dp))
-                // the + lives in the dock row, so it leaves together with the tools when an item is selected
-                ToggleFloatingActionButton(checked = addOpen, onCheckedChange = onAdd, modifier = Modifier.semantics { contentDescription = if (addOpen) "Close add menu" else "Add" }) {
-                    val icon = if (checkedProgress > .5f) Icons.Rounded.Close else Icons.Rounded.Add
-                    Icon(icon, null, Modifier.animateIcon({ checkedProgress }))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DockPill(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Surface(modifier.height(68.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 8.dp, tonalElevation = 2.dp) {
-        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, content = content)
-    }
-}
-
-@Composable
-private fun DockItem(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, tint: Color? = null, onClick: () -> Unit) {
+private fun StartOption(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
     val src = remember { MutableInteractionSource() }
-    val pillW by animateDpAsState(if (on) 52.dp else 36.dp, spring(dampingRatio = .55f, stiffness = 600f), label = "pill")
-    val pillC by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, label = "pillc")
-    val iconC by animateColorAsState(tint ?: if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, label = "iconc")
-    val bounce by animateFloatAsState(if (on) 1.08f else 1f, spring(dampingRatio = .35f, stiffness = 500f), label = "bounce")
-    Column(modifier.height(60.dp).clip(RoundedCornerShape(20.dp)).clickable(src, indication = null, onClick = onClick).pressScale(src, .88f)
-        .semantics(mergeDescendants = true) { selected = on },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(pillW, 32.dp).graphicsLayer { scaleX = bounce; scaleY = bounce }.clip(CircleShape).background(pillC), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = iconC, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.height(3.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
-            softWrap = false, maxLines = 1, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().pressScale(src).clickable(src, null, onClick = onClick).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column { Text(title, style = MaterialTheme.typography.titleMedium); Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
-/** The + button: opens a small menu to add photos, text, stickers or a slide. */
+/** The slides, as dots under the canvas: tap one to go there, add one at the end, or take the current one away. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.AddMenu(ed: Editor, onPick: (String?) -> Unit, open: Boolean, onClose: () -> Unit) {
-    if (open && ed.selEl() != null) onClose()
-    BackHandler(open) { onClose() }
-    AnimatedVisibility(open, Modifier.matchParentSize(), enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .4f)).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose))
+private fun SlideRail(ed: Editor, modifier: Modifier = Modifier) {
+    ed.tick
+    val cs = MaterialTheme.colorScheme; val cur = ed.curSlide(); val n = ed.p.n
+    val list = rememberLazyListState()
+    LaunchedEffect(cur, n) { list.animateScrollToItem(maxOf(0, cur - 3)) }
+    Row(modifier.fillMaxWidth().height(44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(Ic.fit, "Fit all slides", tint = cs.onSurfaceVariant) { ed.fitView(null, all = true) }
+        LazyRow(Modifier.weight(1f), list, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            items(n) { i ->
+                val on = i == cur
+                val w by animateDpAsState(if (on) 24.dp else 7.dp, lively(), label = "dot"); val c by animateColorAsState(if (on) cs.primary else cs.onSurfaceVariant.copy(alpha = .5f), label = "dot color")
+                Box(Modifier.size(34.dp, 44.dp).selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { ed.fitView(i) }.semantics { contentDescription = "Slide ${i + 1}" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(w.coerceAtLeast(0.dp), 7.dp).background(c, Pill))
+                }
+            }
+            item { RoundButton(Ic.plus, "Add a slide", enabled = n < 20, tint = cs.onSurfaceVariant, onClick = ed::addSlideEnd) }
+        }
+        RoundButton(Ic.minus, "Delete this slide", enabled = n > 1, tint = cs.onSurfaceVariant) { val s = ed.curSlide(); ed.removeSlide(s); ed.host.toast("Slide ${s + 1} deleted. Its content stayed on the canvas.") }
     }
-    val items = listOf(
-        Triple(Icons.Rounded.PhotoLibrary, "Photos") { openPhotos(ed, onPick) },
-        Triple(Icons.Rounded.Panorama, "Panorama photo") { onPick("pano") },
-        Triple(Icons.Rounded.FilterFrames, "Frame") { openTool(ed, "frame") },
-        Triple(Icons.Rounded.TextFields, "Text") { openTool(ed, "text") },
-        Triple(Icons.Rounded.EmojiEmotions, "Stickers") { openTool(ed, "sticker") },
-        Triple(Icons.Rounded.AddToPhotos, "Slide") { ed.addSlideEnd() },
-    )
-    Column(Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.navigationBars).padding(end = 12.dp, bottom = 90.dp),
-        horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEachIndexed { i, (icon, label, act) ->
-            val order = items.size - 1 - i // nearest the button comes first
-            AnimatedVisibility(open,
-                enter = fadeIn(tween(160, delayMillis = order * 35)) + slideInVertically(spring(dampingRatio = .7f, stiffness = 520f)) { it / 2 } +
-                    scaleIn(initialScale = .8f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
-                exit = fadeOut(tween(100)) + scaleOut(targetScale = .9f)) {
-                val src = remember { MutableInteractionSource() }
-                Surface(onClick = { onClose(); act() }, shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shadowElevation = 6.dp, interactionSource = src, modifier = Modifier.pressScale(src)) {
-                    Row(Modifier.height(56.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, style = MaterialTheme.typography.titleMedium)
+}
+
+/** The dock: one floating bar with every tool. A tool opens upward inside it. Drag the handle between small, half and tall. */
+@Composable
+private fun Dock(ed: Editor, onPick: (String?) -> Unit, screenH: Dp) {
+    ed.tick
+    val density = LocalDensity.current; val cs = MaterialTheme.colorScheme
+    val open = ed.tab != null || ed.selEl() != null; val minH = 66.dp
+    var natural by remember { mutableStateOf(0.dp) } // the height the panel would like
+    fun limit(s: Sheet): Dp = when (s) { Sheet.MIN -> minH; Sheet.HALF -> minOf(screenH * .42f, screenH - 250.dp).coerceAtLeast(minH); Sheet.FULL -> minOf(screenH * .78f, screenH - 190.dp).coerceAtLeast(minH) }
+    fun target(s: Sheet) = if (natural > minH) minOf(limit(s), natural) else limit(s)
+    var dragPx by remember { mutableFloatStateOf(Float.NaN) }
+    val animated by animateDpAsState(if (open) target(ed.sheet) else 0.dp, lively(), label = "panel")
+    val h = if (dragPx.isNaN()) animated.coerceAtLeast(0.dp) else with(density) { dragPx.toDp() }.coerceIn(minH, target(Sheet.FULL))
+    val drag = rememberDraggableState { d -> dragPx = (if (dragPx.isNaN()) with(density) { animated.toPx() } else dragPx) - d }
+    val dragMod = Modifier.draggable(drag, Orientation.Vertical, onDragStopped = { v ->
+        val cur = with(density) { dragPx.toDp() }; dragPx = Float.NaN; val half = target(Sheet.HALF)
+        ed.sheet = when { cur < half * .6f || (v > 600 && cur < half) -> Sheet.MIN; cur > (half + target(Sheet.FULL)) / 2 && target(Sheet.FULL) > half -> Sheet.FULL; else -> Sheet.HALF }
+    })
+    Box(Modifier.fillMaxWidth().slideIn(60.dp).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(SheetShape).background(cs.surfaceContainer)) {
+            if (h > 0.dp) Box(Modifier.fillMaxWidth().height(h).clipToBounds()) {
+                // laid out at its full size while the dock grows, so nothing inside it squeezes
+                CompositionLocalProvider(LocalQuiet provides cs.surface) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+                        Box(dragMod.semantics { contentDescription = if (ed.sheet == Sheet.MIN) "Expand panel" else "Minimize panel" }) { SheetHandle() }
+                        PanelBody(ed, onPick, Modifier.weight(1f), dragMod, { natural = it + 18.dp }) { if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF }
                     }
                 }
             }
+            ToolBar(ed, vertical = false)
         }
     }
 }
 
-/** Photos opens your tray and bucket; with nothing in either it goes straight to the picker. */
-private fun openPhotos(ed: Editor, onPick: (String?) -> Unit) { if (ed.trayPhotos().isEmpty() && ed.host.bucket.value.isEmpty()) onPick(null) else openTool(ed, "photo") }
+@Composable
+private fun PanelBody(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier, headerMod: Modifier = Modifier, onHeight: (Dp) -> Unit = {}, onHeaderTap: () -> Unit = {}) {
+    ed.tick
+    val density = LocalDensity.current
+    val now = if (ed.sel != null && !ed.framing) ed.sel else ed.tab?.let { "tab:$it" }
+    var last by remember { mutableStateOf(now) }; if (now != null) last = now // stays while the dock closes
+    AnimatedContent(now ?: last, modifier, transitionSpec = { (fadeIn(tween(200, delayMillis = 40)) togetherWith fadeOut(tween(80))).using(null) }, label = "panel") { key ->
+        val e = ed.p.els.find { it.id == key }; val tab = key?.takeIf { it.startsWith("tab:") }?.removePrefix("tab:")
+        var head by remember { mutableIntStateOf(0) }; var body by remember { mutableIntStateOf(0) }
+        LaunchedEffect(head, body, key == now) { if (key == now && body > 0) onHeight(with(density) { (head + body).toDp() }) }
+        Column(Modifier.arrive(0)) {
+            Box(headerMod.onSizeChanged { head = it.height }.clickable(remember { MutableInteractionSource() }, null, onClick = onHeaderTap)) {
+                if (e != null) PanelTitle(elTitle(e)) { ElementActions(ed, e) }
+                else if (tab != null) PanelTabs(toolOf(tab), tab, { ed.tab = it; onHeaderTap() }) {
+                    if (tab == "bg") QuietButton(ed::shuffle) { Text("Shuffle colors") }
+                    if (tab == "frame") QuietButton(ed::addEmptyFrame) { Text("Empty frame") }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Column(Modifier.fillMaxWidth().onSizeChanged { body = it.height }.padding(bottom = 12.dp)) { if (e != null) ElementPanel(ed, e, onPick) else if (tab != null) ToolPanel(ed, tab, onPick) }
+            }
+        }
+    }
+}
 
-private fun openTool(ed: Editor, k: String) { ed.select(null); if (ed.cropMode) ed.setCrop(false); ed.tab = k; if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF }
+/** The panel's heading. Tools with several tabs show them here. */
+@Composable
+private fun PanelTabs(tool: Tool?, tab: String, onTab: (String) -> Unit, actions: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        val tabs = tool?.tabs.orEmpty()
+        if (tabs.size < 2) Text(tool?.label.orEmpty(), style = MaterialTheme.typography.titleLarge)
+        else tabs.forEach { (k, l) ->
+            val ink by animateColorAsState(if (k == tab) cs.onSurface else cs.onSurfaceVariant.copy(alpha = .75f), label = "tab")
+            Box(Modifier.height(48.dp).selectable(k == tab, remember { MutableInteractionSource() }, null, role = Role.Tab) { onTab(k) }.padding(end = 18.dp), contentAlignment = Alignment.CenterStart) {
+                Text(l, style = MaterialTheme.typography.titleLarge, color = ink)
+            }
+        }
+        Spacer(Modifier.weight(1f)); actions()
+    }
+}
 
-/** The photo being carried from the tray, following the finger. It tilts and grows once it is over the canvas. */
+/** The tools. A pomegranate circle glides to the open one. */
+@Composable
+private fun ToolBar(ed: Editor, vertical: Boolean) {
+    ed.tick
+    val cs = MaterialTheme.colorScheme
+    val on = if (ed.selEl() == null || ed.framing) TOOLS.indexOf(toolOf(ed.tab)) else -1
+    var spot by remember { mutableIntStateOf(0) }; val at = remember { Animatable(0f) }; val shown = remember { Animatable(0f) }
+    LaunchedEffect(on) {
+        if (on < 0) { shown.animateTo(0f, tween(140)); return@LaunchedEffect }
+        if (shown.value < .05f) at.snapTo(on.toFloat())
+        spot = on; launch { shown.animateTo(1f, lively()) }; at.animateTo(on.toFloat(), lively())
+    }
+    val glide = Modifier.drawBehind {
+        val n = TOOLS.size; val w = if (vertical) size.width else size.width / n; val h = if (vertical) size.height / n else size.height; val k = shown.value
+        if (k > .01f) {
+            val c = if (vertical) Offset(w / 2, h * (at.value + .5f)) else Offset(w * (at.value + .5f), h / 2); val s = Size(w * k, h * k)
+            drawRoundRect(cs.primary, Offset(c.x - s.width / 2, c.y - s.height / 2), s, CornerRadius(26.dp.toPx()), alpha = k.coerceIn(0f, 1f))
+        }
+    }
+    if (vertical) Column(Modifier.background(cs.surfaceContainer, SheetShape).padding(6.dp).then(glide)) { TOOLS.forEachIndexed { i, t -> ToolButton(t, i == on, Modifier.size(52.dp)) { toolClick(ed, t, true) } } }
+    else Row(Modifier.fillMaxWidth().padding(6.dp).then(glide)) { TOOLS.forEachIndexed { i, t -> ToolButton(t, i == on, Modifier.weight(1f).height(52.dp)) { toolClick(ed, t, false) } } }
+}
+
+@Composable
+private fun ToolButton(t: Tool, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme; val src = remember { MutableInteractionSource() }
+    val ink by animateColorAsState(if (on) cs.onPrimary else cs.onSurfaceVariant, label = "tool")
+    Box(modifier.pressScale(src, .88f).selectable(on, src, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(t.icon, t.label, Modifier.size(23.dp), tint = ink) }
+}
+
+/** The photo being carried from the tray, following the finger. */
 @Composable
 private fun DragGhost(ed: Editor) {
-    var root by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var root by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() })
     val id = ed.trayDrag
-    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(id) { if (id != null) { shown.snapTo(0f); shown.animateTo(1f, spring(dampingRatio = .5f, stiffness = 500f)) } }
-    val over by animateFloatAsState(if (ed.dropHover != null) .82f else if (ed.dropOnCanvas) 1.08f else 1f, spring(dampingRatio = .55f, stiffness = 600f), label = "over")
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(id) { if (id != null) { shown.snapTo(0f); shown.animateTo(1f, lively()) } }
+    val over by animateFloatAsState(if (ed.dropHover != null) .82f else if (ed.dropOnCanvas) 1.08f else 1f, lively(), label = "over")
     val bmp = id?.let { app.kainchi.data.ImageCache.get(it) } ?: return
     val size = 96.dp; val half = with(LocalDensity.current) { size.toPx() / 2 }
     val pos = ed.dragPos - root
-    Surface(shape = RoundedCornerShape(18.dp), shadowElevation = 14.dp, border = androidx.compose.foundation.BorderStroke(3.dp, Color.White),
-        modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((pos.x - half).toInt(), (pos.y - half * 1.4f).toInt()) }.size(size)
-            .graphicsLayer { val k = (.6f + .4f * shown.value) * over; scaleX = k; scaleY = k; rotationZ = -6f * shown.value; alpha = shown.value.coerceIn(0f, 1f) }) {
-        Image(bmp.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    Surface(shape = ControlShape, shadowElevation = 14.dp, border = BorderStroke(3.dp, OnAnar),
+        modifier = Modifier.offset { IntOffset((pos.x - half).toInt(), (pos.y - half * 1.4f).toInt()) }.size(size)
+            .graphicsLayer { val k = (.6f + .4f * shown.value) * over; scaleX = k; scaleY = k; alpha = shown.value.coerceIn(0f, 1f) }) {
+        Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop)
     }
 }
 
-/** Tool rail on tablets, foldables and desktop windows. */
-@Composable
-private fun ToolRail(ed: Editor) {
-    Column(Modifier.width(88.dp).fillMaxHeight().navigationBarsPadding().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        RAIL_TOOLS.forEach { (k, l, icon) -> DockItem(icon, l, ed.tab == k && ed.selEl() == null, Modifier.fillMaxWidth().height(64.dp)) { toolClick(ed, k) } }
-    }
-}
-
-private fun toolClick(ed: Editor, k: String) {
-    ed.select(null); if (ed.cropMode) ed.setCrop(false)
-    if (ed.tab == k) { if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF else ed.tab = null }
-    else { ed.tab = k; if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF }
+private fun toolClick(ed: Editor, t: Tool, wide: Boolean) {
+    val shown = toolOf(ed.tab) == t && (ed.selEl() == null || ed.framing)
+    if (ed.cropMode) ed.setCrop(false)
+    if (shown && !wide) { if (ed.sheet == Sheet.MIN) ed.sheet = Sheet.HALF else { ed.select(null); ed.tab = null }; return }
+    if (t.label == "Frames") { ed.openFrames(); return }
+    ed.select(null); ed.tab = t.tabs[0].first; ed.sheet = Sheet.HALF
 }

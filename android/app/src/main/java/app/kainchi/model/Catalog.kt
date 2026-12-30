@@ -2,6 +2,7 @@ package app.kainchi.model
 
 /** Fonts for text: family name and the short label shown in the picker. */
 val FONTS = listOf(
+    "Bodoni Moda" to "Couture", "Figtree" to "Plain", "Nothing You Could Do" to "Note",
     "Inter" to "Clean", "Anton" to "Bold", "Bebas Neue" to "Poster", "Playfair Display" to "Elegant",
     "DM Serif Display" to "Serif", "Caveat" to "Hand", "Permanent Marker" to "Marker", "Pacifico" to "Script",
     "Space Grotesk" to "Tech", "Archivo Black" to "Heavy", "Shrikhand" to "Retro", "Courier Prime" to "Type",
@@ -70,6 +71,10 @@ val ADJ = listOf(
 class TextPreset(val label: String, val apply: El.() -> Unit)
 
 val TEXT_PRESETS = linkedMapOf(
+    "title" to TextPreset("Title") { text = "Sunday"; font = "Bodoni Moda"; fs = 300f; bold = false; lh = 1f; ls = -5f },
+    "slant" to TextPreset("by the sea") { text = "by the sea"; font = "Bodoni Moda"; fs = 200f; bold = false; it = true; lh = 1f; ls = -3f },
+    "cap" to TextPreset("Caption") { text = "Day one"; font = "Figtree"; fs = 54f; bold = false; al = "left"; w = 600f },
+    "note" to TextPreset("we stayed") { text = "we stayed"; font = "Nothing You Could Do"; fs = 96f; bold = false; r = -4f },
     "head" to TextPreset("Big heading") { text = "Big heading"; font = "Anton"; fs = 150f; bold = false; up = true; lh = 1f },
     "sub" to TextPreset("Subheading") { text = "A little subheading"; font = "Space Grotesk"; fs = 64f; bold = true },
     "body" to TextPreset("Body text") { text = "Tell the story here. Tap to edit."; font = "Inter"; fs = 44f; bold = false; lh = 1.35f; w = 760f },
@@ -141,4 +146,4 @@ val LSN = mapOf(
     "herogrid" to "Hero spill", "ribbon" to "Ribbon", "steps" to "Steps",
 )
 
-val TCATS = listOf("all" to "All", "simple" to "Simple", "seamless" to "Seamless", "fun" to "Fun", "text" to "Text-led")
+val TCATS = listOf("all" to "All", "editorial" to "Editorial", "gallery" to "Gallery", "keepsake" to "Keepsake", "classic" to "Classic")
