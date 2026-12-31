@@ -1850,7 +1850,7 @@ async function stripOf(t, format = 'portrait', n = 4){
 }
 const stripImg = (t, cls = '') => `<img class="st ${cls}" alt="" data-strip="${t.k}" width="608" height="190" draggable="false">`;
 // Fills the pictures one at a time, so the page never stops moving.
-async function fillStrips(root){ for (const im of root.querySelectorAll('img[data-strip]:not([src])')) { if (!im.isConnected) return; const t = findT(im.dataset.strip); if (!t) continue; im.src = await stripOf(t); await im.decode().catch(() => {}); if (!still) fadeIn(im, 300); pan(im.closest('[data-pan]')); await frames(); } }
+async function fillStrips(root, by){ const l = [...root.querySelectorAll('img[data-strip]:not([src])')]; if (by) l.sort((a, b) => by(a) - by(b)); for (const im of l) { if (!im.isConnected) return; const t = findT(im.dataset.strip); if (!t) continue; im.src = await stripOf(t); await im.decode().catch(() => {}); if (!still) fadeIn(im, 300); pan(im.closest('[data-pan]')); await frames(); } }
 // Long strips drift slowly inside their window, while they can be seen.
 const eye = new IntersectionObserver(es => es.forEach(e => { const a = e.target._pan; if (a) e.isIntersecting ? a.play() : a.pause(); }));
 function pan(box){ if (!box || still || box._pan) return; const im = box.querySelector('img'), d = im.offsetWidth - box.offsetWidth; if (d < 20) return; box._pan = im.animate([{transform:'none'}, {transform:`translateX(${-d}px)`}], {duration:d * +box.dataset.pan, direction:'alternate', iterations:Infinity, easing:'ease-in-out'}); eye.observe(box); }
@@ -1860,24 +1860,43 @@ let page = 'home', wallCat = 'all';
 const pageEl = p => $('#p-' + p);
 document.querySelectorAll('#home .bar').forEach(b => { b.innerHTML = `<span class="logo">Kainchi</span><button class="ib" data-menu aria-label="Menu">${ic('menu', 24)}</button>`; });
 function buildHome(){
-  $('#flow').innerHTML = NEW.map(t => `<button class="fcardx" data-htpl="${t.k}" aria-label="Preview ${esc(t.name)}" style="background:${t.bg.c[0]}">${stripImg(t)}</button>`).join('');
+  // Three rounds of the same cards, so there is always a neighbour on both sides. Only the middle round is announced.
+  $('#flow').innerHTML = [0, 1, 2].map(r => NEW.map(t => `<button class="fcardx" data-htpl="${t.k}" ${r === 1 ? `aria-label="Preview ${esc(t.name)}"` : 'tabindex="-1" aria-hidden="true"'}><span style="background:${t.bg.c[0]}">${stripImg(t)}</span></button>`).join('')).join('');
+  $('#flowP').textContent = matchMedia('(hover:hover)').matches ? 'Click a design to preview it' : 'Swipe for more, tap to preview';
   drawCats();
-  flow(); fillStrips($('#flow'));
+  flow(); fillStrips($('#flow'), flow.near);
 }
+const WIDE = matchMedia('(min-width:700px)'); let wallWide;
 function drawWall(){
-  const l = [...mine, ...WALL].filter(t => wallCat === 'all' || t.cat === wallCat), n = innerWidth >= 1100 ? 4 : innerWidth >= 700 ? 3 : 2, cols = Array.from({length:n}, () => []), tall = Array(n).fill(0);
+  const l = [...mine, ...WALL].filter(t => wallCat === 'all' || t.cat === wallCat), w = $('#wall'); wallWide = WIDE.matches;
+  if (!l.length) { w.innerHTML = `<div class="none">${NOMINE}<button class="btn p" data-newtpl>${ic('plus')}Create a template</button></div>`; return; }
+  if (wallWide) {   // room for a tidy grid: each tile is exactly one slide, and pointing at it swipes through the rest
+    w.innerHTML = l.map(t => { const n = t.own ? t.own.n : 4, f = FORMATS[t.own ? t.own.format : 'portrait']; return `<button class="wtile" data-htpl="${t.k}" data-in><span class="clip" style="background:${t.own ? 'var(--bg2)' : t.bg.c[0]}"><span class="one" data-n="${n}" style="--ar:${f.w / f.h}">${stripImg(t)}</span></span><b>${esc(t.name)}</b></button>`; }).join('');
+    w.querySelectorAll('.wtile').forEach(b => { b.onmouseenter = () => tour(b); b.onmouseleave = () => tour(b, true); }); fillStrips(w); return;
+  }
+  const cols = [[], []], tall = [0, 0];
   l.forEach((t, i) => { const h = [1.32, .98, 1.15][i % 3], c = tall.indexOf(Math.min(...tall)); tall[c] += h + .3; cols[c].push(`<button class="wtile" data-htpl="${t.k}" data-in><span class="clip" data-pan="90" style="aspect-ratio:${1 / h};background:${t.bg.c[0]}">${stripImg(t)}</span><b>${esc(t.name)}</b></button>`); });
-  if (!l.length) { $('#wall').innerHTML = `<div class="none">${NOMINE}<button class="btn p" data-newtpl>${ic('plus')}Create a template</button></div>`; return; }
-  $('#wall').innerHTML = cols.map(c => `<div>${c.join('')}</div>`).join(''); fillStrips($('#wall'));
+  w.innerHTML = cols.map(c => `<div>${c.join('')}</div>`).join(''); fillStrips(w);
 }
-// The cards on the first page shrink away from the middle, and each strip slides along as it passes.
+// Swipes a tile through its slides, one at a time, for as long as the pointer stays on it.
+function tour(b, stop){
+  const im = b.querySelector('img'), n = +b.querySelector('.one').dataset.n; clearInterval(b._t); clearTimeout(b._d); if (still || n < 2) return;
+  let i = 0; const to = k => { im.style.transform = `translateX(${-100 * k / n}%)`; }; if (stop) return to(0);
+  const next = () => { if (!b.isConnected) return clearInterval(b._t); if (im.src) to(i = (i + 1) % n); }; b._t = setInterval(next, 1100); b._d = setTimeout(() => { if (b.matches(':hover') && !i) next(); }, 200);
+}
+// The cards on the first page shrink away from the middle, evenly spaced, and each shows a whole slide on either side of it.
 function flow(){
-  const f = $('#flow'), cards = [...f.children], h = $('#flowN'); let last = 0; h.textContent = NEW[0].name;
-  const run = () => { const mid = f.scrollLeft + f.clientWidth / 2; let best = 0, bd = 1e9;
-    cards.forEach((c, i) => { const d = (c.offsetLeft + c.offsetWidth / 2 - mid) / c.offsetWidth, k = Math.min(1, Math.abs(d)), im = c.firstElementChild; c.style.transform = `translateX(${d * -5}%) scale(${1 - k * .13})`; im.style.transform = `translateX(${-(im.offsetWidth - c.offsetWidth) * clamp(-d, 0, 1) * .5}px)`; if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; } });
-    if (best !== last) { last = best; h.textContent = NEW[best].name; if (!still) { mv(h, [{transform:'translateY(16px)', filter:'blur(4px)'}, {transform:'none', filter:'blur(0)'}]); fadeIn(h, 200); } } };
-  if (f.clientWidth > 900) f.scrollLeft = cards[1].offsetLeft + cards[1].offsetWidth / 2 - f.clientWidth / 2;   // a neighbour on each side
-  f.onscroll = run; flow.run = run; run();
+  const f = $('#flow'), cards = [...f.children], N = NEW.length, h = $('#flowN'), step = () => cards[1].offsetLeft - cards[0].offsetLeft; let last = 0, idle; h.textContent = NEW[0].name;
+  const at = () => Math.round((f.scrollLeft + f.clientWidth / 2 - cards[0].offsetLeft - cards[0].offsetWidth / 2) / step());
+  const home = () => { const i = at(), k = i < N ? 1 : i >= 2 * N ? -1 : 0; if (k) f.scrollLeft += k * (cards[N].offsetLeft - cards[0].offsetLeft); };   // back to the middle round, where it looks the same
+  const run = () => { if (!f.clientWidth) return; if (f.scrollLeft < 2) home(); const mid = f.scrollLeft + f.clientWidth / 2, G = .03, S = .87, near = .5 + S / 2 + G;
+    cards.forEach((c, i) => { const d = (c.offsetLeft + c.offsetWidth / 2 - mid) / c.offsetWidth, a = Math.abs(d), k = Math.min(1, a), x = k * near + (a - k) * (S + G) - a, s = c.firstElementChild, im = s.firstElementChild; s.style.transform = `translateX(${Math.sign(d) * x * 100}%) scale(${1 - k * (1 - S)})`; im.style.transform = `translateX(${-im.offsetWidth / 4 * clamp(-d, 0, 1)}px)`; });
+    const best = ((at() % N) + N) % N; if (best !== last) { last = best; h.textContent = NEW[best].name; if (!still) { mv(h, [{transform:'translateY(16px)', filter:'blur(4px)'}, {transform:'none', filter:'blur(0)'}]); fadeIn(h, 200); } } };
+  flow.near = im => Math.abs(cards.indexOf(im.closest('.fcardx')) - at());
+  let to = null; const rest = () => { to = null; home(); };
+  flow.by = k => { to = clamp((to == null ? at() : to) + k, 0, cards.length - 1); const c = cards[to]; f.scrollTo({left:c.offsetLeft + c.offsetWidth / 2 - f.clientWidth / 2, behavior:still ? 'auto' : 'smooth'}); };   // quick clicks add up
+  if ('onscrollend' in window) f.onscrollend = rest;
+  f.onscroll = () => { run(); if (!('onscrollend' in window)) { clearTimeout(idle); idle = setTimeout(rest, 140); } }; flow.run = run; home(); run();
 }
 function go(to){
   const from = page, i = q => PAGES.findIndex(p => p[0] === q), dir = i(to) - i(from), a = pageEl(from), b = pageEl(to); page = to; drawNav();
@@ -1904,7 +1923,7 @@ function closeMenu(){ if (!document.body.classList.contains('leaning')) return; 
 const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh/Kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
 /* ---- new post ---- */
 function newPost(){
-  const m = modal(`<div class="sheet"><h3 class="xl">New post</h3><div class="starts" id="starts" role="radiogroup" aria-label="Slide shape"></div><div class="row two"><button class="btn" data-new>Start blank</button><button class="btn p" data-newphotos>Choose photos</button></div><p class="note mid">Your photos never leave your phone.</p></div>`); drawShapes();
+  const m = modal(`<div class="sheet"><h3 class="xl">New post</h3><div class="starts" id="starts" role="radiogroup" aria-label="Slide shape"></div><div class="row two"><button class="btn" data-new>Start blank</button><button class="btn p" data-newphotos>Choose photos</button></div><p class="note mid">Your photos never leave this device.</p></div>`); drawShapes();
   m.onclick = ev => { const b = ev.target.closest('button'), d = b && b.dataset; if (ev.target === m) return closeModal(); if (!b) return;
     if (d.shape) { shape = d.shape; drawShapes(); $(`#starts [data-shape="${shape}"]`).focus({preventScroll:true}); }
     if ('new' in d) { closeModal(); openProject(newProject(shape), true); }
@@ -1964,6 +1983,7 @@ document.addEventListener('click', async ev => {
   if ('menu' in d) return openMenu();
   if (b.closest('#menu')) closeMenu();
   if (d.go) return go(d.go);
+  if (d.flow) return flow.by(+d.flow);
   if ('newpost' in d) return newPost();
   if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
   if ('newtpl' in d) return newTemplate();
@@ -1973,7 +1993,7 @@ document.addEventListener('click', async ev => {
   if (d.open) { const p = await dbGet(d.open); if (p) fly(b, () => openProject(p)); return; }
   if (d.delp) askDelete(d.delp);
 });
-let wallN = innerWidth; window.addEventListener('resize', () => { if (P) return; drawNav(); flow.run && flow.run(); if (wallN !== innerWidth && $('#wall').children.length) { wallN = innerWidth; drawWall(); } });
+let wallN = innerWidth; window.addEventListener('resize', () => { if (P) return; drawNav(); flow.run && flow.run(); if (wallN !== innerWidth && $('#wall').children.length) { wallN = innerWidth; if (!wallWide || !WIDE.matches) drawWall(); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !P) { closeMenu(); closeModal(); } });
 function askDelete(id, what = 'project'){
   const m = modal(`<div class="sheet"><h3>Delete this ${what}?</h3><p class="note">It will be removed from this device. This can't be undone.</p><div class="row two"><button class="btn" data-x="no">Keep it</button><button class="btn p" data-x="yes">Delete</button></div></div>`);
