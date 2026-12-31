@@ -124,6 +124,26 @@ class ScreenshotTest {
         until("Share to Instagram"); settle(); shot("export-small"); rule.onNodeWithText("PNG").assertIsDisplayed()
     }
 
+    @Config(qualifiers = "w914dp-h411dp-land-xxhdpi") @Test fun exportSideways() {
+        val p = trip(); val x = exporter(p)
+        rule.setContent { KainchiTheme { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
+        until("Share to Instagram"); settle(); shot("export-sideways")
+        rule.onNodeWithContentDescription("Your ${p.n} slides").assertIsDisplayed(); rule.onNodeWithText("PNG").assertIsDisplayed()
+    }
+    @Config(qualifiers = "w914dp-h411dp-land-xxhdpi") @Test fun previewSideways() {
+        val p = trip(); val x = exporter(p)
+        rule.setContent { KainchiTheme { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
+        until("Back to editing"); settle(); shot("preview-sideways")
+        org.junit.Assert.assertTrue(rule.onNodeWithContentDescription("Slide 1").fetchSemanticsNode().size.width > 200 * rule.density.density)
+    }
+    @Config(qualifiers = "w914dp-h411dp-land-xxhdpi") @Test fun everyToolFitsSideways() {
+        val ed = Editor(trip(), Store(rule.activity), MainScope(), host)
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        settle(); shot("editor-sideways")
+        app.kainchi.ui.TOOLS.forEach { rule.onNodeWithContentDescription(it.label).assertIsDisplayed() }
+        rule.onNodeWithContentDescription("Backdrop").performClick(); rule.runOnIdle { org.junit.Assert.assertEquals("bg", ed.tab) }
+    }
+
     private var picked: String? = null; private var started: String? = null; private var deleted: String? = null
     private fun home(projects: List<ProjectMeta>, name: String) {
         rule.setContent { KainchiTheme { HomeScreen(projects, {}, { started = it }, {}, { deleted = it }, onPhotos = { picked = it }) } }

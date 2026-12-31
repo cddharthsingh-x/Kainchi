@@ -34,11 +34,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -154,15 +158,17 @@ fun EditorScreen(
     Surface(color = cs.surface, contentColor = cs.onSurface) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
-        val screenH = maxHeight
+        val typing = WindowInsets.isImeVisible; val room = maxHeight - with(LocalDensity.current) { WindowInsets.imeAnimationTarget.getBottom(this).toDp() }
+        val tight = typing && ed.naming == null && room < 300.dp
+        LaunchedEffect(typing) { ed.selEl()?.let { if (typing && it.t == "text") ed.fitView(ed.slideOf(it)) } }
         Column(Modifier.fillMaxSize().imePadding()) {
-            EditorTopBar(ed, onHome, onPreview, onExport)
+            if (tight) Spacer(Modifier.statusBarsPadding()) else EditorTopBar(ed, onHome, onPreview, onExport)
             // while the name is being changed, a tap anywhere else keeps it
             Column(Modifier.weight(1f).pointerInput(ed) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); ed.nameDone(true) } }) {
             if (wide) {
                 Row(Modifier.weight(1f)) {
-                    Box(Modifier.fillMaxHeight().navigationBarsPadding().padding(start = 14.dp), contentAlignment = Alignment.Center) { ToolBar(ed, vertical = true) }
-                    Column(Modifier.weight(1f).fillMaxHeight()) { Stage(ed, onPick, Modifier.weight(1f).fillMaxWidth()); SlideRail(ed, Modifier.navigationBarsPadding()) }
+                    Box(Modifier.fillMaxHeight().navigationBarsPadding().padding(start = 14.dp), contentAlignment = Alignment.Center) { if (!tight) ToolBar(ed, vertical = true) }
+                    Column(Modifier.weight(1f).fillMaxHeight()) { Stage(ed, onPick, Modifier.weight(1f).fillMaxWidth()); if (!tight) SlideRail(ed, Modifier.navigationBarsPadding()) }
                     CompositionLocalProvider(LocalQuiet provides cs.surface) {
                         Column(Modifier.width(396.dp).fillMaxHeight().navigationBarsPadding().padding(top = 6.dp, end = 20.dp, bottom = 20.dp).clip(RoundedCornerShape(30.dp)).background(cs.surfaceContainer).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
                             if (ed.tab == null && sel == null) Text("Pick a tool on the left, or tap anything on the canvas to change it.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
@@ -173,7 +179,7 @@ fun EditorScreen(
             } else {
                 Stage(ed, onPick, Modifier.weight(1f).fillMaxWidth())
                 SlideRail(ed, Modifier.slideIn(30.dp))
-                Dock(ed, onPick, screenH)
+                Dock(ed, onPick, room, typing)
             }
             }
         }
@@ -315,12 +321,17 @@ private fun SlideRail(ed: Editor, modifier: Modifier = Modifier) {
 
 /** The dock: one floating bar with every tool. A tool opens upward inside it. Drag the handle between small, half and tall. */
 @Composable
-private fun Dock(ed: Editor, onPick: (String?) -> Unit, screenH: Dp) {
+private fun Dock(ed: Editor, onPick: (String?) -> Unit, room: Dp, typing: Boolean) {
     ed.tick
     val density = LocalDensity.current; val cs = MaterialTheme.colorScheme
     val open = ed.tab != null || ed.selEl() != null; val minH = 66.dp
     var natural by remember { mutableStateOf(0.dp) } // the height the panel would like
-    fun limit(s: Sheet): Dp = when (s) { Sheet.MIN -> minH; Sheet.HALF -> minOf(screenH * .42f, screenH - 250.dp).coerceAtLeast(minH); Sheet.FULL -> minOf(screenH * .78f, screenH - 190.dp).coerceAtLeast(minH) }
+    fun limit(s: Sheet): Dp = when {
+        s == Sheet.MIN -> minH
+        typing -> (room * .36f).coerceAtLeast(minH)
+        s == Sheet.HALF -> minOf(room * .42f, room - 250.dp).coerceAtLeast(minH)
+        else -> minOf(room * .78f, room - 190.dp).coerceAtLeast(minH)
+    }
     fun target(s: Sheet) = if (natural > minH) minOf(limit(s), natural) else limit(s)
     var dragPx by remember { mutableFloatStateOf(Float.NaN) }
     val animated by animateDpAsState(if (open) target(ed.sheet) else 0.dp, lively(), label = "panel")
@@ -341,7 +352,7 @@ private fun Dock(ed: Editor, onPick: (String?) -> Unit, screenH: Dp) {
                     }
                 }
             }
-            ToolBar(ed, vertical = false)
+            if (!typing) ToolBar(ed, vertical = false)
         }
     }
 }
@@ -407,7 +418,10 @@ private fun ToolBar(ed: Editor, vertical: Boolean) {
             drawRoundRect(cs.primary, Offset(c.x - s.width / 2, c.y - s.height / 2), s, CornerRadius(26.dp.toPx()), alpha = k.coerceIn(0f, 1f))
         }
     }
-    if (vertical) Column(Modifier.background(cs.surfaceContainer, SheetShape).padding(6.dp).then(glide)) { TOOLS.forEachIndexed { i, t -> ToolButton(t, i == on, Modifier.size(52.dp)) { toolClick(ed, t, true) } } }
+    if (vertical) BoxWithConstraints {
+        val h = ((maxHeight - 12.dp) / TOOLS.size).coerceIn(40.dp, 52.dp)
+        Column(Modifier.clip(SheetShape).background(cs.surfaceContainer).verticalScroll(rememberScrollState()).padding(6.dp).then(glide)) { TOOLS.forEachIndexed { i, t -> ToolButton(t, i == on, Modifier.size(52.dp, h)) { toolClick(ed, t, true) } } }
+    }
     else Row(Modifier.fillMaxWidth().padding(6.dp).then(glide)) { TOOLS.forEachIndexed { i, t -> ToolButton(t, i == on, Modifier.weight(1f).height(52.dp)) { toolClick(ed, t, false) } } }
 }
 

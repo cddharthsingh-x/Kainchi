@@ -100,6 +100,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -209,6 +210,8 @@ fun HomeScreen(
                     Page.TRIPS -> TripsPage(projects, trips, pad, wide, bar, onOpen, { askDelete = it }, onSaveAsTemplate) { newPost = true }
                 }
             }
+            // status bar scrim
+            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(.6f to cs.surface.copy(alpha = .94f), 1f to cs.surface.copy(alpha = 0f))).statusBarsPadding().height(10.dp))
             FloatingNav(page, ::go, { newPost = true }, Modifier.align(Alignment.BottomCenter))
             if (menu) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { menu = false }.semantics { contentDescription = "Close menu" })
         }

@@ -5,6 +5,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
 import app.kainchi.ui.lively
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -59,7 +63,7 @@ class ShareActivity : ComponentActivity() {
     private val vm: ShareVM by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT); enableEdgeToEdge(bars, bars)
+        val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT); enableEdgeToEdge(bars, bars)
         super.onCreate(savedInstanceState)
         val uris = sharedPhotos(intent)
         if (uris.isEmpty()) { finish(); return }
@@ -73,14 +77,11 @@ class ShareActivity : ComponentActivity() {
                 BackHandler(result == null) {}
                 LaunchedEffect(result, touched) { if (result != null && !touched) { delay(if (result.failed > 0) 5000 else 2600); finish() } }
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
-                Box(Modifier.fillMaxSize().pointerInput(result != null) {
-                    awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (result != null && e.changes.any { it.pressed && !it.previousPressed && !it.isConsumed }) finish() } }
-                }) {
+                Box(Modifier.fillMaxSize()) {
+                    // a sibling of the card: a parent that consumes moves cancels its buttons
+                    Box(Modifier.fillMaxSize().pointerInput(result != null) { if (result != null) detectTapGestures(onPress = { finish() }) })
                     AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter).navigationBarsPadding(), enter = slideInVertically(lively()) { it / 2 } + fadeIn()) {
-                        Box(Modifier.pointerInput(Unit) {
-                            // touching the card keeps it open; touches it does not use must not count as a tap outside
-                            awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); touched = true; e.changes.forEach { it.consume() } } }
-                        }) {
+                        Box(Modifier.pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); touched = true } }) {
                             SharedCard(vm.total, vm.read, result, photos, onBrowse = ::finish, onOpen = ::openApp)
                         }
                     }
