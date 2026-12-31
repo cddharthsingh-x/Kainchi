@@ -1,7 +1,6 @@
 package app.kainchi
 
 import android.app.Application
-import android.content.Context
 import android.net.Uri
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
@@ -60,6 +59,10 @@ import app.kainchi.ui.ConfirmReq
 import app.kainchi.ui.EditorScreen
 import app.kainchi.ui.HomeScreen
 import app.kainchi.ui.KainchiTheme
+import app.kainchi.ui.Look
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
+import android.os.Build
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
@@ -74,11 +77,9 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     val store = Store(app)
     val exporter = Exporter(app, store)
     private val shared = Bucket.get(app)
-    private val prefs = app.getSharedPreferences("kainchi", Context.MODE_PRIVATE)
 
     var editor by mutableStateOf<Editor?>(null); private set
     var projects by mutableStateOf<List<ProjectMeta>>(emptyList()); private set
-    var dynamic by mutableStateOf(prefs.getBoolean("dynamic", false)); private set
     var pick by mutableStateOf<PickReq?>(null)
     var confirm by mutableStateOf<ConfirmReq?>(null)
     var preview by mutableStateOf(false)
@@ -111,7 +112,6 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     private var blank: Editor? = null
     fun newTemplate(format: String) { blank = open(newProject(format).apply { own = true; name = "My template" }, true) }
     fun finish(ed: Editor) { ed.select(null); if (ed.p.own) saving = ed.p else export = true }
-    fun changeDynamic(v: Boolean) { dynamic = v; prefs.edit().putBoolean("dynamic", v).apply() }
 
     override fun toast(msg: String) { toasts.tryEmit(msg) }
     override fun pickPhotos(target: String?) { pick = PickReq(target) }
@@ -188,10 +188,11 @@ class MainActivity : ComponentActivity() {
     private val vm: AppVM by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val bars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT); enableEdgeToEdge(bars, bars)
+        dress()
         super.onCreate(savedInstanceState)
         setContent {
-            KainchiTheme(vm.dynamic) {
+            LaunchedEffect(Look.paper) { dress() }
+            KainchiTheme {
                 var pickTarget by remember { mutableStateOf<String?>(null) }
                 val many = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { vm.onPicked(it, pickTarget) }
                 val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> u?.let { vm.onPicked(listOf(it), pickTarget) } }
@@ -214,7 +215,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }, label = "screen") { cur ->
                             if (cur == null) homeState.SaveableStateProvider("home") {
-                                HomeScreen(vm.projects, vm.dynamic, vm::changeDynamic, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete,
+                                HomeScreen(vm.projects, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete,
                                     bucket = vm.bucket.collectAsState().value, onBucketPost = vm::postFromBucket, onBucketRemove = vm::removeFromBucket, onPhotos = vm::newWithPhotos,
                                     showBucket = vm.showBucket, onBucketShown = { vm.showBucket = false },
                                     mine = vm.mine, onNewTemplate = vm::newTemplate, onSaveAsTemplate = vm::saveAsTemplate, showYours = vm.showYours, onYoursShown = { vm.showYours = false })
@@ -233,6 +234,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** What the phone draws around the app, in the chosen colors: the bars, the window, and the screen shown the next time it starts. */
+    private fun dress() {
+        val p = Look.paper; val bars = if (p.light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars); window.setBackgroundDrawable(p.bg.toArgb().toDrawable())
+        if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(p.splash)
     }
 
     override fun onStart() {

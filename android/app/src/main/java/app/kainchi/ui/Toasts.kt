@@ -39,6 +39,6 @@ fun BoxScope.Toasts(from: Flow<String>) {
     AnimatedVisibility(on, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp, start = 16.dp, end = 16.dp),
         enter = slideInVertically(lively()) { -it } + scaleIn(lively(), .9f) + fadeIn(tween(140)), exit = slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(160))) {
         Text(msg, Modifier.background(Ink, RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.labelLarge, color = OnAnar, textAlign = TextAlign.Center)
+            style = MaterialTheme.typography.labelLarge, color = OnInk, textAlign = TextAlign.Center)
     }
 }

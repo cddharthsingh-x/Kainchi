@@ -8,5 +8,6 @@ class KainchiApp : Application() {
         super.onCreate()
         Fonts.init(assets)
         app.kainchi.render.Samples.init(assets)
+        app.kainchi.ui.Look.init(this)
     }
 }

@@ -99,18 +99,18 @@ class ScreenshotTest {
     }
     @Test fun preview() {
         val p = trip(); val x = exporter(p)
-        rule.setContent { KainchiTheme(false) { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
+        rule.setContent { KainchiTheme { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
         until("Back to editing"); settle(); shot("preview")
     }
     @Test fun previewStory() {
         val p = trip("story"); val x = exporter(p)
-        rule.setContent { KainchiTheme(false) { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
+        rule.setContent { KainchiTheme { app.kainchi.ui.PreviewScreen(p, x, {}, {}) } }
         until("Back to editing"); settle(); shot("preview-story")
     }
     /** The strip is whole at first, then cut, then the ways to post appear. */
     @Test fun export() {
         val p = trip(); val x = exporter(p); rule.mainClock.autoAdvance = false
-        rule.setContent { KainchiTheme(false) { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
+        rule.setContent { KainchiTheme { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
         fun drawn() = runCatching { rule.onNodeWithContentDescription("Your ${p.n} slides").assertExists() }.isSuccess
         var n = 0; while (!drawn() && n++ < 100) { Thread.sleep(80); rule.mainClock.advanceTimeByFrame() }
         rule.onNodeWithText("Cutting your slides").assertExists()
@@ -120,13 +120,13 @@ class ScreenshotTest {
     }
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun exportSmallPhone() {
         val p = trip(); p.els.first { it.t == "img" }.src = null; val x = exporter(p)
-        rule.setContent { KainchiTheme(false) { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
+        rule.setContent { KainchiTheme { app.kainchi.ui.ExportScreen(p, x, {}, {}) } }
         until("Share to Instagram"); settle(); shot("export-small"); rule.onNodeWithText("PNG").assertIsDisplayed()
     }
 
     private var picked: String? = null; private var started: String? = null; private var deleted: String? = null
     private fun home(projects: List<ProjectMeta>, name: String) {
-        rule.setContent { KainchiTheme(false) { HomeScreen(projects, false, {}, {}, { started = it }, {}, { deleted = it }, onPhotos = { picked = it }) } }
+        rule.setContent { KainchiTheme { HomeScreen(projects, {}, { started = it }, {}, { deleted = it }, onPhotos = { picked = it }) } }
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(3000); Thread.sleep(1500); rule.waitForIdle()
         shot(name)
     }
@@ -168,7 +168,7 @@ class ScreenshotTest {
     private fun editorWith(name: String) {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "scrap" }); fillPhotos(p, name)
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle(); shot(name)
         rule.runOnIdle { ed.tab = "frame" }; rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle(); shot("$name-panel")
     }
@@ -186,7 +186,7 @@ class ScreenshotTest {
         }
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "scrap" })
         val ed = Editor(p, store, MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle(); Thread.sleep(500); rule.waitForIdle()
         shot("editor")
         rule.runOnIdle { ed.tab = "tpl" }
@@ -199,7 +199,7 @@ class ScreenshotTest {
     /** Tapping a template only shows it: every slide can be swiped, and nothing changes until it is used. */
     private fun look(name: String) {
         val p = newProject("portrait"); p.n = 5; buildTemplate(p, TEMPLATES.first { it.k == "scrap" }); val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.runOnIdle { ed.applyTemplate("headline") }; settle(1500); shot(name)
         rule.onNodeWithTag("slides").performTouchInput { swipeLeft() }; settle(); rule.onNodeWithText("2/5").assertExists()
         rule.onNodeWithContentDescription("The whole template, 5 slides").performTouchInput { click(centerRight - androidx.compose.ui.geometry.Offset(20f, 0f)) }; settle(); rule.onNodeWithText("5/5").assertExists(); shot("$name-last")
@@ -213,7 +213,7 @@ class ScreenshotTest {
     /** Save and a tap elsewhere keep the new name, Cancel brings the old one back. */
     @Test fun renaming() {
         val p = newProject("portrait").apply { name = "Headline"; buildTemplate(this, TEMPLATES.first { it.k == "headline" }) }; val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         fun type(s: String) { rule.onNodeWithText(p.name).performClick(); settle(200); rule.onNodeWithContentDescription("Project name").performTextReplacement(s); settle(200) }
         settle(); shot("name"); type("Metro story"); shot("naming"); org.junit.Assert.assertEquals("Headline", p.name)
         rule.onNodeWithText("Save").performClick(); settle(200); org.junit.Assert.assertEquals("Metro story", p.name); rule.onNodeWithText("Metro story").assertExists()
@@ -234,7 +234,7 @@ class ScreenshotTest {
 
     @Test fun emptyEditor() {
         val ed = Editor(newProject("story"), Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle(); shot("editor-empty")
         rule.runOnIdle { ed.addText("retro"); ed.addShape("star"); ed.addSticker("🔥") }
         rule.waitForIdle(); shot("editor-added")
@@ -263,7 +263,7 @@ class ScreenshotTest {
 
         val ep = newProject("portrait"); buildTemplate(ep, TEMPLATES.first { it.k == "torn" }); fillPhotos(ep, "ed")
         val ed = Editor(ep, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
         shot("editor-torn")
         rule.runOnIdle { ed.tab = "trans" }
@@ -292,7 +292,7 @@ class ScreenshotTest {
     @Config(qualifiers = "+night") @Test fun darkEditor() {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "black" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         val e = p.els.first { it.t == "img" }
         rule.runOnIdle { ed.select(e.id) }
@@ -326,7 +326,7 @@ class ScreenshotTest {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "split" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
         for (k in 0 until 6) { val id = "tray$k"; fakePhoto(id, 0, k); p.assets[id] = "$id.jpg" }
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         rule.runOnIdle { ed.onPhotos((0 until 6).map { app.kainchi.data.Imported("tray$it", 800, 600) }, null) }
         rule.waitForIdle(); Thread.sleep(300); rule.waitForIdle()
@@ -358,7 +358,7 @@ class ScreenshotTest {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "clean" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
         for (k in 0 until 4) { val id = "sel$k"; fakePhoto(id, 0xffff7d5a.toInt(), 0xff2b2d42.toInt()); p.assets[id] = "$id.jpg" }
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         val f = p.els.first { it.t == "img" }
         rule.runOnIdle { ed.onPhotos((0 until 4).map { app.kainchi.data.Imported("sel$it", 800, 600) }, f.id) }
@@ -380,7 +380,7 @@ class ScreenshotTest {
         save(Render.renderBitmap(p, { ImageCache.get(it) }, .4f, 0f, p.TW, Ph.NONE), "strip-frames")
         val q = newProject("portrait"); val eq = Editor(q, Store(rule.activity), MainScope(), host)
         val shown = androidx.compose.runtime.mutableStateOf(eq)
-        rule.setContent { KainchiTheme(false) { androidx.compose.runtime.key(shown.value) { EditorScreen(shown.value, {}, {}, {}, {}, null, {}) } } }
+        rule.setContent { KainchiTheme { androidx.compose.runtime.key(shown.value) { EditorScreen(shown.value, {}, {}, {}, {}, null, {}) } } }
         rule.waitForIdle()
         rule.runOnIdle { eq.tab = "frame" }
         rule.waitForIdle(); Thread.sleep(600); rule.waitForIdle(); shot("frames")
@@ -402,7 +402,7 @@ class ScreenshotTest {
     @Test fun singleTears() {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "torn" }); fillPhotos(p, "tear")
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         val seams = p.els.count { it.onSeam }
         rule.runOnIdle { ed.fitView(1); ed.tab = "trans" }
@@ -437,7 +437,7 @@ class ScreenshotTest {
         java.io.File(store.dir(p.id), "assets").apply { mkdirs() }.let { d -> java.io.File(d, "me.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         val ed = Editor(p, store, MainScope(), host)
         val e = app.kainchi.model.frameEl(100f, 200f, 800f, 700f) { src = "me"; r = 12f; cz = 1.3f; cx = -.4f; frame = "mat"; shadow = true }; p.els += e
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         fun waitCut() {
             var n = 0; while (ed.cutting && n++ < 200) { Thread.sleep(100); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
@@ -466,7 +466,7 @@ class ScreenshotTest {
     @Test fun photoZoomsInsideItsFrame() {
         val p = newProject("portrait"); fakePhoto("zoom", 0xffff7d5a.toInt(), 0xff2b2d42.toInt()); p.assets["zoom"] = "zoom.jpg"
         val ed = Editor(p, Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(false) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle()
         val e = El(t = "img").apply { id = "z"; src = "zoom"; x = 200f; y = 300f; w = 640f; h = 640f; r = 20f; flip = true }
         rule.runOnIdle { p.els.add(e); ed.commit(); ed.select("z") }
@@ -500,7 +500,7 @@ class ScreenshotTest {
 
     @Test fun startCardCanBeClosed() {
         val ed = Editor(newProject("portrait"), Store(rule.activity), MainScope(), host)
-        rule.setContent { KainchiTheme(true) { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        app.kainchi.ui.Look.matchWallpaper(true); rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
         rule.waitForIdle(); shot("start-card")
         rule.onNodeWithContentDescription("Close and start from scratch").performClick()
         rule.waitForIdle(); rule.onNodeWithText("Start with").assertDoesNotExist(); shot("start-closed")

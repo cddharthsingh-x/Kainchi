@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The screen shown while the app starts, in each choice of colors. Picked by MainActivity, from Look.kt. -->
+<resources>
+    <style name="Splash.Neel" parent="Theme.Kainchi"><item name="android:windowSplashScreenBackground">#F3F3FC</item></style>
+    <style name="Splash.Kaajal" parent="Theme.Kainchi"><item name="android:windowSplashScreenBackground">#0C0A0B</item></style>
+    <style name="Splash.Jamun" parent="Theme.Kainchi"><item name="android:windowSplashScreenBackground">#231028</item></style>
+    <style name="Splash.Panna" parent="Theme.Kainchi"><item name="android:windowSplashScreenBackground">#07291F</item></style>
+    <style name="Splash.Mor" parent="Theme.Kainchi"><item name="android:windowSplashScreenBackground">#04313D</item></style>
+</resources>

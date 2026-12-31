@@ -34,7 +34,7 @@ object Samples {
 
     /** The welcome strip: one long picture made of photos that run across the cuts. Same numbers as heroStrip() in app.js. */
     fun strip(): Project = newProject("portrait").apply {
-        n = 4; bg.c[0] = "#fcf4f3"
+        n = 4; bg.c[0] = "#ffffff00" // the page shows between the photos
         fun put(name: String, x: Float, y: Float, w: Float, h: Float) { els += frameEl(x, y, w, h) { src = name } }
         put("beach", 0f, 0f, 2390f, 1350f)
         put("palace", 2420f, 0f, 1160f, 870f)

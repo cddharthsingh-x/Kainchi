@@ -37,8 +37,8 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
     val cs = MaterialTheme.colorScheme
     val stage = cs.surface.toArgb(); val tileFill = cs.surfaceContainer.toArgb(); val ink = cs.onSurface.toArgb(); val mute = cs.onSurfaceVariant.toArgb()
-    val cut = cs.primary.toArgb(); val white = 0xfffff3f1.toInt(); val dark = 0xff3b0a18.toInt()
-    val uiFont = app.kainchi.render.Fonts.typeface("Figtree", 600, false)
+    val cut = cs.primary.toArgb(); val halo = cs.onPrimary.toArgb(); val shade = Shade.toArgb(); val white = 0xfffff3f1.toInt(); val dark = 0xff3b0a18.toInt()
+    val uiFont = app.kainchi.render.Fonts.typeface(Look.letters.ui, 600, false)
 
     // new items settle in, and fits glide instead of jumping
     val popMs = remember { Animatable(1e4f) }
@@ -81,7 +81,7 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
             val px = density / z
             c.drawColor(stage)
             c.save(); c.translate(ox, oy); c.scale(z, z)
-            c.drawRect(0f, 0f, p.TW, p.H, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; setShadowLayer(10 * px, 0f, 5 * px, withAlpha(dark, .26f)) })
+            c.drawRect(0f, 0f, p.TW, p.H, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = -1; setShadowLayer(10 * px, 0f, 5 * px, withAlpha(shade, if (Look.paper.light) .26f else .5f)) })
             c.save(); c.clipRect(0f, 0f, p.TW, p.H)
             Render.drawBg(c, p, p.TW, p.H, ed.images)
             for (e in p.els) {
@@ -125,9 +125,9 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
             // selection box and handles
             ed.selEl()?.let { e ->
                 c.save(); c.translate(e.x + e.w / 2, e.y + e.h / 2); c.rotate(e.r)
-                // pomegranate on a pale edge, so it shows on light and dark photos alike
+                // one light and one dark line, so it shows on any photo
                 fun stroke(col: Int, a: Float, w: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(col, a * sv.coerceIn(0f, 1f)); style = Paint.Style.STROKE; strokeWidth = w * px }
-                c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, stroke(white, 1f, 4f)); c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, stroke(cut, 1f, 2f))
+                c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, stroke(halo, 1f, 4f)); c.drawRect(-e.w / 2, -e.h / 2, e.w / 2, e.h / 2, stroke(cut, 1f, 2f))
                 // thirds, while a photo is moved inside its frame
                 if (ed.cropMode) for (i in 1..2) {
                     val x = e.w * (i / 3f - .5f); val y = e.h * (i / 3f - .5f)
@@ -135,11 +135,11 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
                     c.drawLine(-e.w / 2, y, e.w / 2, y, stroke(dark, .3f, 2f)); c.drawLine(-e.w / 2, y, e.w / 2, y, stroke(white, .8f, 1f))
                 }
                 if (!e.lock && !ed.cropMode) for ((k, hx, hy) in ed.handles(e)) {
-                    if (k == "rot") { c.drawLine(0f, -e.h / 2, 0f, hy, stroke(white, 1f, 4f)); c.drawLine(0f, -e.h / 2, 0f, hy, stroke(cut, 1f, 2f)) }
+                    if (k == "rot") { c.drawLine(0f, -e.h / 2, 0f, hy, stroke(halo, 1f, 4f)); c.drawLine(0f, -e.h / 2, 0f, hy, stroke(cut, 1f, 2f)) }
                     val rad = (if (k == "br" || k == "rot") 9f else 6.5f) * px * sv
-                    c.drawCircle(hx, hy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = white })
+                    c.drawCircle(hx, hy, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = halo })
                     c.drawCircle(hx, hy, rad, stroke(cut, 1f, 2f))
-                    if (k == "rot") c.drawCircle(hx, hy, rad * .32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark })
+                    if (k == "rot") c.drawCircle(hx, hy, rad * .32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
                 }
                 c.restore()
             }

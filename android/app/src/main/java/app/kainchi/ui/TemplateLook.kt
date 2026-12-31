@@ -128,7 +128,7 @@ private fun LookPage(t: Template, format: String, slides: Int, replaces: Boolean
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
             val w = minOf(maxWidth - 44.dp, maxHeight * ar); val shape = RoundedCornerShape(16.dp)
-            Box(Modifier.size(w, w / ar).shadow(14.dp, shape, ambientColor = Ink, spotColor = Ink).background(paper)) {
+            Box(Modifier.size(w, w / ar).shadow(14.dp, shape, ambientColor = Shade, spotColor = Shade).background(paper)) {
                 HorizontalPager(pager, Modifier.fillMaxSize().testTag("slides")) { i ->
                     Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Slide ${i + 1}" }) {
                         bmp?.let { b ->
@@ -137,7 +137,7 @@ private fun LookPage(t: Template, format: String, slides: Int, replaces: Boolean
                         }
                     }
                 }
-                if (n > 1) Text("${pager.currentPage + 1}/$n", Modifier.align(Alignment.TopEnd).padding(12.dp).background(cs.onSurface, Pill).padding(horizontal = 11.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = OnAnar)
+                if (n > 1) Text("${pager.currentPage + 1}/$n", Modifier.align(Alignment.TopEnd).padding(12.dp).background(cs.onSurface, Pill).padding(horizontal = 11.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium, color = OnInk)
             }
         }
         if (n > 1) Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {

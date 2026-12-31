@@ -99,7 +99,7 @@ fun PreviewScreen(p: Project, exporter: Exporter, onClose: () -> Unit, onExport:
         // the whole post stays in view, however tall the slides are
         val w = minOf(maxWidth, 420.dp, (maxHeight - (if (p.format == "story") 74.dp else 220.dp)) * (p.W / p.H))
         val f = frames
-        if (f == null) Text("Rendering", style = MaterialTheme.typography.bodyLarge, color = OnAnar)
+        if (f == null) Text("Rendering", style = MaterialTheme.typography.bodyLarge, color = Pale)
         else Column(Modifier.arrive(0).width(w).clickable(remember { MutableInteractionSource() }, null) {}, horizontalAlignment = Alignment.CenterHorizontally) {
             if (p.format == "story") StoryMock(f) else PostMock(p, f)
             Row(Modifier.padding(top = 18.dp).wrapContentWidth(unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -116,7 +116,7 @@ private fun PostMock(p: Project, f: List<Bitmap>) {
     Surface(shape = RoundedCornerShape(10.dp), color = Color.White, contentColor = Color(0xFF111111)) {
         Column {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Rose))
+                Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
                 Spacer(Modifier.width(10.dp)); Text("you", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f)); Text("${pager.currentPage + 1}/${f.size}", color = Color(0xFF666666), style = MaterialTheme.typography.labelMedium)
             }
@@ -127,7 +127,7 @@ private fun PostMock(p: Project, f: List<Bitmap>) {
                 listOf(Icons.Outlined.FavoriteBorder, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Send).forEach { Icon(it, null, Modifier.padding(end = 14.dp)) }
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(f.size) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (i == pager.currentPage) Anar else Color(0xFFD9CCCD))) }
+                    repeat(f.size) { i -> Box(Modifier.size(6.dp).clip(CircleShape).background(if (i == pager.currentPage) Color(0xFF3A86FF) else Color(0xFFD9CCCD))) }
                 }
                 Spacer(Modifier.weight(1f)); Icon(Icons.Outlined.BookmarkBorder, null)
             }
@@ -162,7 +162,7 @@ private fun CutUp(p: Project, f: List<Bitmap>, onDone: () -> Unit, modifier: Mod
         launch { clock.animateTo(end, tween(end.toInt(), easing = LinearEasing)) }
         snapshotFlow { clock.value >= part }.first { it }; haptic.performHapticFeedback(HapticFeedbackType.Confirm); onDone()
     }
-    val bmps = remember(f) { f.map { it.asImageBitmap() } }
+    val cut = MaterialTheme.colorScheme.primary; val bmps = remember(f) { f.map { it.asImageBitmap() } }
     Row(if (wide) Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp) else Modifier) {
         Canvas(Modifier.size(w * n + gap * (n - 1), h).semantics { contentDescription = "Your ${if (n > 1) "$n slides" else "image"}" }) {
             val t = clock.value; val open = if (t < part) 0f else springAt(t - part); val g = gap.toPx() * open; val sw = w.toPx()
@@ -180,7 +180,7 @@ private fun CutUp(p: Project, f: List<Bitmap>, onDone: () -> Unit, modifier: Mod
             if (fade > 0) for (i in 1 until n) {
                 val k = blade.transform(((t - 260 - i * step) / 240).coerceIn(0f, 1f)); if (k <= 0f) continue
                 val x = left + i * (sw + g) - g / 2; val over = 14.dp.toPx()
-                drawLine(Anar, Offset(x, -over), Offset(x, -over + (size.height + 2 * over) * k), 2.dp.toPx(), alpha = fade)
+                drawLine(cut, Offset(x, -over), Offset(x, -over + (size.height + 2 * over) * k), 2.dp.toPx(), alpha = fade)
             }
         }
     }
