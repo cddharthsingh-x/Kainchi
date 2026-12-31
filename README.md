@@ -2,6 +2,8 @@
 
 Kainchi is a web app for making Instagram carousels, collages, posts and stories. You design on one long canvas, Kainchi cuts it into seamless slides, and the swipe looks like one continuous picture.
 
+Open it at https://cddharthsingh.github.io/Kainchi/
+
 ## Features
 
 - Carousels of 1 to 20 slides in square (1:1), portrait (4:5), story (9:16) or landscape (1.91:1) size

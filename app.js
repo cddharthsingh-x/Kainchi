@@ -1901,7 +1901,7 @@ function openMenu(){
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
-const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh-x/kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
+const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh/Kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
 /* ---- new post ---- */
 function newPost(){
   const m = modal(`<div class="sheet"><h3 class="xl">New post</h3><div class="starts" id="starts" role="radiogroup" aria-label="Slide shape"></div><div class="row two"><button class="btn" data-new>Start blank</button><button class="btn p" data-newphotos>Choose photos</button></div><p class="note mid">Your photos never leave your phone.</p></div>`); drawShapes();
