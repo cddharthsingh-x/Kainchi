@@ -413,6 +413,15 @@ private fun CutPanel(ed: Editor, e: El) {
 }
 
 @Composable
+private fun PartPanel(ed: Editor, e: El) {
+    Note("This was cut where two slides were moved apart. Make it whole to change what is in it.")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionButton("Make it whole", null, primary = true) { ed.makeWhole() }
+        ActionButton("Flip", Ic.flip) { ed.edit { e.flip = !e.flip } }
+    }
+}
+
+@Composable
 private fun TransElPanel(ed: Editor, e: El) {
     ed.tick
     SectionLabel("Style")
@@ -574,13 +583,14 @@ private fun CanvasPanel(ed: Editor) {
         }
         QuietButton({ ed.insertSlide(ed.curSlide() + 1) }) { Text("Insert after ${ed.curSlide() + 1}") }
         if (p.n > 1) QuietButton({ ed.removeSlide(ed.curSlide()) }) { Text("Delete slide ${ed.curSlide() + 1}") }
+        if (p.n > 1) QuietButton({ ed.arranging = true }) { Icon(Ic.arrange, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Rearrange") }
     }
     Note("Instagram allows up to 20 slides in one carousel. Each slide exports at ${p.fmt.w} × ${p.fmt.h} px.")
 }
 
 /* ---------------- Element panels ---------------- */
 
-fun elTitle(e: El) = when (e.t) { "img" -> if (e.cut != null) "Cutout" else if (e.src != null) "Photo" else "Frame"; "text" -> "Text"; "sticker" -> "Sticker"; "trans" -> if (e.free) "Tear" else "Edge"; else -> "Shape" }
+fun elTitle(e: El) = when (e.t) { "img" -> if (e.cut != null) "Cutout" else if (e.src != null) "Photo" else "Frame"; "text" -> "Text"; "sticker" -> "Sticker"; "trans" -> if (e.free) "Tear" else "Edge"; "part" -> "Cut part"; else -> "Shape" }
 
 @Composable
 fun ElementActions(ed: Editor, e: El) {
@@ -601,6 +611,7 @@ fun ElementPanel(ed: Editor, e: El, onPick: (String?) -> Unit) {
         "text" -> TextPanel(ed, e)
         "sticker" -> StickerElPanel(ed, e)
         "trans" -> TransElPanel(ed, e)
+        "part" -> PartPanel(ed, e)
         else -> ShapePanel(ed, e)
     }
     SectionLabel("Arrange")

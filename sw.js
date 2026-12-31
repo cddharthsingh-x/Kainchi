@@ -1,5 +1,5 @@
 // Offline cache: app shell first, network updates it in the background.
-const C = 'kainchi-v17';
+const C = 'kainchi-v18';
 // The cutout tool is big and rarely changes, so it is kept in its own cache and only fetched when first used.
 const BIG = 'kainchi-cutout-1', isBig = u => /\/cutout\/.*\.(wasm|tflite)$/.test(new URL(u).pathname);
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',

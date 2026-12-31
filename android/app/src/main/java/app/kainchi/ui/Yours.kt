@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import app.kainchi.model.Project
 import app.kainchi.model.photo
+import app.kainchi.model.pic
 import java.io.File
 
 const val NO_TEMPLATES = "Nothing here yet. Save your own colors, fonts and logo as a template, then start every post from it."
@@ -47,9 +48,9 @@ const val NO_TEMPLATES = "Nothing here yet. Save your own colors, fonts and logo
 @Composable
 fun SaveTemplateSheet(p: Project, picture: (String) -> File?, onDismiss: () -> Unit, onSave: (String, Set<String>) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val photos = remember { p.els.filter { it.t == "img" && it.src != null }.distinctBy { it.photo } }
+    val photos = remember { p.els.filter { it.pic != null }.distinctBy { it.photo } }
     // see-through pictures are usually logos
-    var keep by remember { mutableStateOf(photos.filter { it.keep ?: (it.cut == null && p.assets[it.src]?.endsWith(".png") == true) }.mapNotNull { it.photo }.toSet()) }
+    var keep by remember { mutableStateOf(photos.filter { it.keep ?: (it.pic?.cut == null && p.assets[it.pic?.src]?.endsWith(".png") == true) }.mapNotNull { it.photo }.toSet()) }
     var name by remember { mutableStateOf(p.name) }
     BottomSheet(onDismiss) { close ->
         val save = { close { onSave(name.trim().ifEmpty { p.name }, keep) } }
@@ -66,7 +67,7 @@ fun SaveTemplateSheet(p: Project, picture: (String) -> File?, onDismiss: () -> U
                 photos.forEachIndexed { i, e ->
                     val id = e.photo!!; val on = id in keep; val src = remember { MutableInteractionSource() }; val k by animateFloatAsState(if (on) 1f else 0f, lively(), label = "keep")
                     Box(Modifier.pressScale(src).size(78.dp).clip(ThumbShape).background(cs.surfaceContainerHighest).toggleable(on, src, null) { keep = if (it) keep + id else keep - id }.semantics { contentDescription = "Picture ${i + 1}" }) {
-                        picture(e.src!!)?.let { FileThumb(it, Modifier.fillMaxSize().graphicsLayer { alpha = (.55f + .45f * k).coerceIn(0f, 1f) }) }
+                        picture(e.pic!!.src!!)?.let { FileThumb(it, Modifier.fillMaxSize().graphicsLayer { alpha = (.55f + .45f * k).coerceIn(0f, 1f) }) }
                         if (k > .02f) Box(Modifier.fillMaxSize().border((3 * k.coerceAtMost(1f)).dp, cs.primary, ThumbShape))
                         Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).graphicsLayer { scaleX = k; scaleY = k }.background(cs.primary, CircleShape), contentAlignment = Alignment.Center) { Icon(Ic.check, null, Modifier.size(16.dp), tint = cs.onPrimary) }
                     }

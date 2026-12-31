@@ -101,6 +101,8 @@ data class El(
     var ft: Float = 1f,
     /** Set when [src] is a person cut out of a photo. */
     var cut: Cut? = null,
+    /** For t = part: what a slide kept of something that was cut when slides were moved apart. */
+    var part: Part? = null,
     /** The sample photo an empty frame shows until it gets a real one. */
     var demo: String? = null,
 ) {
@@ -121,10 +123,16 @@ data class Cut(
     var bw: Float = 0f, var bc: String = "#ffffff", var shadow: Boolean = false, var flip: Boolean = false,
 )
 
-/** The photo behind this element, also when it is a cutout. */
-val El.photo: String? get() = cut?.src ?: src
+/** The whole of something that was cut, placed from the top left corner of its part, which was [w] by [h] then. Parts of one thing share [g]. [l] and [r] tell where it was cut. */
+@Serializable
+data class Part(var g: String = "", var w: Float = 1f, var h: Float = 1f, var l: Boolean = false, var r: Boolean = false, var el: El = El())
+
+/** The picture in this element, also when only a part of it shows. */
+val El.pic: El? get() = part?.el?.pic ?: takeIf { t == "img" && src != null }
+/** The photo behind this element, also when it is a cutout or a part. */
+val El.photo: String? get() = part?.el?.photo ?: cut?.src ?: src
 /** Every stored picture this element needs. */
-val El.assets: List<String> get() = listOfNotNull(src, cut?.src)
+val El.assets: List<String> get() = part?.el?.assets ?: listOfNotNull(src, cut?.src)
 
 @Serializable
 data class Project(
