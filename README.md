@@ -21,6 +21,7 @@ Open it at https://cddharthsingh.github.io/Kainchi/
 - Solid, gradient and aurora backgrounds, a photo stretched across every slide, and grain or pattern textures
 - 48 templates for news, memes, stories, guides and photos, each shown in full before you use it, undo and redo, and automatic saving on your device
 - Your own templates: design one from scratch or save a project as one, choose which pictures stay (such as a logo), and start every post from it
+- Appearance: choose the app's own colors (six sets, light and dark), lettering (three pairs of fonts) and animation from the menu. It is kept on your device and never changes your designs
 - Instagram-style preview, then export as JPG or PNG slides, a .zip, or one panorama image. On phones, Share sends every slide to Instagram in order.
 
 ## Install on your phone
@@ -43,4 +44,6 @@ Projects are stored in the browser's IndexedDB and never leave the device.
 
 The sample trip photos are credited in [samples/CREDITS.md](samples/CREDITS.md).
 
-The app is set in Bodoni Moda and Figtree, with notes in Nothing You Could Do. All three are served from `fonts/` and licensed under the SIL Open Font License.
+The app is set in Bodoni Moda and Figtree, with notes in Nothing You Could Do. The other letterings use Marcellus with Jost, and Hanken Grotesk. All of them are served from `fonts/` and licensed under the SIL Open Font License.
+
+To add a set of colors or a lettering, add it to `LOOKS` in `app.js` and to the top of `style.css`, then to `android/app/src/main/java/app/kainchi/ui/Look.kt` with the same values.

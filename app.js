@@ -452,10 +452,10 @@ function drawImg(ctx, e, ph, hi){
   } else if (ph === 'sample') {
     if (!drawSample(ctx, e, w, h)) { ctx.fillStyle = '#b9bbb6'; ctx.fillRect(-w / 2, -h / 2, w, h); }
   } else if (ph) {
-    ctx.fillStyle = '#ecd6d5'; ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = ph === 'soft' ? '#ecd6d5' : ui.bg3; ctx.fillRect(-w / 2, -h / 2, w, h);
     const a = ctx.globalAlpha; ctx.globalAlpha = a * .5; const had = e.demo && drawSample(ctx, e, w, h); ctx.globalAlpha = a;
-    const s = Math.min(w, h) * .12; if (had && ph !== 'soft') { ctx.fillStyle = 'rgba(252,244,243,.92)'; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill(); }
-    if (ph !== 'soft') { ctx.strokeStyle = '#8e1230'; ctx.lineWidth = Math.max(3, s * .07); ctx.lineCap = 'round';
+    const s = Math.min(w, h) * .12; if (had && ph !== 'soft') { ctx.fillStyle = ui.stage + 'eb'; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill(); }
+    if (ph !== 'soft') { ctx.strokeStyle = ui.cut; ctx.lineWidth = Math.max(3, s * .07); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke(); }
   } else if (fr) { ctx.fillStyle = '#ece3e0'; ctx.fillRect(-w / 2, -h / 2, w, h); }
   ctx.restore();
@@ -502,8 +502,8 @@ function drawScene(ctx, {ph = true, hi = false, live = false} = {}){
    Springs, written as CSS linear() curves so the page and the canvas move alike. Same numbers as Motion.kt. */
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 function spring(k, c){ let X = 0, v = 0, t = 0; const dt = 1 / 240, all = [0], pts = [0]; while (t < 1.6) { v += (-k * (X - 1) - c * v) * dt; X += v * dt; t += dt; all.push(X); if (all.length % 6 === 1) pts.push(+X.toFixed(4)); if (Math.abs(X - 1) < .0015 && Math.abs(v) < .02) break; } pts.push(1); return {ease:`linear(${pts.join()})`, ms:Math.round(t * 1000), at:ms => ms <= 0 ? 0 : all[Math.min(all.length - 1, Math.round(ms * .24))] ?? 1}; }
-const SP = spring(280, 24), PRESS = spring(550, 30);
-for (const [k, v] of [['--ss', SP.ease], ['--sd', (still ? 1 : SP.ms) + 'ms'], ['--ps', PRESS.ease], ['--pd', PRESS.ms + 'ms']]) document.documentElement.style.setProperty(k, v);
+const PRESS = spring(550, 30);
+let SP = spring(280, 24);   // how things travel: people can change it, see LOOKS
 const mv = (el, kf, o = {}) => el.animate(kf, {duration:still ? 1 : SP.ms, easing:SP.ease, fill:'backwards', ...o});
 const fadeIn = (el, ms = 220, delay = 0) => el.animate([{opacity:0}, {opacity:1}], {duration:still ? 1 : ms, delay:still ? 0 : delay, fill:'backwards', easing:'ease-out'});
 // things marked data-in arrive one after the other
@@ -564,7 +564,7 @@ function render(){
   const z = view.z;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = ui.stage; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * view.ox, dpr * view.oy);
-  ctx.save(); ctx.shadowColor = 'rgba(59,10,24,.26)'; ctx.shadowBlur = 20 * dpr; ctx.shadowOffsetY = 5 * dpr; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, TW(), H()); ctx.restore();
+  ctx.save(); ctx.shadowColor = ui.lift; ctx.shadowBlur = 20 * dpr; ctx.shadowOffsetY = 5 * dpr; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, TW(), H()); ctx.restore();
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, TW(), H()); ctx.clip(); drawScene(ctx, {live:true}); ctx.restore(); if (pops.size) dirty();
   // elements spilling out of canvas: faint
   ctx.save(); ctx.globalAlpha = .25; ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); ctx.rect(0, 0, TW(), H()); ctx.clip('evenodd');
@@ -573,7 +573,7 @@ function render(){
   if (P.n < 20) { const r = addTile(); ctx.save(); ctx.fillStyle = ui.bg2; rr2(ctx, r.x, r.y, r.w, r.h, Math.min(r.w * .16, 24 * px)); ctx.fill();
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2 - 8 * px, k = Math.min(12 * px, r.w * .12);
     ctx.strokeStyle = ui.ink; ctx.lineWidth = 1.75 * px; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - k, cy); ctx.lineTo(cx + k, cy); ctx.moveTo(cx, cy - k); ctx.lineTo(cx, cy + k); ctx.stroke();
-    ctx.fillStyle = ui.mute; ctx.font = `600 ${Math.min(13 * px, r.w * .19)}px ${UIF}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText('Add slide', cx, cy + k + 20 * px); ctx.restore(); }
+    ctx.fillStyle = ui.mute; ctx.font = `600 ${Math.min(13 * px, r.w * .19)}px ${ui.font}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText('Add slide', cx, cy + k + 20 * px); ctx.restore(); }
   // the cuts: a dashed line that reads on any photo
   ctx.save(); ctx.setLineDash([5 * px, 5 * px]);
   for (let i = 1; i < P.n; i++) { const x = i * W(); for (const [o, c] of [[px * .8, 'rgba(20,4,9,.28)'], [0, '#fffaf8']]) { ctx.strokeStyle = c; ctx.lineWidth = 1.25 * px; ctx.beginPath(); ctx.moveTo(x + o, 0); ctx.lineTo(x + o, H()); ctx.stroke(); } }
@@ -581,25 +581,25 @@ function render(){
   // the frame a dragged photo will land in
   const dh = dropHover && P.els.find(o => o.id === dropHover);
   if (dh) { ctx.save(); ctx.translate(dh.x + dh.w / 2, dh.y + dh.h / 2); ctx.rotate((dh.r || 0) * deg); ctx.fillStyle = 'rgba(255,243,241,.4)'; ctx.fillRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h);
-    ctx.strokeStyle = DARK; ctx.lineWidth = 3 / view.z; ctx.strokeRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h); ctx.restore(); }
+    ctx.strokeStyle = '#3b0a18'; ctx.lineWidth = 3 / view.z; ctx.strokeRect(-dh.w / 2, -dh.h / 2, dh.w, dh.h); ctx.restore(); }
   // guides
-  ctx.save(); ctx.strokeStyle = CUT; ctx.lineWidth = 1.5 * px;
+  ctx.save(); ctx.strokeStyle = ui.cut; ctx.lineWidth = 1.5 * px;
   for (const g of guides) { ctx.beginPath(); g.x != null ? (ctx.moveTo(g.x, -2e4), ctx.lineTo(g.x, 2e4)) : (ctx.moveTo(-2e4, g.y), ctx.lineTo(2e4, g.y)); ctx.stroke(); }
   ctx.restore();
   // selection
   const e = selEl();
   if (e) {
     ctx.save(); ctx.translate(e.x + e.w / 2, e.y + e.h / 2); ctx.rotate((e.r || 0) * deg);
-    // white with a dark edge, so it shows on light and dark photos alike
-    const edge = draw => { ctx.strokeStyle = LIGHT; ctx.lineWidth = 4 * px; draw(); ctx.strokeStyle = CUT; ctx.lineWidth = 2 * px; draw(); };
+    // one light and one dark line, so it shows on any photo
+    const edge = draw => { ctx.strokeStyle = ui.on; ctx.lineWidth = 4 * px; draw(); ctx.strokeStyle = ui.cut; ctx.lineWidth = 2 * px; draw(); };
     const seg2 = (x0, y0, x1, y1) => () => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
     edge(() => ctx.strokeRect(-e.w / 2, -e.h / 2, e.w, e.h));
     // thirds, while a photo is moved inside its frame
     if (cropMode) for (const t of [-1 / 6, 1 / 6]) for (const d of [seg2(e.w * t, -e.h / 2, e.w * t, e.h / 2), seg2(-e.w / 2, e.h * t, e.w / 2, e.h * t)]) { ctx.strokeStyle = 'rgba(24,25,24,.3)'; ctx.lineWidth = 2 * px; d(); ctx.strokeStyle = 'rgba(254,254,253,.8)'; ctx.lineWidth = px; d(); }
     if (!e.lock && !cropMode) for (const [k, hx, hy] of handles(e)) {
       if (k === 'rot') edge(seg2(0, -e.h / 2, 0, hy));
-      ctx.beginPath(); ctx.arc(hx, hy, (k === 'br' || k === 'rot' ? 9 : 6.5) * px, 0, 7); ctx.fillStyle = LIGHT; ctx.fill(); ctx.strokeStyle = CUT; ctx.lineWidth = 2 * px; ctx.stroke();
-      if (k === 'rot') { ctx.beginPath(); ctx.arc(hx, hy, 3 * px, 0, 7); ctx.fillStyle = DARK; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(hx, hy, (k === 'br' || k === 'rot' ? 9 : 6.5) * px, 0, 7); ctx.fillStyle = ui.on; ctx.fill(); ctx.strokeStyle = ui.cut; ctx.lineWidth = 2 * px; ctx.stroke();
+      if (k === 'rot') { ctx.beginPath(); ctx.arc(hx, hy, 3 * px, 0, 7); ctx.fillStyle = ui.ink; ctx.fill(); }
     }
     ctx.restore();
   }
@@ -612,8 +612,23 @@ function render(){
   if (sc.hidden === show) sc.hidden = !show;
 }
 // Colors the canvas shares with the style sheet.
-const CUT = '#8e1230', LIGHT = '#fffaf8', DARK = '#3b0a18', UIF = 'Figtree, system-ui, sans-serif', ui = {};
-{ const c = getComputedStyle(document.documentElement); for (const [k, v] of [['stage', '--bg'], ['bg2', '--bg2'], ['ink', '--ink'], ['mute', '--mute']]) ui[k] = c.getPropertyValue(v).trim(); }
+const ui = {};
+/* ---- Appearance: the app's own colors, lettering and motion. Designs never change with it. ----
+   Kept on this device. Colors and fonts are in style.css; Look.kt has the same choices. The first of each is the default, except for motion. */
+const LOOKS = {
+  color:[['anar','Anar','Pearl and pomegranate'],['neel','Neel','Moonlight and indigo'],['kaajal','Kaajal','Kohl black and champagne'],['jamun','Jamun','Deep plum and rose gold'],['panna','Panna','Emerald and pale gold'],['mor','Mor','Peacock teal and coral']],
+  letters:[['couture','Couture','Like a fashion cover'],['carved','Carved','Calm and stately'],['fine','Fine line','Thin, modern and quiet']],
+  motion:[['calm','Calm','Slow glides, no bounce',150,25],['lively','Lively','Quick, with a soft landing',280,24],['expressive','Expressive','Springy, with more flourish',210,15]]};
+const look = {color:'anar', letters:'couture', motion:'lively'};
+try { const l = JSON.parse(localStorage.getItem('kainchi-look')) || {}; for (const k in look) if (LOOKS[k].some(o => o[0] === l[k])) look[k] = l[k]; } catch (e) {}
+const lookOf = k => LOOKS[k].find(o => o[0] === look[k]);
+function applyLook(){
+  const root = document.documentElement, [, , , k, c] = lookOf('motion'); SP = spring(k, c); root.dataset.color = look.color; root.dataset.letters = look.letters;
+  for (const [k, v] of [['--ss', SP.ease], ['--sd', (still ? 1 : SP.ms) + 'ms'], ['--ps', PRESS.ease], ['--pd', PRESS.ms + 'ms']]) root.style.setProperty(k, v);
+  const css = getComputedStyle(root); for (const [k, v] of [['stage', '--bg'], ['bg2', '--bg2'], ['bg3', '--bg3'], ['ink', '--ink'], ['mute', '--mute'], ['cut', '--acc'], ['on', '--on'], ['lift', '--lift'], ['font', '--ui']]) ui[k] = css.getPropertyValue(v).trim();
+  $('meta[name=theme-color]').content = ui.stage;
+}
+applyLook();
 // The slides, under the canvas: tap a dot to go there.
 let railKey = '';
 function drawRail(){
@@ -1916,10 +1931,26 @@ function drawNav(){
 }
 /* ---- the menu: the app leans aside ---- */
 function openMenu(){
-  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-credits data-in>Photo credits</button></div>`;
+  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button></div>`;
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
+/* ---- appearance: every choice shows at once, on the whole app ---- */
+function openLooks(){
+  const pick = (k, face) => LOOKS[k].map(([v, name]) => `<button class="look" role="radio" data-look="${k}" data-to="${v}"><span data-${k}="${v}">${face}</span><small${k === 'letters' ? ` data-letters="${v}"` : ''}>${name}</small></button>`).join('');
+  const group = (k, name, cls, html) => `<div class="lbl">${name}<small data-note="${k}"></small></div><div class="${cls}" role="radiogroup" aria-label="${name}">${html}</div>`;
+  const m = modal(`<div class="sheet"><h3 class="xl">Appearance</h3><p class="note">Changes the app on this device. Your designs stay as they are.</p>
+    ${group('color', 'Colors', 'looks', pick('color', '<svg viewBox="4 6 16 12" aria-hidden="true"><path d="M4.5 6.500H13L10 15.500H4.500z"/><path d="M14.600 8.500h4.900v9h-7.900z"/></svg>'))}
+    ${group('letters', 'Lettering', 'looks', pick('letters', 'Aa'))}
+    ${group('motion', 'Animation', 'feel', LOOKS.motion.map(([v, name]) => `<button role="radio" data-look="motion" data-to="${v}">${name}</button>`).join(''))}
+    <button class="btn p done" data-x="close">Done</button></div>`);
+  const mark = () => { for (const k in look) { m.querySelector(`[data-note="${k}"]`).textContent = k === 'motion' && still ? 'Off in your device settings' : lookOf(k)[2]; m.querySelectorAll(`[data-look="${k}"]`).forEach(b => b.setAttribute('aria-checked', b.dataset.to === look[k])); } m.querySelector('.feel').style.setProperty('--i', LOOKS.motion.indexOf(lookOf('motion'))); };
+  mark();
+  m.onclick = ev => { if (ev.target === m || ev.target.closest('[data-x]')) return closeModal(); const b = ev.target.closest('[data-look]'); if (!b || look[b.dataset.look] === b.dataset.to) return;
+    look[b.dataset.look] = b.dataset.to; try { localStorage.setItem('kainchi-look', JSON.stringify(look)); } catch (e) {}
+    const change = () => { applyLook(); mark(); drawNav(); };
+    if (still || b.dataset.look === 'motion' || !document.startViewTransition) change(); else document.startViewTransition(change); };
+}
 const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh/Kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
 /* ---- new post ---- */
 function newPost(){
@@ -1966,7 +1997,7 @@ async function showHome(){
   $('#projects').innerHTML = all.map(p => `<article class="pstrip" data-in><div class="prow"><h2>${esc(p.name)}</h2><small>${meta(p)}</small><button class="ib" data-astpl="${esc(p.id)}" aria-label="Save ${esc(p.name)} as a template" title="Save as template">${ic('tplplus', 20)}</button><button class="ib" data-delp="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">${ic('trash', 20)}</button></div><div class="px"><button data-open="${esc(p.id)}" aria-label="Open ${esc(p.name)}"><img alt="" src="${cover(p)}"></button></div></article>`).join('');
   if (page === 'projects' && !had) enter($('#projects'));
   document.querySelectorAll('#shelf img').forEach(im => im.decode().then(() => pan(im.closest('[data-pan]')), () => {}));
-  if (!all.length && !$('#heroStrip canvas')) { await samplesReady; const c = document.createElement('canvas'), k = .6; c.width = 4320 * k; c.height = 1350 * k; const x = c.getContext('2d'); x.scale(k, k); x.fillStyle = '#fcf4f3'; x.fillRect(0, 0, 4320, 1350); for (const [n, l, t, w, h] of HERO) { x.save(); x.translate(l + w / 2, t + h / 2); drawImg(x, frame(0, 0, w, h, {demo:n, own:true}), 'sample'); x.restore(); } $('#heroStrip').prepend(c); }
+  if (!all.length && !$('#heroStrip canvas')) { await samplesReady; const c = document.createElement('canvas'), k = .6; c.width = 4320 * k; c.height = 1350 * k; const x = c.getContext('2d'); x.scale(k, k); for (const [n, l, t, w, h] of HERO) { x.save(); x.translate(l + w / 2, t + h / 2); drawImg(x, frame(0, 0, w, h, {demo:n, own:true}), 'sample'); x.restore(); } $('#heroStrip').prepend(c); }
 }
 function ago(t){ const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, {day:'numeric', month:'long'}); }
 // Carries the tapped picture into the editor, where it becomes the canvas.
@@ -1986,6 +2017,7 @@ document.addEventListener('click', async ev => {
   if (d.flow) return flow.by(+d.flow);
   if ('newpost' in d) return newPost();
   if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
+  if ('looks' in d) return openLooks();
   if ('newtpl' in d) return newTemplate();
   if (d.astpl) { const p = await dbGet(d.astpl); if (p) saveTpl(p, q => { wallCat = 'yours'; drawCats(); drawWall(); go('templates'); toast(`${q.name} is ready to use`); }); return; }
   if (d.htpl) { const t = findT(d.htpl); if (t.own) return previewTemplate(t, t.own.format, t.own.n, el => fly(el, () => { const p = Object.assign(newProject(t.own.format), fromOwn(t.own), {name:t.name}); openProject(p, true); if (p.els.some(e => e.t === 'img' && !e.src)) toast('Tap a photo to put yours in its place'); }), false, el => fly(el, () => openProject(clone(t.own)))); return previewTemplate(t, 'portrait', t.n || 4, el => fly(el, () => { const p = newProject('portrait'); p.name = t.name; p.n = t.n || 4; openProject(p, true); applyTemplate2(t, true); })); }
