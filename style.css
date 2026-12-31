@@ -106,7 +106,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.5;stro
 .ttlrow{display:flex;align-items:center;justify-content:space-between;padding-right:var(--pad)}
 .ttlrow .ttl{padding-bottom:12px}
 .ttlrow .btn{height:46px;padding:0 20px 0 15px;gap:7px}
-.wall .none{padding:14px 0;grid-column:1/-1}
+.wall .none{margin:14px 0;grid-column:1/-1}
 .field{width:100%;height:52px;border:0;border-radius:18px;padding:0 18px;background:var(--bg3);font-size:17px;outline-offset:0}
 .savet{width:100%;margin-bottom:12px;gap:9px}
 .keep .tthumb{opacity:.55;transition:opacity var(--fade),box-shadow var(--fade)}
@@ -144,7 +144,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.5;stro
 .px{overflow-x:auto;scrollbar-width:none;padding:0 var(--pad);display:flex}
 .px button{flex:none}
 .px img{display:block;height:196px;width:auto;max-width:none;border-radius:12px;min-width:120px;background:var(--bg2)}
-.none{padding:0 var(--pad);display:grid;gap:22px;justify-items:start;color:var(--mute);font-size:17px;max-width:30em}
+.none{margin:0 var(--pad);display:grid;gap:22px;justify-items:start;color:var(--mute);font-size:17px;max-width:30em}
 .flowt .ib{display:none}
 @media (hover:hover){
   .flowt{display:flex;align-items:center;justify-content:center;gap:12px}
