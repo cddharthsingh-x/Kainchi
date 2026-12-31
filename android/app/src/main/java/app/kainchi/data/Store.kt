@@ -4,7 +4,9 @@ import app.kainchi.render.Samples
 import app.kainchi.render.Render
 import app.kainchi.render.Ph
 import app.kainchi.render.Images
+import app.kainchi.model.frameEl
 import app.kainchi.model.photo
+import app.kainchi.model.pic
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -78,7 +80,7 @@ class Store(private val ctx: Context) {
     suspend fun saveTemplate(p: Project, name: String, keep: Set<String>) {
         val q = if (p.own) p else json.decodeFromString(Project.serializer(), json.encodeToString(Project.serializer(), p)).apply { id = uid(); own = true; created = System.currentTimeMillis() }
         q.name = name; q.updated = System.currentTimeMillis(); q.tray.clear()
-        q.els.forEach { if (it.t == "img") it.keep = if (it.src != null) it.photo in keep else null }
+        q.els.forEach { it.keep = if (it.pic != null) it.photo in keep else null }
         val used = q.usedAssets; q.assets.keys.retainAll(used)
         withContext(Dispatchers.IO) { if (q !== p) copyAssets(p, q, used) }
         save(q.id, json.encodeToString(Project.serializer(), q), draw(q, 480), q.assets.values.toSet())
@@ -87,6 +89,8 @@ class Store(private val ctx: Context) {
     /** Puts template [t] into [p]: the design and the pictures that stay. Other photos become empty frames. */
     suspend fun fill(p: Project, t: Project) {
         val q = json.decodeFromString(Project.serializer(), json.encodeToString(Project.serializer(), t)); var i = 0
+        // a part of a photo leaves an ordinary frame
+        q.els = q.els.map { e -> if (e.t == "part" && e.pic != null && e.keep != true) frameEl(e.x, e.y, e.w, e.h) { id = e.id; r = e.r; src = e.photo } else e }.toMutableList()
         for (e in q.els) {
             if (e.t == "img" && e.src != null && e.keep != true) {
                 app.kainchi.editor.restorePhoto(e); e.src = null; e.cz = 1f; e.cx = 0f; e.cy = 0f

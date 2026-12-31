@@ -42,6 +42,8 @@ object Ic {
     val redo by lazy { ic("M15 14l5 -5l-5 -5M20 9H9a5 5 0 0 0 0 10h3") }
     val eye by lazy { ic("M2 12s4 -7 10 -7s10 7 10 7s-4 7 -10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z") }
     val fit by lazy { ic("M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3M8 9.5h8v5h-8z") }
+    val arrange by lazy { ic("M3.5 11h7v9h-7zM13.5 11h7v9h-7zM7 7.5c1.5 -4 8.5 -4 10 0M17.5 3.8L17 7.6l-3.7 -0.9") }
+    val go by lazy { ic("M5 12h14M13 6l6 6l-6 6") }
     val minus by lazy { ic("M5 12h14") }
     val tearh by lazy { ic("M3 12l3 -2l3 3l3 -2l3 2l3 -3l3 2") }
     val tearv by lazy { ic("M12 3l-2 3l3 3l-2 3l2 3l-3 3l2 3") }

@@ -181,6 +181,7 @@ fun EditorScreen(
         TemplateLook(ed.looking, ed.p.format, ed.looking?.let(ed::slidesWith) ?: 1, replaces = ed.p.els.isNotEmpty(), onBack = { ed.looking = null }) { ed.looking = null; ed.applyTemplate2(it) }
     }
     }
+    if (ed.arranging) ArrangeSheet(ed) { ed.arranging = false }
     confirm?.let { c -> AskSheet(c.title, c.body, c.yes, "Cancel", onConfirmDone, c.action) }
 }
 
@@ -307,6 +308,7 @@ private fun SlideRail(ed: Editor, modifier: Modifier = Modifier) {
             }
             item { RoundButton(Ic.plus, "Add a slide", enabled = n < 20, tint = cs.onSurfaceVariant, onClick = ed::addSlideEnd) }
         }
+        if (n > 1) RoundButton(Ic.arrange, "Arrange slides", tint = cs.onSurfaceVariant) { ed.arranging = true }
         RoundButton(Ic.minus, "Delete this slide", enabled = n > 1, tint = cs.onSurfaceVariant) { val s = ed.curSlide(); ed.removeSlide(s); ed.host.toast("Slide ${s + 1} deleted. Its content stayed on the canvas.") }
     }
 }

@@ -243,7 +243,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun handles(e: El): List<Triple<String, Float, Float>> {
         val px = density / z
         val hs = mutableListOf(Triple("br", e.w / 2, e.h / 2), Triple("rot", 0f, -e.h / 2 - 34 * px))
-        if (e.cut != null) return hs // cutouts keep their proportions
+        if (e.cut != null || e.t == "part") return hs // cutouts and cut parts keep their proportions
         if (e.t != "sticker") hs += Triple("mr", e.w / 2, 0f)
         if (e.t == "img" || e.t == "shape" || e.t == "trans") hs += Triple("mb", 0f, e.h / 2)
         return hs
@@ -801,6 +801,25 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         p.n--; for (e in p.els) if (e.sp != 0) e.w = TW - e.x - e.spm
         fillSeams(p); sel = null; commit(); fitIfNeeded()
     }
+    /** The sheet for putting slides in order is open. */
+    var arranging by mutableStateOf(false)
+    /** Slides being put in order. Every move shows on the canvas at once, and all of them together are one step to undo. */
+    inner class Arranging {
+        private val base: String; private val redo: List<String>; private var pushed = false
+        init { commit(); select(null); base = lastSnap; redo = fut.toList() }
+        /** order[k] is the slide that comes to place k, counted from how it was at the start. Gives back what had to be cut. */
+        fun put(order: List<Int>, look: Int): List<El> {
+            if (pushed) hist.removeLast()
+            lastSnap = base; p.els = json.decodeFromString(Snap.serializer(), base).els.toMutableList()
+            val same = order.indices.all { order[it] == it }
+            val cuts = if (same) emptyList() else arrangeSlides(p, images, order)
+            commit(); pushed = lastSnap != base
+            if (same) { fut.clear(); fut.addAll(redo) }
+            save(); fitView(look); return cuts
+        }
+    }
+    /** Turns the selected part back into the whole thing it was cut from. */
+    fun makeWhole() { val e = selEl() ?: return; val o = wholeOf(e); p.els[p.els.indexOf(e)] = o; pop(listOf(o), .92f); commit() }
     fun changeFormat(k: String) {
         val oh = H; val ow = W; p.format = k; val s = H / oh
         if (s != 1f) for (e in p.els) {
@@ -840,5 +859,5 @@ internal fun restorePhoto(e: El) {
     e.cut = null
 }
 
-private fun rot(x: Float, y: Float, a0: Float): Offset { val a = a0 * DEG; return Offset(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)) }
+internal fun rot(x: Float, y: Float, a0: Float): Offset { val a = a0 * DEG; return Offset(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)) }
 private const val DEG = (PI / 180).toFloat()

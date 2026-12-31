@@ -8,6 +8,7 @@ Open it at https://cddharthsingh.github.io/Kainchi/
 
 - Carousels of 1 to 20 slides in square (1:1), portrait (4:5), story (9:16) or landscape (1.91:1) size
 - Photos, text and stickers can cross slide edges, with snapping guides at each seam
+- Rearrange slides by dragging them into a new order. A photo that ran across two slides stays joined while they are side by side, and each slide keeps its part when they are not
 - 12 single-slide collage layouts and 6 layouts that span all slides (panorama, bridge, stagger, hero spill, ribbon, steps)
 - 12 photo filters plus sliders for brightness, contrast, saturation, warmth, fade, vignette and grain
 - Photo shapes (circle, arch, heart, star, blob, hex), borders and shadows, and 25 frames you try on your own photo: hairline, gilt, mat, instant, deckle, stamp, film strip, slide mount and more

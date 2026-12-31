@@ -573,6 +573,12 @@ object Render {
             "img" -> drawImg(c, e, ph, images)
             "text" -> drawText(c, e)
             "trans" -> drawTrans(c, e)
+            // the whole thing, hidden past the sides where it was cut
+            "part" -> e.part?.let { q ->
+                if (e.flip) c.scale(-1f, 1f)
+                c.clipRect(if (q.l) -e.w / 2 else -1e5f, -1e5f, if (q.r) e.w / 2 else 1e5f, 1e5f); c.scale(e.w / q.w, e.h / q.h); c.translate(-q.w / 2, -q.h / 2)
+                drawEl(c, q.el, ph, images)
+            }
             "sticker" -> {
                 if (e.flip) c.scale(-1f, 1f)
                 val p = Paint(emojiPaint).apply { textSize = max(1f, e.h * .86f) }
