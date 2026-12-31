@@ -71,13 +71,11 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -144,13 +142,13 @@ import kotlinx.coroutines.withContext
 /** The mark: one strip, cut in two. */
 @Composable
 fun BrandMark(size: Dp = 28.dp) {
-    val fill = MaterialTheme.colorScheme.primary
+    val fill = MaterialTheme.colorScheme.primary; val on = MaterialTheme.colorScheme.onPrimary
     Canvas(Modifier.size(size)) {
         val u = this.size.width / 24f
         fun poly(vararg p: Float) = Path().apply { moveTo(p[0] * u, p[1] * u); for (i in 2 until p.size step 2) lineTo(p[i] * u, p[i + 1] * u); close() }
         drawRoundRect(fill, cornerRadius = CornerRadius(6 * u))
-        drawPath(poly(4.5f, 6.5f, 13f, 6.5f, 10f, 15.5f, 4.5f, 15.5f), OnAnar)
-        drawPath(poly(14.6f, 8.5f, 19.5f, 8.5f, 19.5f, 17.5f, 11.6f, 17.5f), OnAnar)
+        drawPath(poly(4.5f, 6.5f, 13f, 6.5f, 10f, 15.5f, 4.5f, 15.5f), on)
+        drawPath(poly(14.6f, 8.5f, 19.5f, 8.5f, 19.5f, 17.5f, 11.6f, 17.5f), on)
     }
 }
 
@@ -162,7 +160,7 @@ private val WALL = SHOWN + (TEMPLATES - SHOWN.toSet())
 
 @Composable
 fun HomeScreen(
-    projects: List<ProjectMeta>, dynamic: Boolean, onDynamic: (Boolean) -> Unit,
+    projects: List<ProjectMeta>,
     onNew: (String) -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit, onDelete: (String) -> Unit,
     bucket: List<File> = emptyList(), onBucketPost: (List<File>) -> Unit = {}, onBucketRemove: (List<File>) -> Unit = {},
     onPhotos: (String) -> Unit = {}, showBucket: Boolean = false, onBucketShown: () -> Unit = {},
@@ -178,6 +176,7 @@ fun HomeScreen(
     var cat by rememberSaveable { mutableStateOf("all") }
     var askTpl by remember { mutableStateOf<String?>(null) }
     var credits by rememberSaveable { mutableStateOf(false) }
+    var looks by rememberSaveable { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(showBucket) { if (showBucket) { bucketOpen = true; onBucketShown() } }
 
@@ -193,11 +192,11 @@ fun HomeScreen(
     val lean by animateFloatAsState(if (menu) 1f else 0f, lively(), label = "lean")
     BoxWithConstraints(Modifier.fillMaxSize().background(lerp(cs.surface, cs.surfaceContainerHighest, lean.coerceIn(0f, 1f)))) {
         val wide = maxWidth >= 700.dp; val pad = if (wide) 40.dp else 22.dp; val screenH = maxHeight
-        if (lean > .01f || menu) TiltMenu(dynamic, onDynamic, bucket.size, { menu = false; go(it) }, { menu = false; bucketOpen = true }, { menu = false; credits = true })
+        if (lean > .01f || menu) TiltMenu(bucket.size, { menu = false; go(it) }, { menu = false; bucketOpen = true }, { menu = false; looks = true }, { menu = false; credits = true })
         // the app leans aside to show the menu behind it
         Box(Modifier.fillMaxSize().graphicsLayer {
             translationX = lean * (if (wide) 330.dp.toPx() else size.width * .7f); val k = 1 - lean * (if (wide) .12f else .18f); scaleX = k; scaleY = k; rotationZ = -lean * (if (wide) 2f else 3f)
-            shape = RoundedCornerShape(34.dp * lean.coerceIn(0f, 1f)); clip = lean > 0f; shadowElevation = lean.coerceIn(0f, 1f) * 24.dp.toPx(); spotShadowColor = Ink; ambientShadowColor = Ink
+            shape = RoundedCornerShape(34.dp * lean.coerceIn(0f, 1f)); clip = lean > 0f; shadowElevation = lean.coerceIn(0f, 1f) * 24.dp.toPx(); spotShadowColor = Shade; ambientShadowColor = Shade
         }.background(cs.surface)) {
             AnimatedContent(page, Modifier.fillMaxSize(), transitionSpec = {
                 val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
@@ -220,6 +219,7 @@ fun HomeScreen(
     if (bucketOpen) BucketSheet(bucket, { bucketOpen = false }, onBucketPost, onBucketRemove)
     if (newTpl) NewTemplateSheet({ newTpl = false }, onNewTemplate)
     askTpl?.let { id -> AskSheet("Delete this template?", "It will be removed from this device. Posts you made with it stay.", "Delete", "Keep it", { askTpl = null }) { look = null; onDelete(id) } }
+    if (looks) AppearanceSheet { looks = false }
     if (credits) BottomSheet({ credits = false }) { close ->
         Text("Photo credits", style = MaterialTheme.typography.headlineMedium)
         Text(Samples.CREDIT, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
@@ -306,7 +306,7 @@ private fun SectionHead(title: String, pad: Dp, action: String? = null, onAction
 private fun LongPicture(pad: Dp, h: Dp) {
     val strip by produceState<Bitmap?>(null) { value = withContext(Dispatchers.Default) { Samples.stripBitmap(700) } }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = pad).semantics { contentDescription = "Photos laid side by side on one strip, cut into four slides" }) {
-        Canvas(Modifier.size(h * 3.2f, h).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        Canvas(Modifier.size(h * 3.2f, h).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface)) {
             strip?.let { strip(it, 0f) }
             for (i in 1..3) drawLine(Color(0xF2FFFAF8), Offset(size.width * i / 4, 0f), Offset(size.width * i / 4, size.height), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
         }
@@ -447,7 +447,7 @@ private fun FloatingNav(page: Page, onGo: (Page) -> Unit, onNew: () -> Unit, mod
     val at by animateFloatAsState(page.ordinal.toFloat(), lively(), label = "nav")
     val spots = remember { mutableStateListOf(*Array(Page.entries.size) { Offset.Zero }) } // left edge and width of each button
     Row(modifier.navigationBarsPadding().padding(bottom = 18.dp).graphicsLayer { translationY = up.value * 110.dp.toPx() }
-        .shadow(14.dp, Pill, ambientColor = Ink, spotColor = Ink).background(cs.surfaceContainerHighest, Pill).padding(6.dp)
+        .shadow(14.dp, Pill, ambientColor = Shade, spotColor = Shade).background(cs.surfaceContainerHighest, Pill).padding(6.dp)
         .drawBehind {
             val i = floor(at).toInt().coerceIn(0, spots.size - 2); val f = at - i; val a = spots[i]; val b = spots[i + 1]
             val x = a.x + (b.x - a.x) * f; val r = a.x + a.y + (b.x + b.y - a.x - a.y) * f
@@ -471,7 +471,7 @@ private fun FloatingNav(page: Page, onGo: (Page) -> Unit, onNew: () -> Unit, mod
 }
 
 @Composable
-private fun TiltMenu(dynamic: Boolean, onDynamic: (Boolean) -> Unit, waiting: Int, onGo: (Page) -> Unit, onBucket: () -> Unit, onCredits: () -> Unit) {
+private fun TiltMenu(waiting: Int, onGo: (Page) -> Unit, onBucket: () -> Unit, onLooks: () -> Unit, onCredits: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxHeight().fillMaxWidth(.7f).widthIn(max = 360.dp).systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 10.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(40.dp))
@@ -480,10 +480,8 @@ private fun TiltMenu(dynamic: Boolean, onDynamic: (Boolean) -> Unit, waiting: In
         }
         Spacer(Modifier.height(20.dp))
         MenuRow(3, "Photo bucket", if (waiting > 0) "$waiting waiting" else "Empty", onBucket)
-        MenuRow(4, "Photo credits", null, onCredits)
-        if (Build.VERSION.SDK_INT >= 31) Row(Modifier.arrive(5).fillMaxWidth().heightIn(min = 50.dp).toggleable(dynamic, role = Role.Switch, onValueChange = onDynamic), verticalAlignment = Alignment.CenterVertically) {
-            Text("Match my wallpaper", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f)); Switch(dynamic, null, Modifier.padding(horizontal = 8.dp))
-        }
+        MenuRow(4, "Appearance", Look.paper.label, onLooks)
+        MenuRow(5, "Photo credits", null, onCredits)
         Spacer(Modifier.height(40.dp))
     }
 }

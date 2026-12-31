@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import app.kainchi.model.SWATCH
 import app.kainchi.render.parseColor
 import kotlinx.coroutines.launch
@@ -141,7 +142,7 @@ fun ThinSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (
         interactionSource = src,
         thumb = {
             val held by src.collectIsDraggedAsState(); val k by animateFloatAsState(if (held) 1.18f else 1f, touch(), label = "thumb")
-            Box(Modifier.graphicsLayer { scaleX = k; scaleY = k }.shadow(4.dp, CircleShape, ambientColor = Ink, spotColor = Ink).size(24.dp).background(cs.onPrimary, CircleShape).padding(3.dp).background(cs.primary, CircleShape))
+            Box(Modifier.graphicsLayer { scaleX = k; scaleY = k }.shadow(4.dp, CircleShape, ambientColor = Shade, spotColor = Shade).size(24.dp).background(cs.onPrimary, CircleShape).padding(3.dp).background(cs.primary, CircleShape))
         },
         track = { st ->
             SliderDefaults.Track(sliderState = st, modifier = Modifier.height(3.dp), thumbTrackGapSize = 0.dp, drawStopIndicator = null, drawTick = { _, _ -> },
@@ -150,7 +151,7 @@ fun ThinSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (
 }
 
 /** What quiet controls are filled with: pearl on a panel or sheet, rose on the page. */
-val LocalQuiet = compositionLocalOf { Rose }
+val LocalQuiet = compositionLocalOf { Look.paper.bg3 }
 
 /** Single choice: segments in one track, with a pill that glides to the chosen one. */
 @Composable
@@ -186,12 +187,12 @@ fun Chip(label: String, on: Boolean, fill: Color = LocalQuiet.current, onColor: 
     }
 }
 
-/* ---- Buttons: pomegranate for the one main action, quiet pills for the rest ---- */
+/* ---- Buttons: the accent for the one main action, quiet pills for the rest ---- */
 @Composable
 private fun PillButton(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, fill: Color, ink: Color, big: Boolean, content: @Composable RowScope.() -> Unit) {
     val src = remember { MutableInteractionSource() }; val cs = MaterialTheme.colorScheme
     M3Button(onClick, modifier.pressScale(src).heightIn(min = if (big) 54.dp else 42.dp), enabled, Pill,
-        ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = cs.surfaceContainer, disabledContentColor = Color(0xFF7D4F5A)),
+        ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink, disabledContainerColor = cs.surfaceContainer, disabledContentColor = cs.onSurfaceVariant),
         elevation = null, contentPadding = PaddingValues(horizontal = if (big) 24.dp else 17.dp), interactionSource = src) {
         CompositionLocalProvider(LocalTextStyle provides if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall) { content() }
     }
@@ -234,7 +235,8 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: 
     val close = { then: () -> Unit -> if (!going) { going = true; scope.launch { a.animateTo(0f, tween(180)); onDismiss(); then() } } }
     Dialog({ close {} }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val w = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect { w?.setDimAmount(0f); w?.setWindowAnimations(0) }
+        SideEffect { w?.setDimAmount(0f); w?.setWindowAnimations(0)
+            w?.let { WindowCompat.getInsetsController(it, it.decorView) }?.apply { isAppearanceLightStatusBars = Look.paper.light; isAppearanceLightNavigationBars = Look.paper.light } }
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Scrim, alpha = a.value.coerceIn(0f, 1f)) }.pointerInput(Unit) { detectTapGestures { close {} } }, contentAlignment = Alignment.BottomCenter) {
             // the paper runs a little past the edge, so the spring never shows a gap
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().offset(y = 40.dp).graphicsLayer { translationY = (1 - a.value) * size.height }

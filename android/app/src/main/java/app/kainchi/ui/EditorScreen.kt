@@ -235,11 +235,11 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
         val sel = ed.selEl(); val photo = ed.adjustable(sel)
         AnimatedVisibility(hint && !showStart && ed.tab == null && sel == null, Modifier.align(Alignment.BottomCenter).padding(6.dp), enter = rise, exit = fadeOut()) {
             Text("Drag empty space to scroll. Pinch to zoom.", Modifier.background(MaterialTheme.colorScheme.onSurface, Pill).padding(horizontal = 18.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.labelMedium, color = OnAnar)
+                style = MaterialTheme.typography.labelMedium, color = OnInk)
         }
         // zooming and moving a photo inside its frame
         AnimatedVisibility(photo && !ed.cropMode && !ed.dragging && ed.tab != "frame", Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
-            Button({ ed.setCrop(true) }, Modifier.shadow(6.dp, Pill, ambientColor = Ink, spotColor = Ink)) { Icon(Ic.crop, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Zoom and move photo") }
+            Button({ ed.setCrop(true) }, Modifier.shadow(6.dp, Pill, ambientColor = Shade, spotColor = Shade)) { Icon(Ic.crop, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Zoom and move photo") }
         }
         AnimatedVisibility(photo && ed.cropMode, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
             if (sel != null) AdjustBar(ed, sel)
@@ -251,7 +251,7 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
 @Composable
 private fun AdjustBar(ed: Editor, e: app.kainchi.model.El) {
     ed.tick
-    Column(Modifier.padding(horizontal = 6.dp).widthIn(max = 440.dp).fillMaxWidth().shadow(12.dp, RoundedCornerShape(28.dp), ambientColor = Ink, spotColor = Ink).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(horizontal = 6.dp).widthIn(max = 440.dp).fillMaxWidth().shadow(12.dp, RoundedCornerShape(28.dp), ambientColor = Shade, spotColor = Shade).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
         Text("Drag to move, pinch to zoom. The frame stays put.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThinSlider(e.cz.coerceIn(1f, 6f), 1f..6f, { z -> ed.edit(true) { ed.zoomPhoto(e, z) } }, ed::commit, Modifier.weight(1f).semantics { contentDescription = "Photo zoom" })
@@ -265,7 +265,7 @@ private fun AdjustBar(ed: Editor, e: app.kainchi.model.El) {
 @Composable
 private fun StartCard(onTemplate: () -> Unit, onLayout: () -> Unit, onPhotos: () -> Unit, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme; val shape = RoundedCornerShape(30.dp)
-    Column(Modifier.padding(24.dp).widthIn(max = 330.dp).shadow(16.dp, shape, ambientColor = Ink, spotColor = Ink).background(cs.surfaceContainer).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 12.dp)) {
+    Column(Modifier.padding(24.dp).widthIn(max = 330.dp).shadow(16.dp, shape, ambientColor = Shade, spotColor = Shade).background(cs.surfaceContainer).padding(start = 22.dp, end = 22.dp, top = 12.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Start with", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             RoundButton(Ic.x, "Close and start from scratch", Modifier.offset(x = 12.dp), onClick = onClose)
@@ -428,7 +428,7 @@ private fun DragGhost(ed: Editor) {
     val bmp = id?.let { app.kainchi.data.ImageCache.get(it) } ?: return
     val size = 96.dp; val half = with(LocalDensity.current) { size.toPx() / 2 }
     val pos = ed.dragPos - root
-    Surface(shape = ControlShape, shadowElevation = 14.dp, border = BorderStroke(3.dp, OnAnar),
+    Surface(shape = ControlShape, shadowElevation = 14.dp, border = BorderStroke(3.dp, Pale),
         modifier = Modifier.offset { IntOffset((pos.x - half).toInt(), (pos.y - half * 1.4f).toInt()) }.size(size)
             .graphicsLayer { val k = (.6f + .4f * shown.value) * over; scaleX = k; scaleY = k; alpha = shown.value.coerceIn(0f, 1f) }) {
         Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop)

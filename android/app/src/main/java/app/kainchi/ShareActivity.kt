@@ -1,7 +1,6 @@
 package app.kainchi
 
 import android.app.Application
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -65,9 +64,8 @@ class ShareActivity : ComponentActivity() {
         val uris = sharedPhotos(intent)
         if (uris.isEmpty()) { finish(); return }
         vm.add(uris)
-        val dynamic = getSharedPreferences("kainchi", Context.MODE_PRIVATE).getBoolean("dynamic", false)
         setContent {
-            KainchiTheme(dynamic) {
+            KainchiTheme {
                 val photos by vm.bucket.photos.collectAsState()
                 val result = vm.result
                 var touched by remember { mutableStateOf(false) }

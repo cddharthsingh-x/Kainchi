@@ -13,6 +13,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.compose.ui.graphics.toArgb
 import app.kainchi.model.El
 import app.kainchi.model.FILTERS
 import app.kainchi.model.FRAME_COLOR
@@ -20,6 +21,7 @@ import app.kainchi.model.Project
 import app.kainchi.model.frameBox
 import app.kainchi.model.frameM
 import app.kainchi.model.framed
+import app.kainchi.ui.Look
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -395,12 +397,12 @@ object Render {
         } else if (ph == Ph.SAMPLE) {
             if (!drawSample(c, e, w, h, 1f)) c.drawColor(parseColor("#b9bbb6"))
         } else if (ph != Ph.NONE) {
-            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { color = parseColor("#ecd6d5") })
+            c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { color = if (ph == Ph.PLACEHOLDER) Look.paper.bg3.toArgb() else parseColor("#ecd6d5") })
             val had = e.demo != null && drawSample(c, e, w, h, .5f)
             if (ph == Ph.PLACEHOLDER) {
                 val s = min(w, h) * .12f
-                if (had) c.drawCircle(0f, 0f, s, Paint(anti).apply { color = withAlpha(0xfcf4f3, .92f) })
-                val p = Paint(anti).apply { color = parseColor("#8e1230"); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .07f); strokeCap = Paint.Cap.ROUND }
+                if (had) c.drawCircle(0f, 0f, s, Paint(anti).apply { color = withAlpha(Look.paper.bg.toArgb(), .92f) })
+                val p = Paint(anti).apply { color = Look.paper.acc.toArgb(); style = Paint.Style.STROKE; strokeWidth = max(3f, s * .07f); strokeCap = Paint.Cap.ROUND }
                 c.drawLine(-s / 2, 0f, s / 2, 0f, p); c.drawLine(0f, -s / 2, 0f, s / 2, p)
             }
         } else if (fr) c.drawRect(-w / 2, -h / 2, w / 2, h / 2, Paint().apply { color = parseColor("#ece3e0") })

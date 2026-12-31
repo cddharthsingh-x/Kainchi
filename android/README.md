@@ -6,7 +6,7 @@ It has the same features as the web app: one long canvas cut into seamless slide
 
 What's different on Android:
 
-- The same look and motion as the web app: pearl paper, pomegranate accents, Bodoni Moda for titles and Figtree for the rest. It is a light design in both phone modes. You can let the wallpaper tint the accents from the menu. Turning off animations on the phone turns them off here too.
+- The same look and motion as the web app: pearl paper, pomegranate accents, Bodoni Moda for titles and Figtree for the rest. Appearance in the menu has the same colors, letterings and animation choices as the web app, and can also match the buttons to your wallpaper. Turning off animations on the phone turns them off here too.
 - Photos come from the system photo picker, so the app needs no storage permission.
 - Saved slides go to Pictures/Kainchi and zips to Download/Kainchi.
 - Share photos to Kainchi from Google Photos or any gallery. A small card says they are in your bucket and closes, so you can keep browsing. The bucket waits on the home screen and in the Photos panel until you make a post.

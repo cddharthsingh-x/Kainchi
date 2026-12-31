@@ -16,10 +16,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /*
- * Everything that moves uses one of two springs, the same ones as the web app: k = 280, c = 24 for things that travel,
- * and k = 550, c = 30 for things under the finger. Android's "remove animations" setting turns them all off.
+ * Everything that moves uses one of two springs, the same ones as the web app: the chosen one (FEELS in Look.kt) for things
+ * that travel, and k = 550, c = 30 for things under the finger. Android's "remove animations" setting turns them all off.
  */
-fun <T> lively(threshold: T? = null): SpringSpec<T> = spring(dampingRatio = .717f, stiffness = 280f, visibilityThreshold = threshold)
+fun <T> lively(threshold: T? = null): SpringSpec<T> = Look.feel.let { spring(it.damping, it.stiffness, threshold) }
 fun <T> touch(): SpringSpec<T> = spring(dampingRatio = .64f, stiffness = 550f)
 
 /** Gives a little under the finger. */
@@ -41,6 +41,8 @@ fun Modifier.arrive(index: Int, key: Any? = Unit): Modifier {
 
 /** Where [lively] is after [ms], for things drawn on the canvas. */
 fun springAt(ms: Float): Float {
-    val t = ms / 1000; val w = 16.733f; val z = .717f; val d = w * kotlin.math.sqrt(1 - z * z)
+    val t = ms / 1000; val w = kotlin.math.sqrt(Look.feel.stiffness); val z = Look.feel.damping
+    if (z >= 1) return 1 - kotlin.math.exp(-w * t) * (1 + w * t)
+    val d = w * kotlin.math.sqrt(1 - z * z)
     return 1 - kotlin.math.exp(-z * w * t) * (kotlin.math.cos(d * t) + z * w / d * kotlin.math.sin(d * t))
 }
