@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +37,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -94,14 +97,24 @@ import kotlinx.coroutines.launch
 fun PreviewScreen(p: Project, exporter: Exporter, onClose: () -> Unit, onExport: () -> Unit) {
     var frames by remember { mutableStateOf<List<Bitmap>?>(null) }
     LaunchedEffect(Unit) { frames = exporter.previewFrames(p) }
-    BackHandler(onBack = onClose)
+    BackHandler(onBack = onClose); PaleBars()
     BoxWithConstraints(Modifier.fillMaxSize().background(Night).clickable(remember { MutableInteractionSource() }, null, onClick = onClose).systemBarsPadding().padding(16.dp), contentAlignment = Alignment.Center) {
+        val side = maxHeight < 440.dp && maxWidth > maxHeight
         // the whole post stays in view, however tall the slides are
-        val w = minOf(maxWidth, 420.dp, (maxHeight - (if (p.format == "story") 74.dp else 220.dp)) * (p.W / p.H))
+        val chrome = when { p.format == "story" -> 0.dp; side -> 56.dp; else -> 146.dp }; val buttons = if (side) 0.dp else 74.dp
+        val w = minOf(if (side) maxWidth * .6f else maxWidth, 420.dp, (maxHeight - chrome - buttons) * (p.W / p.H))
         val f = frames
-        if (f == null) Text("Rendering", style = MaterialTheme.typography.bodyLarge, color = Pale)
-        else Column(Modifier.arrive(0).width(w).clickable(remember { MutableInteractionSource() }, null) {}, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (p.format == "story") StoryMock(f) else PostMock(p, f)
+        if (f == null) { Text("Rendering", style = MaterialTheme.typography.bodyLarge, color = Pale); return@BoxWithConstraints }
+        val post = @Composable { if (p.format == "story") StoryMock(f) else PostMock(p, f, brief = side) }
+        val touch = Modifier.arrive(0).clickable(remember { MutableInteractionSource() }, null) {}
+        if (side) Row(touch, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(w)) { post() }
+            Column(Modifier.padding(start = 24.dp).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onExport, Modifier.fillMaxWidth()) { Text(if (p.own) "Save template" else "Export") }
+                QuietButton(onClose, Modifier.fillMaxWidth()) { Text("Back to editing") }
+            }
+        } else Column(touch.width(w), horizontalAlignment = Alignment.CenterHorizontally) {
+            post()
             Row(Modifier.padding(top = 18.dp).wrapContentWidth(unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuietButton(onClose) { Text("Back to editing") }
                 Button(onExport) { Text(if (p.own) "Save template" else "Export") }
@@ -111,7 +124,7 @@ fun PreviewScreen(p: Project, exporter: Exporter, onClose: () -> Unit, onExport:
 }
 
 @Composable
-private fun PostMock(p: Project, f: List<Bitmap>) {
+private fun PostMock(p: Project, f: List<Bitmap>, brief: Boolean) {
     val pager = rememberPagerState { f.size }
     Surface(shape = RoundedCornerShape(10.dp), color = Color.White, contentColor = Color(0xFF111111)) {
         Column {
@@ -123,7 +136,7 @@ private fun PostMock(p: Project, f: List<Bitmap>) {
             HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(p.W / p.H)) { i ->
                 Image(f[i].asImageBitmap(), "Slide ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!brief) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(Icons.Outlined.FavoriteBorder, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Send).forEach { Icon(it, null, Modifier.padding(end = 14.dp)) }
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -131,7 +144,7 @@ private fun PostMock(p: Project, f: List<Bitmap>) {
                 }
                 Spacer(Modifier.weight(1f)); Icon(Icons.Outlined.BookmarkBorder, null)
             }
-            Text(buildString { append("you  "); append(p.name) }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium)
+            if (!brief) Text(buildString { append("you  "); append(p.name) }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -153,12 +166,13 @@ private fun StoryMock(f: List<Bitmap>) {
 
 /** The strip appears whole, a blade drops at every seam, and the slides part. */
 @Composable
-private fun CutUp(p: Project, f: List<Bitmap>, onDone: () -> Unit, modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+private fun CutUp(p: Project, f: List<Bitmap>, done: Boolean, onDone: () -> Unit, modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
     val n = f.size; val gap = 8.dp; val step = minOf(150f, 700f / n); val part = 420f + n * step
     val h = minOf(maxHeight - 32.dp, (maxWidth - 44.dp - gap * (n - 1)) / (n * p.W / p.H)).coerceAtLeast(minOf(130.dp, maxHeight - 32.dp)); val w = h * (p.W / p.H)
     val wide = (w + gap) * n > maxWidth; val end = part + 900f
-    val clock = remember { Animatable(0f) }; val haptic = LocalHapticFeedback.current
+    val clock = remember { Animatable(if (done) end else 0f) }; val haptic = LocalHapticFeedback.current
     LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
         launch { clock.animateTo(end, tween(end.toInt(), easing = LinearEasing)) }
         snapshotFlow { clock.value >= part }.first { it }; haptic.performHapticFeedback(HapticFeedbackType.Confirm); onDone()
     }
@@ -203,30 +217,37 @@ fun ExportScreen(p: Project, exporter: Exporter, toast: (String) -> Unit, onClos
     val heading = if (LocalConfiguration.current.screenWidthDp < 380) MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 34.sp) else MaterialTheme.typography.displaySmall
     var opened by remember { mutableStateOf(false) }; if (cut && slides != null) opened = true
 
-    Column(Modifier.fillMaxSize().background(cs.surface).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        RoundButton(Ic.x, "Close", Modifier.align(Alignment.End).padding(end = 14.dp, top = 6.dp), onClick = onClose)
-        Box(Modifier.weight(1f).fillMaxWidth()) { frames?.let { CutUp(p, it, { cut = true }, Modifier.fillMaxSize()) } }
-        Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = 330.dp).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!opened) Text("Cutting your slides", style = heading, textAlign = TextAlign.Center)
-            else {
-                val ready = slides != null && !busy; val many = n > 1
-                Text(if (many) "$n slides, ready to post" else "Ready to post", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = heading, textAlign = TextAlign.Center)
-                val blank = p.els.count { it.t == "img" && it.src == null }
-                if (blank > 0) Note(if (blank == 1) "One frame is still empty and will be saved that way." else "$blank frames are still empty and will be saved that way.")
-                Spacer(Modifier.height(16.dp))
-                Button({ run { exporter.share(it, p.name) } }, Modifier.arrive(0).fillMaxWidth(), ready, big = true) { Text("Share to Instagram") }
-                Spacer(Modifier.height(10.dp))
-                QuietButton({ run { for (x in it) exporter.saveToDevice(x); toast("Saved to Pictures/Kainchi") } }, Modifier.arrive(1).fillMaxWidth(), ready, big = true) { Text(if (many) "Save $n slides" else "Save image") }
-                if (many) Row(Modifier.arrive(2).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuietButton({ run { exporter.saveToDevice(exporter.zip(p, it)); toast("Saved to Download/Kainchi") } }, Modifier.weight(1f), ready, big = true) { Text("One .zip file", maxLines = 1, softWrap = false) }
-                    QuietButton({ run { exporter.saveToDevice(exporter.renderStrip(p, png)); toast("Saved to Pictures/Kainchi") } }, Modifier.weight(1f), ready, big = true) { Text("Full panorama", maxLines = 1, softWrap = false) }
-                }
-                Row(Modifier.arrive(3).padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CompositionLocalProvider(LocalQuiet provides cs.surfaceContainer) { Choice(listOf(false to "JPG", true to "PNG"), png, { png = it }, Modifier.width(150.dp)) }
-                    Spacer(Modifier.width(14.dp))
-                    Text("${p.fmt.w} × ${p.fmt.h} px each,\nin posting order", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                }
+    val strip = @Composable { frames?.let { CutUp(p, it, cut, { cut = true }, Modifier.fillMaxSize()) } }
+    val ways = @Composable {
+        if (!opened) Text("Cutting your slides", style = heading, textAlign = TextAlign.Center)
+        else {
+            val ready = slides != null && !busy; val many = n > 1
+            Text(if (many) "$n slides, ready to post" else "Ready to post", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = heading, textAlign = TextAlign.Center)
+            val blank = p.els.count { it.t == "img" && it.src == null }
+            if (blank > 0) Note(if (blank == 1) "One frame is still empty and will be saved that way." else "$blank frames are still empty and will be saved that way.")
+            Spacer(Modifier.height(16.dp))
+            Button({ run { exporter.share(it, p.name) } }, Modifier.arrive(0).fillMaxWidth(), ready, big = true) { Text("Share to Instagram") }
+            Spacer(Modifier.height(10.dp))
+            QuietButton({ run { for (x in it) exporter.saveToDevice(x); toast("Saved to Pictures/Kainchi") } }, Modifier.arrive(1).fillMaxWidth(), ready, big = true) { Text(if (many) "Save $n slides" else "Save image") }
+            if (many) Row(Modifier.arrive(2).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuietButton({ run { exporter.saveToDevice(exporter.zip(p, it)); toast("Saved to Download/Kainchi") } }, Modifier.weight(1f), ready, big = true) { Text("One .zip file", maxLines = 1, softWrap = false) }
+                QuietButton({ run { exporter.saveToDevice(exporter.renderStrip(p, png)); toast("Saved to Pictures/Kainchi") } }, Modifier.weight(1f), ready, big = true) { Text("Full panorama", maxLines = 1, softWrap = false) }
+            }
+            Row(Modifier.arrive(3).padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalQuiet provides cs.surfaceContainer) { Choice(listOf(false to "JPG", true to "PNG"), png, { png = it }, Modifier.width(150.dp)) }
+                Spacer(Modifier.width(14.dp))
+                Text("${p.fmt.w} × ${p.fmt.h} px each,\nin posting order", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(cs.surface).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding()) {
+        if (maxHeight < 480.dp && maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight()) { strip() }
+            Column(Modifier.width(420.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 64.dp, top = 10.dp, bottom = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) { ways() }
+        } else Column(Modifier.fillMaxSize().padding(top = 54.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { strip() }
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = 330.dp).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) { ways() }
+        }
+        RoundButton(Ic.x, "Close", Modifier.align(Alignment.TopEnd).padding(end = 14.dp, top = 6.dp), onClick = onClose)
     }
 }

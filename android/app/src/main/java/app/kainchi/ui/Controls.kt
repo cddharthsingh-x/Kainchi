@@ -1,5 +1,6 @@
 package app.kainchi.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -57,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -245,6 +247,17 @@ fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: 
                 CompositionLocalProvider(LocalQuiet provides cs.surfaceContainerHighest, LocalContentColor provides cs.onSurface) { content(close) }
             }
         }
+    }
+}
+
+/** Light status bar icons while this is on screen. */
+@Composable
+fun PaleBars() {
+    val w = LocalActivity.current?.window ?: return
+    DisposableEffect(w) {
+        val bars = WindowCompat.getInsetsController(w, w.decorView)
+        bars.isAppearanceLightStatusBars = false; bars.isAppearanceLightNavigationBars = false
+        onDispose { bars.isAppearanceLightStatusBars = Look.paper.light; bars.isAppearanceLightNavigationBars = Look.paper.light }
     }
 }
 

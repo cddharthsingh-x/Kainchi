@@ -1,5 +1,8 @@
 package app.kainchi
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
+import androidx.lifecycle.Lifecycle
 import app.kainchi.model.frameEl
 import app.kainchi.model.TEMPLATES
 import android.content.ContentProvider
@@ -106,11 +109,39 @@ class BucketTest {
         assertEquals(4, bucket.photos.value.size)
     }
 
+    /** A real finger always shifts a little between touching and lifting. */
+    @Test fun shareCardButtonsWorkWithARealFinger() {
+        fun share(uri: Uri, tap: () -> Unit, done: (ActivityScenario<ShareActivity>) -> Unit) = ActivityScenario.launch<ShareActivity>(
+            Intent(app, ShareActivity::class.java).setAction(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri)).use { sc ->
+            until("added") { runCatching { rule.onNodeWithText("Added 1 photo").assertExists() }.isSuccess }; rule.mainClock.advanceTimeBy(600)
+            tap(); done(sc)
+        }
+        fun finger(label: String) = rule.onNodeWithText(label).performTouchInput { down(center); moveBy(Offset(3f, 2f)); moveBy(Offset(2f, 1f)); up() }
+        fun closed(sc: ActivityScenario<ShareActivity>) = sc.state == Lifecycle.State.DESTROYED || run { var f = false; sc.onActivity { f = it.isFinishing }; f }
+        share(four[0], { finger("Keep browsing") }) { assertTrue(closed(it)) }
+        share(four[1], { finger("Open Kainchi") }) {
+            assertTrue(closed(it)); assertEquals(MainActivity::class.java.name, shadowOf(app as android.app.Application).nextStartedActivity?.component?.className)
+        }
+        share(four[2], { finger("Added 1 photo") }) { assertTrue(!closed(it)) }
+        share(four[3], { rule.onRoot().performTouchInput { click(Offset(centerX, 200f)) } }) { assertTrue(closed(it)) }
+    }
+
     @Test fun unreadablePhotosAreCounted() = runBlocking {
         File(app.cacheDir, "bad.jpg").writeText("not a photo")
         val r = bucket.add(listOf(Uri.parse("content://fake.gallery/bad.jpg"), Uri.parse("content://fake.gallery/missing.jpg"), four[0]))
         assertEquals(listOf(1, 0, 2), listOf(r.added, r.already, r.failed))
         assertEquals(1, bucket.photos.value.size)
+    }
+
+    @Test fun changesAreSavedWithoutLeavingTheProject() {
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            lateinit var vm: AppVM
+            sc.onActivity { vm = androidx.lifecycle.ViewModelProvider(it)[AppVM::class.java]; vm.newFrom("portrait") }
+            val ed = vm.editor!!; val file = File(vm.store.dir(ed.p.id), "project.json")
+            until("new project") { file.exists() }
+            sc.onActivity { ed.p.name = "Saved by itself"; ed.save() }
+            until("autosave") { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); "Saved by itself" in file.readText() }
+        }
     }
 
     @Test fun bucketBecomesAPost() {

@@ -170,7 +170,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun redo() { if (fut.isEmpty()) return; hist.addLast(lastSnap); restore(fut.removeLast()) }
 
     private var saveJob: Job? = null
-    fun save() { saveJob?.cancel(); saveJob = scope.launch { delay(700); saveNow() } }
+    // cleared first, because saveNow cancels saveJob and would stop itself
+    fun save() { saveJob?.cancel(); saveJob = scope.launch { delay(700); saveJob = null; saveNow() } }
 
     suspend fun saveNow() {
         saveJob?.cancel()
@@ -221,6 +222,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         } else ox = sw / 2 - (slide + .5f) * W * z
         clampView(); dirty()
     }
+
+    fun slideOf(e: El) = floor((e.x + e.w / 2) / W).toInt().coerceIn(0, p.n - 1)
 
     fun clampView() {
         val sw = stageW; val sh = stageH
