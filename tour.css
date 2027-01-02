@@ -1,0 +1,75 @@
+/* Learning Kainchi by making a post (tour.js). One strip, seven moves: each finished move cuts a slide off it. */
+/* one picture shown in pieces; --n pieces, and .cut ones have come loose */
+.tcuts{display:flex;height:40px;position:relative}
+.tcuts i{flex:1;position:relative;background:url(samples/trip/beach.jpg) 0 27%/calc(100%*var(--n)) auto;filter:grayscale(1);opacity:.34;transition:opacity 500ms,filter 500ms,margin var(--sd) var(--ss)}
+.tcuts i:first-child{border-radius:9px 0 0 9px}
+.tcuts i:last-child{border-radius:0 9px 9px 0}
+.tcuts i.cut{filter:none;opacity:1}
+.tcuts i.cut:not(:last-child){margin-right:5px}
+.tcuts i.next{opacity:.62}
+.tcuts.live i{filter:none;opacity:1}
+.tcuts i:not(.cut,:last-child)::after{content:"";position:absolute;inset:0 0 0 auto;border-right:1.5px dashed var(--paper);opacity:.9}
+/* the blade that falls where the piece comes off */
+.tcuts b{position:absolute;right:-3.5px;top:-7px;bottom:-7px;width:2px;background:var(--acc);transform-origin:50% 0;transform:scaleY(0)}
+
+.touring #adjBtn,.touring .hint{display:none}
+#tour{position:fixed;inset:0;z-index:58;overflow:hidden;overflow:clip;pointer-events:none}
+#tour.away>*{opacity:0!important;pointer-events:none}
+#tour.busy .tshade,#tour.busy .thole{opacity:0}
+.tshade{position:absolute;inset:0;width:100%;height:100%;fill:var(--scrim);transition:opacity 260ms}
+.thole{position:absolute;left:0;top:0;transition:opacity var(--fade)}
+.thole::after{content:"";position:absolute;inset:-4px;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--paper);opacity:.9}
+.thole.nudge::after{animation:tnudge 460ms var(--ps)}
+@keyframes tnudge{35%{transform:scale(1.07);opacity:1}}
+.thole.beat::after{animation:tbeat 1.7s ease-in-out infinite}
+@keyframes tbeat{50%{inset:-9px;opacity:.55}}
+.thole.open::after{display:none}
+.tcard{--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom);position:absolute;left:0;top:0;width:min(366px,calc(100vw - 24px));padding:14px 18px 16px;border-radius:26px;background:var(--bg2);box-shadow:0 14px 50px var(--lift);pointer-events:auto;transition:opacity var(--fade)}
+.tcard .thd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+.tcard h3{font-size:25px;line-height:1.2}
+.tcard .tskip{flex:none;height:44px;padding:0 10px;margin-right:-10px;color:var(--mute);font-weight:500;font-size:14.5px}
+.tcard p{color:var(--mute);line-height:1.4}
+.tcard .row{margin:12px 0 0}
+.tcard .row .btn{background:var(--bg3)}
+.tcard .row .btn.p{background:var(--acc)}
+/* beside an open panel there is little room: the strip and one sentence */
+.tcard.slim{padding:10px 14px 12px}
+.tcard.slim .tcuts{height:18px}
+.tcard.slim .tcuts i:first-child{border-radius:5px 0 0 5px}
+.tcard.slim .tcuts i:last-child{border-radius:0 5px 5px 0}
+.tcard.slim .thd{margin-top:6px}
+.tcard.slim h3{display:none}
+.tcard.slim .thd p{display:block;color:var(--ink);font-size:14.5px}
+.tcard .thd p{display:none}
+.tcard.slim>p{display:none}
+.tcard.slim .row{margin-top:4px}
+.tcard.slim.main .tskip{display:none}
+.tcard.slim.main .thd{min-height:44px}
+.tcard.slim.main .thd p{padding-right:84px}
+.tcard.slim.main .row{position:absolute;right:12px;bottom:12px;margin:0}
+/* where the finger goes */
+.tdot{position:absolute;left:-26px;top:-26px;width:52px;height:52px;transition:opacity var(--fade)}
+.tdot::before,.tdot::after{content:"";position:absolute;border-radius:50%}
+.tdot::before{inset:0;background:rgba(255,253,251,.28);border:2.5px solid var(--paper);box-shadow:0 0 0 1.5px var(--acc),0 4px 16px var(--lift);animation:ttap 1.7s var(--ps) infinite}
+.tdot::after{inset:0;border:2px solid var(--paper);opacity:0;animation:tring 1.7s ease-out infinite}
+@keyframes ttap{0%,30%,100%{transform:none}14%{transform:scale(.78)}}
+@keyframes tring{0%,12%{transform:scale(.8);opacity:0}20%{opacity:.95}62%,100%{transform:scale(1.55);opacity:0}}
+.tdot.drag::before{inset:13px;border:0;background:var(--acc);box-shadow:0 0 0 3px var(--paper),0 6px 18px var(--lift);animation:none}
+.tdot.drag::after{animation:none;display:none}
+.tpath{position:absolute;height:0;border-top:2.5px solid var(--paper);transform-origin:0 50%;left:0;top:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+
+/* the welcome, and the end */
+.tsheet .tcuts{height:112px;margin-bottom:22px}
+.tsheet .tcuts i:first-child{border-radius:16px 0 0 16px}
+.tsheet .tcuts i:last-child{border-radius:0 16px 16px 0}
+.tsheet .tcuts b{top:-12px;bottom:-12px}
+#tour .tend{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto}
+@media (max-width:899px){#tour .tend{align-items:flex-end;padding:0}#tour .tend .sheet{width:100%;max-width:560px;border-radius:32px 32px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}}
+.tsheet .note+.note{margin-top:0}
+/* the way in from Home */
+.tpill .tcuts{width:52px;height:30px}
+.tpill .tcuts i{filter:none;opacity:1;background-image:url(samples/trip/beach.jpg)}
+.tpill .tcuts i:first-child{border-radius:6px 0 0 6px}
+.tpill .tcuts i:last-child{border-radius:0 6px 6px 0}
+.tpill .tcuts i:not(:last-child){margin-right:2.5px}
+@media (max-height:700px){.tcard .tcuts{height:30px}.tsheet .tcuts{height:84px}}

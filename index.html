@@ -19,6 +19,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&family=Unbounded:wght@700;800&family=Inter:ital,wght@0,400;0,700;1,400;1,700&family=Anton&family=Bebas+Neue&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Serif+Display:ital@0;1&family=Caveat:wght@400;700&family=Permanent+Marker&family=Pacifico&family=Space+Grotesk:wght@400;700&family=Archivo+Black&family=Shrikhand&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="tour.css">
 <script>try { const l = JSON.parse(localStorage.getItem('kainchi-look')) || {}, d = document.documentElement.dataset; if (l.color) d.color = l.color; if (l.letters) d.letters = l.letters; } catch (e) {} // before the first paint</script>
 </head>
 <body>
@@ -33,6 +34,7 @@
     <div class="flowt"><button class="ib" data-flow="-1" aria-label="Previous design"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><h1 id="flowN" aria-live="polite">Postbag</h1><p id="flowP">Swipe for more, tap to preview</p></div><button class="ib" data-flow="1" aria-label="Next design"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
     <div class="mid"><button class="btn p" data-newpost><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Choose photos</button></div>
     <div class="mid" id="bucketBar" hidden></div>
+    <div class="mid" id="learn"></div>
     <section id="recent" hidden>
       <div class="sech"><h2>Your projects</h2><button data-go="projects">See all</button></div>
       <div class="shelf" id="shelf"></div>
@@ -93,6 +95,7 @@
 <div class="modal" id="modal" hidden></div>
 <input type="file" id="file" accept="image/*" multiple hidden>
 
+<script src="tour.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

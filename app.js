@@ -538,6 +538,7 @@ new ResizeObserver(resize).observe(stage);
 let autoFit = true, fitArg;
 function fitView(slide, keep){
   if (!keep) { autoFit = true; fitArg = slide; }
+  if (typeof slide === 'function') { slide(); clampView(); dirty(); return; }   // a view of its own, kept while the stage changes size
   const sw = stage.clientWidth, sh = stage.clientHeight, padT = 22, padB = 22;
   const zH = Math.max(.02, (sh - padT - padB) / H()), zW = Math.max(.02, (sw - 32) / W());
   view.z = Math.min(zH, zW);
@@ -553,8 +554,9 @@ function fitView(slide, keep){
 }
 // the same move, but gliding there
 let glideId = 0;
-function glideTo(slide){
-  const a = {...view}, id = ++glideId; fitView(slide); if (still) return; const b = {...view}, t0 = performance.now();
+function glideTo(slide){ glide(() => fitView(slide)); }
+function glide(move){
+  const a = {...view}, id = ++glideId; move(); if (still) return; const b = {...view}, t0 = performance.now();
   const f = t => { if (id !== glideId || !P) return; const k = SP.at(t - t0), end = t - t0 > SP.ms; for (const q of ['z', 'ox', 'oy']) view[q] = end ? b[q] : a[q] + (b[q] - a[q]) * k; dirty(); if (!end) requestAnimationFrame(f); };
   Object.assign(view, a); requestAnimationFrame(f);
 }
@@ -950,6 +952,7 @@ function showBucket(){
     <div class="row two"><button class="btn" data-brem>${n ? 'Remove' : 'Empty bucket'}</button><button class="btn p" data-bgo>${n ? `Create post with ${n}` : 'Create post'}</button></div>`
     : `<h3>Photo bucket</h3><p class="note">Collect photos as you browse. In Google Photos, tap Share and pick Kainchi. The photos wait here until you make a post.</p><div class="row two"><span></span><button class="btn p" data-x="close">Got it</button></div>`;
 }
+const showPill = () => { $('#learn').innerHTML = lesson.pill(); };
 function openBucket(){ const m = modal('<div class="sheet" id="bucket"></div>'); showBucket(); m.onclick = ev => { if (ev.target === m || ev.target.closest('[data-x="close"]')) closeModal(); }; }
 // taps on bucket photos and buttons, wherever they are shown
 document.addEventListener('click', ev => {
@@ -1393,7 +1396,7 @@ function applyTemplate(k){
   previewTemplate(t, P.format, tplSlides(t), () => applyTemplate2(t), P.els.length > 0);
 }
 const tplSlides = t => t.k === 'ba' && P.n < 2 ? 2 : t.n && P.n < t.n && P.format !== 'post' ? t.n : P.n;
-function applyTemplate2(t, quiet){ P.n = tplSlides(t); buildTemplate(t); sel = null; if (!quiet) pop(P.els.map(e => e.id), .8, 30); commit(); fitIfNeeded(); showPanel(); dirty(); toast('Tap a photo to put yours in its place'); }
+function applyTemplate2(t, quiet){ P.n = tplSlides(t); buildTemplate(t); sel = null; if (!quiet) pop(P.els.map(e => e.id), .8, 30); commit(); fitIfNeeded(); showPanel(); dirty(); if (!lesson.on) toast('Tap a photo to put yours in its place'); }
 
 /* ================= Panels ================= */
 const ICONS = {
@@ -2063,7 +2066,7 @@ function drawNav(){
 }
 /* ---- the menu: the app leans aside ---- */
 function openMenu(){
-  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
+  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-learn data-in>Learn Kainchi<small>${lesson.note()}</small></button><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
@@ -2190,7 +2193,7 @@ async function showHome(){
   if (back && !still) { const h = $('#home'); fadeIn(h, 260); mv(h, [{transform:'scale(.965)'}, {transform:'none'}]); }
   const every = (await dbAll()) || [], was = mine.map(t => t.k + t.own.updated).join(); if (P) return; await loadMine(every); if ($('#wall').children.length && was !== mine.map(t => t.k + t.own.updated).join()) drawWall();
   const all = every.filter(p => !p.own).sort((a, b) => b.updated - a.updated), had = $('#projects').children.length; if (P) return;
-  $('#recent').hidden = !all.length; $('#welcome').hidden = !!all.length; $('#noproj').hidden = !!all.length;
+  made = every.length; showPill(); $('#recent').hidden = !all.length; $('#welcome').hidden = !!all.length; $('#noproj').hidden = !!all.length;
   $('#shelf').innerHTML = all.slice(0, 5).map(p => `<button class="tile" data-open="${esc(p.id)}"><span class="clip" data-pan="70"><img alt="" src="${cover(p)}"></span><b>${esc(p.name)}</b><small>${meta(p)}</small></button>`).join('');
   $('#projects').innerHTML = all.map(p => `<article class="pstrip" data-in><div class="prow"><h2>${esc(p.name)}</h2><small>${meta(p)}</small><button class="ib" data-astpl="${esc(p.id)}" aria-label="Save ${esc(p.name)} as a template" title="Save as template">${ic('tplplus', 20)}</button><button class="ib" data-delp="${esc(p.id)}" aria-label="Delete ${esc(p.name)}">${ic('trash', 20)}</button></div><div class="px"><button data-open="${esc(p.id)}" aria-label="Open ${esc(p.name)}"><img alt="" src="${cover(p)}"></button></div></article>`).join('');
   if (page === 'projects' && !had) enter($('#projects'));
@@ -2214,6 +2217,7 @@ document.addEventListener('click', async ev => {
   if (d.go) return go(d.go);
   if (d.flow) return flow.by(+d.flow);
   if ('newpost' in d) return newPost();
+  if ('learn' in d) return lesson.begin();
   if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
   if ('looks' in d) return openLooks();
   if ('getapp' in d) return openInstall();
@@ -2281,6 +2285,24 @@ stage.addEventListener('dragover', ev => ev.preventDefault());
 stage.addEventListener('drop', async ev => { ev.preventDefault(); const fs = [...ev.dataTransfer.files].filter(f => f.type.startsWith('image/')); if (!fs.length) return; const dt = new DataTransfer(); fs.forEach(f => dt.items.add(f)); $('#file').files = dt.files; $('#file').dispatchEvent(new Event('change')); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.host)) { navigator.serviceWorker.register('sw.js').catch(() => {}); }
 
-window.__k = {get P(){ return P; }, openProject, newProject, applyTemplate2, TEMPLATES, renderSlides, applyLayout, addText, select, stripOf, get mine(){ return mine; }};
-showHome(); onShare();
+/* ---- learning by making: tour.js runs the real app, and this is what it may look at and do ---- */
+let made = 9;   // how much has been made on this device
+const lesson = kainchiTour({get P(){ return P; }, get W(){ return W(); }, get tab(){ return tab; }, get drag(){ return !!drag; }, view, still, modal, toast, blank:() => !made && !bucket.length, few:() => made < 2,
+  stage:() => { const r = stage.getBoundingClientRect(); return {x:r.left, y:r.top, w:r.width, h:r.height}; },
+  rest(id){ tab = null; cropMode = false; if (id) { sheet = 'min'; select(id); } else { sheet = 'half'; select(null); } if (!autoFit || typeof fitArg === 'function') glideTo(); },
+  // takes hold of an element, with the panel out of the way and the cut beside it in the middle of the screen
+  hold(id, seam){ tab = null; sheet = 'min'; select(id); glide(() => fitView(() => { const sw = stage.clientWidth, sh = stage.clientHeight; view.z = Math.max(.02, Math.min((sh - 44) / H(), (sw - 32) / (W() * 1.5))); view.ox = sw * .6 - seam * view.z; view.oy = (sh - H() * view.z) * .42; })); },
+  // the middle of the photo inside its frame, where the plus is
+  mid(e){ const b = frameBox(e), r = rot(b.x || 0, b.y || 0, e.r || 0), c = stage.getBoundingClientRect(); return {x:c.left + view.ox + (e.x + e.w / 2 + r.x) * view.z, y:c.top + view.oy + (e.y + e.h / 2 + r.y) * view.z, w:0, h:0}; },
+  uncrop(){ if (cropMode) setCrop(false); },
+  // every empty frame gets the picture it already shows
+  async samples(){ const p = P, got = {}, es = P.els.filter(e => e.t === 'img' && !e.src); try { for (const e of es) { const n = e.w > e.h * 2.2 ? 'beach' : e.demo || SAMPLES[0]; got[n] = got[n] || (await importFile(new File([await (await fetch(`samples/trip/${n}.jpg`)).blob()], n + '.jpg', {type:'image/jpeg'}))).id; e.to = got[n]; if (P !== p) return; } } catch (x) { toast('Those photos could not be read'); }
+    for (const e of es) { if (e.to) e.src = e.to; delete e.to; } importing.clear(); pop(es.map(e => e.id), .92, 60); commit(); showPanel(); dirty(); },
+  gaps:() => P.els.filter(e => e.t === 'img' && !e.src).length,
+  spare:() => P.els.some(e => e.t === 'img' && !e.src) && trayPhotos().some(id => !uses(id)),
+  shut:() => closeModal(), home:() => { closeModal(true); showHome(); }, front(){ closeMenu(); closeModal(); if (page !== 'home') go('home'); pageEl('home').scrollTo({top:0, behavior:still ? 'auto' : 'smooth'}); }, changed:() => { if (!P) showPill(); },
+  fade:fadeIn, rise:el => mv(el, [{transform:mobile() ? 'translateY(102%)' : 'translateY(40px) scale(.96)'}, {transform:'none'}])});
+
+window.__k = {lesson, view, get P(){ return P; }, openProject, newProject, applyTemplate2, TEMPLATES, renderSlides, applyLayout, addText, select, stripOf, get mine(){ return mine; }};
+showHome().then(() => setTimeout(() => { if (!P && page === 'home' && $('#modal').hidden && !document.body.classList.contains('leaning')) lesson.greet(); }, 900)); onShare();
 }
