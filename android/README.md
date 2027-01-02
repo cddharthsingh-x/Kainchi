@@ -12,6 +12,7 @@ What's different on Android:
 - Share photos to Kainchi from Google Photos or any gallery. A small card says they are in your bucket and closes, so you can keep browsing. The bucket waits on the home screen and in the Photos panel until you make a post.
 - On tablets, foldables and desktop windows the tools float on the left and the panel stays open on the right.
 - Projects are saved in the app's private storage on your phone.
+- The app goes online for one thing only: counting how many people open it and save a post, with no photos, designs or IDs. See `data/Count.kt`. Debug builds never count. The account name there is also in `COUNT` in `app.js`.
 
 ## Build
 

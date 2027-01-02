@@ -93,7 +93,7 @@ class Store(private val ctx: Context) {
         q.els = q.els.map { e -> if (e.t == "part" && e.pic != null && e.keep != true) frameEl(e.x, e.y, e.w, e.h) { id = e.id; r = e.r; src = e.photo } else e }.toMutableList()
         for (e in q.els) {
             if (e.t == "img" && e.src != null && e.keep != true) {
-                app.kainchi.editor.restorePhoto(e); e.src = null; e.cz = 1f; e.cx = 0f; e.cy = 0f
+                app.kainchi.editor.restorePhoto(e); e.src = null; e.cz = 1f; e.cx = 0f; e.cy = 0f; e.loose = false; e.was = null
                 if (e.demo == null) e.demo = Samples.NAMES[i++ % Samples.NAMES.size]
             }
             e.keep = null

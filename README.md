@@ -51,6 +51,8 @@ Cutouts use a model in `cutout/`, which the browser downloads the first time you
 
 Projects are stored in the browser's IndexedDB and never leave the device.
 
+The live site and the Android app count how many people open Kainchi and save a post, and how many download the Android app. The counts are at https://kainchi.goatcounter.com. No photos, designs or IDs are sent. The account name is in `COUNT` in `app.js` and in `android/app/src/main/java/app/kainchi/data/Count.kt`. Copies of the site on another address and debug builds never count.
+
 The sample trip photos are credited in [samples/CREDITS.md](samples/CREDITS.md).
 
 The app is set in Bodoni Moda and Figtree, with notes in Nothing You Could Do. The other letterings use Marcellus with Jost, and Hanken Grotesk. All of them are served from `fonts/` and licensed under the SIL Open Font License.

@@ -72,6 +72,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +84,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.kainchi.data.Count
 import app.kainchi.data.Exporter
 import app.kainchi.data.Slide
 import app.kainchi.model.Project
@@ -212,7 +214,8 @@ fun ExportScreen(p: Project, exporter: Exporter, toast: (String) -> Unit, onClos
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { frames = exporter.previewFrames(p) }
     LaunchedEffect(png, frames != null) { if (frames != null) { slides = null; slides = exporter.renderSlides(p, png) } }
-    fun run(block: suspend (List<Slide>) -> Unit) { val s = slides; if (busy || s == null) return; busy = true; scope.launch { try { block(s) } catch (e: CancellationException) { throw e } catch (e: Exception) { toast("That did not work. Try again.") } finally { busy = false } } }
+    val ctx = LocalContext.current; var told by remember { mutableStateOf(false) } // one post, however many ways it is saved
+    fun run(block: suspend (List<Slide>) -> Unit) { val s = slides; if (busy || s == null) return; busy = true; scope.launch { try { block(s); if (!told) { told = true; Count.saved(ctx) } } catch (e: CancellationException) { throw e } catch (e: Exception) { toast("That did not work. Try again.") } finally { busy = false } } }
     BackHandler(onBack = onClose)
     val heading = if (LocalConfiguration.current.screenWidthDp < 380) MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, lineHeight = 34.sp) else MaterialTheme.typography.displaySmall
     var opened by remember { mutableStateOf(false) }; if (cut && slides != null) opened = true

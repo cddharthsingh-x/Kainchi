@@ -355,9 +355,11 @@ class ScreenshotTest {
     @Test fun fillFramesInOneTap() {
         val ed = picked("clean", 6)
         rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed(); shot("fill")
-        // out of the way for other tools and while something is selected, there when the panel is small
+        // out of the way for other tools and while something else is selected, there when the panel is small
         rule.runOnIdle { ed.tab = "text" }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertDoesNotExist()
-        rule.runOnIdle { ed.tab = "photo"; ed.select(ed.p.els.first { it.t == "img" }.id) }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertDoesNotExist()
+        rule.runOnIdle { ed.tab = "photo"; ed.select(ed.p.els.first { it.t != "img" }.id) }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertDoesNotExist()
+        // an empty frame is exactly what it fills, so it stays for that one
+        rule.runOnIdle { ed.select(ed.p.els.first { it.t == "img" }.id) }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed()
         rule.runOnIdle { ed.select(null); ed.tab = "photo"; ed.sheet = app.kainchi.editor.Sheet.MIN }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed()
         rule.onNodeWithText("Fill all 3 frames").performClick(); settle(300); shot("fill-done")
         org.junit.Assert.assertEquals(listOf("fill0", "fill1", "fill2"), ed.p.els.filter { it.t == "img" }.sortedBy { it.x }.map { it.src })
@@ -365,6 +367,25 @@ class ScreenshotTest {
         rule.runOnIdle { ed.undo() }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed()
         // placing one by hand leaves the rest to the button
         rule.runOnIdle { ed.placeFromTray("fill4") }; settle(300); rule.onNodeWithText("Fill both frames").assertIsDisplayed()
+    }
+    @Test fun fillAgainAfterTakingPhotosOut() {
+        val ed = picked("clean", 6)
+        fun frames() = ed.p.els.filter { it.t == "img" }.sortedBy { it.x }
+        fun photos() = frames().map { it.src }
+        val all = listOf("fill0", "fill1", "fill2"); rule.onNodeWithText("Fill 3 empty frames").performClick(); settle(300); org.junit.Assert.assertEquals(all, photos())
+        fun takeOut(i: Int) { rule.runOnIdle { ed.select(frames()[i].id) }; settle(200); rule.onNodeWithContentDescription("Take photo out").performClick(); settle(300) }
+        // the photo comes out, the frame stays, and both buttons offer to fill it
+        takeOut(1); org.junit.Assert.assertEquals(listOf("fill0", null, "fill2"), photos()); rule.onNodeWithText("Fill the empty frame").assertIsDisplayed(); shot("refill-out")
+        rule.runOnIdle { ed.select(null); ed.tab = "photo" }; settle(300); rule.onNodeWithText("Fill the empty frame").assertIsDisplayed(); shot("refill-panel")
+        rule.onNodeWithText("Fill 1 empty frame").performClick(); settle(300); org.junit.Assert.assertEquals(all, photos())
+        // whatever the order, each photo goes back to its own frame
+        takeOut(2); takeOut(0); rule.onNodeWithText("Fill both frames").performClick(); settle(300); org.junit.Assert.assertEquals(all, photos())
+        // a second delete removes the frame, and undo brings back the frame and then its photo
+        takeOut(0); rule.onNodeWithContentDescription("Delete").performClick(); settle(200); org.junit.Assert.assertEquals(listOf("fill1", "fill2"), photos())
+        rule.runOnIdle { ed.undo(); ed.undo() }; settle(200); org.junit.Assert.assertEquals(all, photos())
+        // a photo put straight on the canvas goes at once
+        rule.runOnIdle { ed.select(null); ed.placeFromTray("fill4") }; settle(200); org.junit.Assert.assertEquals(4, frames().size)
+        rule.runOnIdle { ed.select(ed.p.els.last().id) }; settle(200); rule.onNodeWithContentDescription("Delete").performClick(); settle(200); org.junit.Assert.assertEquals(all, photos())
     }
     @Test fun fillWithFewerPhotosThanFrames() {
         val ed = picked("dump", 2); val before = ed.emptyFrames()

@@ -123,6 +123,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.kainchi.data.Count
 import app.kainchi.data.ProjectMeta
 import app.kainchi.data.decodeFile
 import app.kainchi.model.CATS
@@ -179,6 +180,7 @@ fun HomeScreen(
     var cat by rememberSaveable { mutableStateOf("all") }
     var askTpl by remember { mutableStateOf<String?>(null) }
     var credits by rememberSaveable { mutableStateOf(false) }
+    var privacy by rememberSaveable { mutableStateOf(false) }
     var looks by rememberSaveable { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(showBucket) { if (showBucket) { bucketOpen = true; onBucketShown() } }
@@ -196,7 +198,7 @@ fun HomeScreen(
     val lean by animateFloatAsState(if (menu) 1f else 0f, lively(), label = "lean")
     BoxWithConstraints(Modifier.fillMaxSize().background(lerp(cs.surface, cs.surfaceContainerHighest, lean.coerceIn(0f, 1f)))) {
         val wide = maxWidth >= 700.dp; val pad = if (wide) 40.dp else 22.dp; val screenH = maxHeight
-        if (lean > .01f || menu) TiltMenu(bucket.size, learn, { menu = false; go(it) }, ::learnIt, { menu = false; bucketOpen = true }, { menu = false; looks = true }, { menu = false; credits = true })
+        if (lean > .01f || menu) TiltMenu(bucket.size, learn, { menu = false; go(it) }, ::learnIt, { menu = false; bucketOpen = true }, { menu = false; looks = true }, { menu = false; credits = true }, { menu = false; privacy = true })
         // the app leans aside to show the menu behind it
         Box(Modifier.fillMaxSize().graphicsLayer {
             translationX = lean * (if (wide) 330.dp.toPx() else size.width * .7f); val k = 1 - lean * (if (wide) .12f else .18f); scaleX = k; scaleY = k; rotationZ = -lean * (if (wide) 2f else 3f)
@@ -229,6 +231,12 @@ fun HomeScreen(
     if (credits) BottomSheet({ credits = false }) { close ->
         Text("Photo credits", style = MaterialTheme.typography.headlineMedium)
         Text(Samples.CREDIT, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        Button({ close {} }, Modifier.align(Alignment.End), big = true) { Text("Close") }
+    }
+    if (privacy) BottomSheet({ privacy = false }) { close ->
+        Text("Privacy", style = MaterialTheme.typography.headlineMedium)
+        Text("Your photos and projects stay on this phone.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        Text("Kainchi counts how many people open it and save a post. It sends no name, no photo and no ID. GoatCounter keeps the count, along with the country and the Android version.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
         Button({ close {} }, Modifier.align(Alignment.End), big = true) { Text("Close") }
     }
     askDelete?.let { id -> AskSheet("Delete this project?", "It will be removed from this device. This can't be undone.", "Delete", "Keep it", { askDelete = null }) { onDelete(id) } }
@@ -478,7 +486,7 @@ private fun FloatingNav(page: Page, onGo: (Page) -> Unit, onNew: () -> Unit, mod
 }
 
 @Composable
-private fun TiltMenu(waiting: Int, learn: String, onGo: (Page) -> Unit, onLearn: () -> Unit, onBucket: () -> Unit, onLooks: () -> Unit, onCredits: () -> Unit) {
+private fun TiltMenu(waiting: Int, learn: String, onGo: (Page) -> Unit, onLearn: () -> Unit, onBucket: () -> Unit, onLooks: () -> Unit, onCredits: () -> Unit, onPrivacy: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxHeight().fillMaxWidth(.7f).widthIn(max = 360.dp).systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 10.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(40.dp))
@@ -490,6 +498,7 @@ private fun TiltMenu(waiting: Int, learn: String, onGo: (Page) -> Unit, onLearn:
         MenuRow(4, "Photo bucket", if (waiting > 0) "$waiting waiting" else "Empty", onBucket)
         MenuRow(5, "Appearance", Look.paper.label, onLooks)
         MenuRow(6, "Photo credits", null, onCredits)
+        if (Count.on) MenuRow(7, "Privacy", null, onPrivacy)
         Spacer(Modifier.height(40.dp))
     }
 }

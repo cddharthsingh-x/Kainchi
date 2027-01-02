@@ -839,7 +839,14 @@ $('#adjDone').onclick = () => setCrop(false);
 $('#adjReset').onclick = () => { const e = selEl(); if (e) { e.cz = 1; e.cx = e.cy = 0; commit(); dirty(); } };
 $('#adjZ').oninput = ev => { const e = selEl(); if (e) { zoomPhoto(e, +ev.target.value); dirty(); } };
 $('#adjZ').onchange = () => commit();
-function del(){ const e = selEl(); if (!e) return; P.els = P.els.filter(o => o !== e); sel = null; cropMode = false; commit(); showPanel(); dirty(); }
+// A photo in a frame comes out first and leaves the frame, ready to fill again. Photos put loose on the canvas, and people lifted to the front, have no frame to leave.
+const inFrame = e => !!(e && e.t === 'img' && e.src && !e.loose && !(e.cut && e.cut.pop));
+function takeOut(e){
+  const id = photoOf(e); if (e.cut) uncut(e); Object.assign(e, {src:null, was:id, cz:1, cx:0, cy:0}); delete e.keep;
+  P.tray = P.tray || []; if (!P.tray.includes(id)) P.tray.push(id);
+  cropMode = false; pop([e.id], .92); commit(); showPanel(); dirty(); toast('Photo taken out. Delete again to remove the frame too.');
+}
+function del(){ const e = selEl(); if (!e) return; if (inFrame(e)) return takeOut(e); P.els = P.els.filter(o => o !== e); sel = null; cropMode = false; commit(); showPanel(); dirty(); }
 function dup(){ const e = selEl(); if (!e) return; const c = clone(e); c.x += 40; c.y += 40; add(c); }
 function layer(dir){ const e = selEl(); if (!e) return; const i = P.els.indexOf(e); const j = dir === 'top' ? P.els.length - 1 : dir === 'bottom' ? 0 : clamp(i + dir, 0, P.els.length - 1); P.els.splice(i, 1); P.els.splice(j, 0, e); commit(); dirty(); }
 
@@ -997,7 +1004,7 @@ const uses = id => P.els.filter(e => photoOf(e) === id).length;
 function setPhoto(e, id){ if (e.cut) uncut(e); pop([e.id], .92); e.src = id; e.cx = e.cy = 0; e.cz = 1; }
 function addPhotoAt(id, c){
   const im = imgs[id], aw = im && im.naturalWidth || 4, ah = im && im.naturalHeight || 3, m = Math.min(W(), H()) * .6, k = Math.min(m / aw, m / ah);
-  const n = frame(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k, {src:id}); n.id = uid(); P.els.push(n); pop([n.id], .5);
+  const n = frame(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k, {src:id, loose:true}); n.id = uid(); P.els.push(n); pop([n.id], .5);
 }
 function placeFromTray(id){
   const se = selEl(); if (se && se.t === 'img') { setPhoto(se, id); commit(); showPanel(); dirty(); return; }
@@ -1008,13 +1015,15 @@ function placeFromTray(id){
 function toFill(){ const empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = empty && trayPhotos().filter(id => !uses(id)).length; return {n:Math.min(empty, unused), all:unused >= empty}; }
 // The fill button floats over the canvas while there is something to fill, so nobody has to look for it in the panel.
 function showFill(e){
-  const b = $('#fillBtn'), {n, all} = toFill(), show = !!n && !e && !cropMode && !(tdrag && tdrag.on) && (!tab || ['photo', 'tpl', 'layout'].includes(tab));
+  const b = $('#fillBtn'), {n, all} = toFill(), show = !!n && !cropMode && !(tdrag && tdrag.on) && (e ? e.t === 'img' && !e.src && !drag && tab !== 'frame' : !tab || ['photo', 'tpl', 'layout'].includes(tab));
   if (show) { hideHint(); const t = !all ? `Fill ${n} ${n === 1 ? 'frame' : 'frames'}` : n === 1 ? 'Fill the empty frame' : n === 2 ? 'Fill both frames' : `Fill all ${n} frames`; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; }
   if (b.hidden === show) { b.hidden = !show; if (show) { mv(b, [{transform:'translateY(60%) scale(.9)'}, {transform:'none'}]); fadeIn(b, 180); } }
 }
 function fillEmpty(){
-  const free = trayPhotos().filter(id => !uses(id)); let n = 0;
-  for (const e of P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => a.x - b.x || a.y - b.y)) { const id = free.shift(); if (!id) break; e.src = id; pop([e.id], .92); n++; }
+  const free = trayPhotos().filter(id => !uses(id)), empty = P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => a.x - b.x || a.y - b.y); let n = 0;
+  const put = (e, i) => { if (i < 0 || !free.length) return; e.src = free.splice(i, 1)[0]; pop([e.id], .92); n++; };
+  for (const e of empty) if (e.was) put(e, free.indexOf(e.was));   // a photo that was taken out goes back where it was
+  for (const e of empty) if (!e.src) put(e, 0);
   commit(); showPanel(); dirty(); toast(n ? `Filled ${n} ${n === 1 ? 'frame' : 'frames'}` : 'No unused photos in the tray');
 }
 /* ---- Cutouts ---- */
@@ -1113,7 +1122,7 @@ window.addEventListener('pointermove', trayMove, {passive:false});
 window.addEventListener('pointerup', trayUp); window.addEventListener('pointercancel', trayUp);
 
 function addPanorama(a){
-  const e = frame(0, 0, TW(), H(), {src:a.id}); add(e); layer('bottom'); toast('Photo spread across all slides');
+  const e = frame(0, 0, TW(), H(), {src:a.id, loose:true}); add(e); layer('bottom'); toast('Photo spread across all slides');
 }
 
 /* ---- Layouts ---- */
@@ -1490,14 +1499,14 @@ const PANELS = {
     <div class="row">${[['h','Across'],['v','Down'],['d','Diagonal']].map(([k, l]) => `<button class="btn s" data-tear="${k}">${ic('tear' + k, 18)} ${l}</button>`).join('')}</div>
     <div class="lbl">Photo edges</div><p class="note">Cuts the edges of every photo. To do just one, select it first.</p>
     <div class="chips">${EDGES.map(([k, l]) => `<button class="chip" data-alledge="${k}">${l}</button>`).join('')}</div>`; },
-  photo:() => { const ph = trayPhotos(), unused = ph.filter(id => !uses(id)).length;
+  photo:() => { const ph = trayPhotos(), unused = ph.filter(id => !uses(id)).length, fill = toFill().n;
     return `${head()}
     <div class="row"><button class="btn${toFill().n ? '' : ' p'}" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama</button></div>
     ${bucket.length ? `<div class="lbl brow">${photosN(bucket.length)} in your bucket<button class="btn s" data-act="bucketall">Add all</button></div><div class="tray" data-keep="bucket">${bucket.map((b, i) => `<button class="bthumb sm" data-buse="${b.id}" aria-label="Add bucket photo ${i + 1} to this project"><img alt="" src="${b.url}"></button>`).join('')}</div>` : ''}
     ${!ph.length ? `<p class="note">Add all the photos you want to post. They wait here until you place them.</p>` :
     `<div class="lbl">${photosN(ph.length)} in this project</div><div class="tray" data-keep="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-in data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
     <p class="note">Tap a photo to place it, or drag it exactly where you want it.</p>
-    ${unused ? `<div class="row"><button class="btn s" data-act="clearunused">Clear unused</button></div>` : ''}`}`; },
+    ${unused ? `<div class="row">${fill ? `<button class="btn s" data-act="fillempty">Fill ${fill} empty ${fill === 1 ? 'frame' : 'frames'}</button>` : ''}<button class="btn s" data-act="clearunused">Clear unused</button></div>` : ''}`}`; },
   frame:() => { const e = isPhoto(selEl()) ? selEl() : null, cf = e && frameOf(e), im = tryPhoto(); return `${head('<button class="btn s" data-act="newframe">Empty frame</button>')}
     <div class="chips">${FGROUPS.map(g => `<button class="chip" data-fgroup="${g}">${g}</button>`).join('')}</div>
     <div class="fstrip" data-keep="frames">${FRAMES.map(([k, l]) => frameCard(k, l, k === cf, im)).join('')}</div>${e ? '' : '<p class="note">Tap a photo on the canvas first, then try frames on it.</p>'}${e ? frameOpts(e) : ''}`; },
@@ -1538,7 +1547,7 @@ const picOf = e => (e = inner(e)).t === 'img' && e.src ? e : null;   // the pict
 function fromOwn(p){
   const q = clone({format:p.format, n:p.n, bg:p.bg, els:p.els, tpl:p.tpl || null, assets:p.assets}); let i = 0;
   q.els = q.els.map(e => e.part && picOf(e) && !e.keep ? Object.assign(frame(e.x, e.y, e.w, e.h, {r:e.r, src:photoOf(e)}), {id:e.id}) : e);   // a part of a photo leaves an ordinary frame
-  for (const e of q.els) { if (e.t === 'img' && e.src && !e.keep) { if (e.cut) uncut(e); e.src = null; Object.assign(e, {cz:1, cx:0, cy:0}); e.demo = e.demo || SAMPLES[i++ % SAMPLES.length]; } delete e.keep; }
+  for (const e of q.els) { if (e.t === 'img' && e.src && !e.keep) { if (e.cut) uncut(e); e.src = null; Object.assign(e, {cz:1, cx:0, cy:0}); e.demo = e.demo || SAMPLES[i++ % SAMPLES.length]; delete e.loose; delete e.was; } delete e.keep; }
   q.assets = onlyUsed(q); return q;
 }
 // Draws a saved project on its own, whichever project is open.
@@ -1589,7 +1598,7 @@ function editPanel(e){
   const top = `<div class="ph"><h3>${{img:e.cut ? 'Cutout' : e.src ? 'Photo' : 'Frame', text:'Text', sticker:'Sticker', shape:'Shape', trans:e.free ? 'Tear' : 'Edge', part:'Cut part'}[e.t]}</h3><div class="row" style="margin:0;gap:2px">
     <button class="ib" data-act="layer:1" aria-label="Bring forward" title="Bring forward">${ic('up', 20)}</button><button class="ib" data-act="layer:-1" aria-label="Send backward" title="Send backward">${ic('down', 20)}</button>
     <button class="ib" data-act="dup" aria-label="Duplicate" title="Duplicate">${ic('copy', 20)}</button><button class="ib" data-act="lock" aria-label="${e.lock ? 'Unlock' : 'Lock'}" title="${e.lock ? 'Unlock' : 'Lock'}" aria-pressed="${!!e.lock}">${ic('lock', 20)}</button>
-    <button class="ib" data-act="del" aria-label="Delete" title="Delete">${ic('trash', 20)}</button><button class="ib" data-act="desel" aria-label="Done" title="Done">${ic('check', 20)}</button></div></div>`;
+    <button class="ib" data-act="del" aria-label="${inFrame(e) ? 'Take photo out' : 'Delete'}" title="${inFrame(e) ? 'Take photo out' : 'Delete'}">${ic('trash', 20)}</button><button class="ib" data-act="desel" aria-label="Done" title="Done">${ic('check', 20)}</button></div></div>`;
   const common = slider('op', 'Opacity', e.op == null ? 1 : e.op, .05, 1, .01) + slider('r', 'Rotate', Math.round(e.r || 0), -180, 180, 1);
   if (e.t === 'part') return top + `<p class="note">This was cut where two slides were moved apart. Make it whole to change what is in it.</p>
     <div class="row"><button class="btn s p" data-act="whole">Make it whole</button><button class="btn s" data-act="flip">${ic('flip', 18)} Flip</button></div>${common}`;
@@ -1725,7 +1734,7 @@ panel.addEventListener('click', ev => {
     cutout:() => cutOut(false), popout:() => cutOut(true), uncut:() => { uncut(e); commit(); showPanel(); dirty(); },
     toframes:() => { tab = 'frame'; sheet = 'half'; showPanel(); dirty(); }, newframe:() => { sel = null; applyFrame('polaroid'); },
     reblob:() => { e.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
-    bucketall:() => useBucket(bucket.slice()), clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); dirty(); save(); },
+    bucketall:() => useBucket(bucket.slice()), fillempty:fillEmpty, clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); dirty(); save(); },
     retear:() => { P.els.forEach(o => { if (o.t === 'trans') o.seed = Math.floor(Math.random() * 1e4); }); commit(); dirty(); },
     transoff:() => { P.els = P.els.filter(o => !onSeam(o)); sel = null; commit(); showPanel(); dirty(); },
     transall:() => { const b = e; P.els = P.els.filter(o => !onSeam(o) || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },
@@ -1937,7 +1946,7 @@ async function openExport(){
   const m = modal(`<div class="sheet full"><div class="bar"><span></span><button class="ib" data-x="close" aria-label="Close">${ic('x')}</button></div><div class="cutv" aria-hidden="true"></div><div class="exbody"><h2 role="status">Cutting your slides</h2></div></div>`);
   m.onclick = ev => { if (ev.target.closest('[data-x="close"]')) closeModal(); };
   const blank = P.els.filter(e => e.t === 'img' && !e.src).length, left = blank ? `<p class="note">${blank === 1 ? 'One frame is' : blank + ' frames are'} still empty and will be saved that way.</p>` : '';
-  const box = m.querySelector('.exbody'), t0 = performance.now(), wait = cutUp(m.querySelector('.cutv')); let type = 'image/jpeg', first = true;
+  const box = m.querySelector('.exbody'), t0 = performance.now(), wait = cutUp(m.querySelector('.cutv')); let type = 'image/jpeg', first = true, told = false; const saved = () => { if (!told) count('web: post saved'); told = true; };
   const draw = async () => {
     const blobs = await renderSlides(type), ext = type === 'image/png' ? 'png' : 'jpg'; if (!box.isConnected) return;
     const files = blobs.map((b, i) => new File([b], `${slug()}-${String(i + 1).padStart(2, '0')}.${ext}`, {type}));
@@ -1954,10 +1963,10 @@ async function openExport(){
       const t = ev.target.closest('[data-set]'); if (t) { if (t.dataset.v === type) return; type = t.dataset.v; t.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); box.inert = true; await draw(); box.inert = false; return; }
       const b = ev.target.closest('[data-ex]'); if (!b) return; const k = b.dataset.ex;
       try {
-        if (k === 'share') await navigator.share({files, title:P.name});
-        if (k === 'each') { for (const f of files) { await saveBlob(f, f.name); await new Promise(r => setTimeout(r, 350)); } toast('Saved'); }
-        if (k === 'zip') { const z = zip(await Promise.all(files.map(async f => ({name:f.name, data:new Uint8Array(await f.arrayBuffer())})))); await saveBlob(z, slug() + '.zip'); toast('Saved'); }
-        if (k === 'strip') { await saveBlob(await renderStrip(type), `${slug()}-panorama.${ext}`); toast('Saved'); }
+        if (k === 'share') { await navigator.share({files, title:P.name}); saved(); }
+        if (k === 'each') { for (const f of files) { await saveBlob(f, f.name); await new Promise(r => setTimeout(r, 350)); } toast('Saved'); saved(); }
+        if (k === 'zip') { const z = zip(await Promise.all(files.map(async f => ({name:f.name, data:new Uint8Array(await f.arrayBuffer())})))); await saveBlob(z, slug() + '.zip'); toast('Saved'); saved(); }
+        if (k === 'strip') { await saveBlob(await renderStrip(type), `${slug()}-panorama.${ext}`); toast('Saved'); saved(); }
       } catch (e) { if (e && e.name !== 'AbortError') toast('That did not work here. Try Save instead.'); }
     };
   };
@@ -2076,7 +2085,7 @@ function drawNav(){
 }
 /* ---- the menu: the app leans aside ---- */
 function openMenu(){
-  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-learn data-in>Learn Kainchi<small>${lesson.note()}</small></button><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
+  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-learn data-in>Learn Kainchi<small>${lesson.note()}</small></button><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${COUNT.on() ? '<button class="mi" data-privacy data-in>Privacy</button>' : ''}${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
@@ -2097,6 +2106,28 @@ function openLooks(){
     if (still || b.dataset.look === 'motion' || !document.startViewTransition) change(); else document.startViewTransition(change); };
 }
 const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh/Kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
+/* ---- counting: how many people use Kainchi ----
+   COUNT.name is the GoatCounter account (https://NAME.goatcounter.com). While it is empty, nothing is counted or sent.
+   Only the name of what happened is sent, never photos, designs or an ID: whether someone is new, or already counted today, is kept on their own device.
+   Only the live site counts, so copies and local work stay out of the numbers. */
+const COUNT = {name:'kainchi', host:'cddharthsingh.github.io', on(){ return !!this.name && location.host === this.host && !navigator.webdriver; }};
+// e: an event, not a page. ns: count every one, as people on the same mobile network can look alike
+function count(what, more = {}){
+  if (!COUNT.on()) return Promise.resolve(false);
+  return new Promise(r => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = `https://${COUNT.name}.goatcounter.com/count?` + new URLSearchParams({p:what, e:'true', ns:'true', ...more, rnd:uid()}); });
+}
+// at most once for each value kept under a key. Offline it is not marked, so it is tried again the next time
+async function countOnce(what, key, v){ try { if (localStorage.getItem(key) === v) return; if (await count(what)) localStorage.setItem(key, v); } catch (e) {} }
+const countDay = () => { const d = new Date(); return countOnce('web: used today', 'kainchi-counted-day', [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')); };
+function countOpen(){
+  if (!COUNT.on()) return;
+  count('/', {e:'false', ns:'false', t:'Kainchi on the web', r:document.referrer, q:location.search});
+  countOnce('web: new person', 'kainchi-counted', '1'); countDay();
+}
+const PRIVACY = `<div class="sheet"><h3>Privacy</h3><p class="note">Your photos and projects stay on this device.</p><p class="note">Kainchi counts how many people open it, save a post or download the Android app. It sends no name, no photo and no ID. <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener">GoatCounter</a> keeps the count, along with the country, language, browser, system and the site people came from.</p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
+document.addEventListener('click', ev => { if (ev.target.closest('a[download="Kainchi.apk"]')) count('web: Android app downloaded'); }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) countDay(); });
+countOpen();
 /* ---- getting the app: phones and tablets that open the page in a browser are offered the real thing ----
    Android gets the app itself, from download/Kainchi.apk. On a new version, replace that file and the size here.
    iPhone and iPad get the steps for the Home Screen. Kept out of the way while body has the class "touring". */
@@ -2228,7 +2259,7 @@ document.addEventListener('click', async ev => {
   if (d.flow) return flow.by(+d.flow);
   if ('newpost' in d) return newPost();
   if ('learn' in d) return lesson.begin();
-  if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
+  if ('credits' in d || 'privacy' in d) { const m = modal('privacy' in d ? PRIVACY : CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
   if ('looks' in d) return openLooks();
   if ('getapp' in d) return openInstall();
   if ('newtpl' in d) return newTemplate();
