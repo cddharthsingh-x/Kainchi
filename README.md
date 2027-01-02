@@ -51,7 +51,7 @@ Cutouts use a model in `cutout/`, which the browser downloads the first time you
 
 Projects are stored in the browser's IndexedDB and never leave the device.
 
-The live site can count how many people open it, save a post or download the Android app, through [GoatCounter](https://www.goatcounter.com). It sends no photos, designs or IDs. It is off until `COUNT.name` in `app.js` holds the name of a GoatCounter account, and copies of the site on another address never count.
+The live site and the Android app count how many people open Kainchi and save a post, and how many download the Android app. The counts are at https://kainchi.goatcounter.com. No photos, designs or IDs are sent. The account name is in `COUNT` in `app.js` and in `android/app/src/main/java/app/kainchi/data/Count.kt`. Copies of the site on another address and debug builds never count.
 
 The sample trip photos are credited in [samples/CREDITS.md](samples/CREDITS.md).
 

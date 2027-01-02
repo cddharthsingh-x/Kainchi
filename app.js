@@ -2110,17 +2110,18 @@ const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample
    COUNT.name is the GoatCounter account (https://NAME.goatcounter.com). While it is empty, nothing is counted or sent.
    Only the name of what happened is sent, never photos, designs or an ID: whether someone is new, or already counted today, is kept on their own device.
    Only the live site counts, so copies and local work stay out of the numbers. */
-const COUNT = {name:'', host:'cddharthsingh.github.io', on(){ return !!this.name && location.host === this.host && !navigator.webdriver; }};
+const COUNT = {name:'kainchi', host:'cddharthsingh.github.io', on(){ return !!this.name && location.host === this.host && !navigator.webdriver; }};
+// e: an event, not a page. ns: count every one, as people on the same mobile network can look alike
 function count(what, more = {}){
   if (!COUNT.on()) return Promise.resolve(false);
-  return new Promise(r => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = `https://${COUNT.name}.goatcounter.com/count?` + new URLSearchParams({p:what, e:'true', ...more, rnd:uid()}); });
+  return new Promise(r => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = `https://${COUNT.name}.goatcounter.com/count?` + new URLSearchParams({p:what, e:'true', ns:'true', ...more, rnd:uid()}); });
 }
 // at most once for each value kept under a key. Offline it is not marked, so it is tried again the next time
 async function countOnce(what, key, v){ try { if (localStorage.getItem(key) === v) return; if (await count(what)) localStorage.setItem(key, v); } catch (e) {} }
 const countDay = () => { const d = new Date(); return countOnce('web: used today', 'kainchi-counted-day', [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')); };
 function countOpen(){
   if (!COUNT.on()) return;
-  count('/', {e:'false', t:'Kainchi on the web', r:document.referrer, q:location.search});
+  count('/', {e:'false', ns:'false', t:'Kainchi on the web', r:document.referrer, q:location.search});
   countOnce('web: new person', 'kainchi-counted', '1'); countDay();
 }
 const PRIVACY = `<div class="sheet"><h3>Privacy</h3><p class="note">Your photos and projects stay on this device.</p><p class="note">Kainchi counts how many people open it, save a post or download the Android app. It sends no name, no photo and no ID. <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener">GoatCounter</a> keeps the count, along with the country, language, browser, system and the site people came from.</p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;

@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.kainchi.data.Bucket
+import app.kainchi.data.Count
 import app.kainchi.data.Exporter
 import app.kainchi.data.ImageCache
 import app.kainchi.data.ProjectMeta
@@ -264,7 +265,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() {
-        super.onStart()
+        super.onStart(); Count.opened(this)
         if (openBucket) { openBucket = false; if (vm.editor == null) vm.showBucket = true }
     }
 
