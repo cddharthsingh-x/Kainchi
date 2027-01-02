@@ -89,12 +89,12 @@ class TourTest {
             assertEquals(1, shadowOf(app as android.app.Application).nextStartedActivityForResult?.let { 1 } ?: 0)
             val uris = (0 until photos).map { i -> File("../../samples/trip/${listOf("latte", "dunes", "sail")[i]}.jpg").copyTo(File(app.cacheDir, "own$i.jpg"), true); Uri.parse("content://fake.gallery/own$i.jpg") }
             rule.runOnUiThread { vm.onPicked(uris, e.id) }; until("placed") { vm.tour.index > 2 }; run(900); shot("own")
-            if (vm.tour.index == 3) { tap("fill"); until("filled") { vm.tour.index == 4 } }
+            if (photos > 1) { assertEquals(3, vm.tour.index); assertEquals(1, vm.tour.cuts); tap("fill"); until("filled") { vm.tour.index == 4 }; run(900); shot("room") }
             assertEquals(4, vm.tour.index); rule.onNodeWithText("Use sample photos").performClick()
         }
         step(5, "line"); assertEquals(0, vm.tour.gaps())
         // not far enough, then over the line
-        val (from, to) = vm.tour.way(); val way = to - from
+        assertEquals(2, vm.tour.cuts); val (from, to) = vm.tour.way(); val way = to - from
         finger(from, Offset(-60f, 6f)); run(300); assertEquals(5, vm.tour.index); assertTrue(has("A little further, until it lies on both sides of the dashed line.")); shot("line-short")
         finger(vm.tour.way().first, way + Offset(60f, 0f)); step(6, "frame")
         tap("tool:Frames"); step(7, "frames"); val before = vm.tour.looks(); finger(vm.tour.nextFrame()!!); run(700); shot("frames-done"); assertTrue(before != vm.tour.looks()); step(8, "text")

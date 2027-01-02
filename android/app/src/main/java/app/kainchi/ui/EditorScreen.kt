@@ -240,9 +240,14 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
         var hint by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(6000); hint = false }
         val sel = ed.selEl(); val photo = ed.adjustable(sel)
-        AnimatedVisibility(hint && !Touring.on && !showStart && ed.tab == null && sel == null, Modifier.align(Alignment.BottomCenter).padding(6.dp), enter = rise, exit = fadeOut()) {
+        val fill = ed.fillLabel(); var fillText by remember { mutableStateOf("") }; if (fill != null) fillText = fill // stays while the button leaves
+        AnimatedVisibility(hint && !Touring.on && !showStart && ed.tab == null && sel == null && fill == null, Modifier.align(Alignment.BottomCenter).padding(6.dp), enter = rise, exit = fadeOut()) {
             Text("Drag empty space to scroll. Pinch to zoom.", Modifier.background(MaterialTheme.colorScheme.onSurface, Pill).padding(horizontal = 18.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.labelMedium, color = OnInk)
+        }
+        // every waiting photo into the empty frames at once, in sight as soon as photos are picked
+        AnimatedVisibility(fill != null, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
+            Button({ if (ed.fillLabel() != null) ed.fillEmptyFrames() }, Modifier.spot("fill").shadow(6.dp, Pill, ambientColor = Shade, spotColor = Shade), big = true) { Icon(Ic.photo, null, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text(fillText) }
         }
         // zooming and moving a photo inside its frame
         AnimatedVisibility(photo && !Touring.on && !ed.cropMode && !ed.dragging && ed.tab != "frame", Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {

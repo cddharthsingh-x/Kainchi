@@ -342,6 +342,39 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(last.x < p.TW)
     }
 
+    /** Opens the template [k], brings in [photos] photos and hands over the editor. */
+    private fun picked(k: String, photos: Int): Editor {
+        val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == k })
+        val ed = Editor(p, Store(rule.activity), MainScope(), host)
+        for (i in 0 until photos) { val id = "fill$i"; fakePhoto(id, 0, i); p.assets[id] = "$id.jpg" }
+        rule.setContent { KainchiTheme { EditorScreen(ed, {}, {}, {}, {}, null, {}) } }
+        settle(200); rule.runOnIdle { org.junit.Assert.assertNull(ed.fillLabel()); ed.onPhotos((0 until photos).map { app.kainchi.data.Imported("fill$it", 800, 600) }, null) }
+        settle(300); return ed
+    }
+
+    @Test fun fillFramesInOneTap() {
+        val ed = picked("clean", 6)
+        rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed(); shot("fill")
+        // out of the way for other tools and while something is selected, there when the panel is small
+        rule.runOnIdle { ed.tab = "text" }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertDoesNotExist()
+        rule.runOnIdle { ed.tab = "photo"; ed.select(ed.p.els.first { it.t == "img" }.id) }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertDoesNotExist()
+        rule.runOnIdle { ed.select(null); ed.tab = "photo"; ed.sheet = app.kainchi.editor.Sheet.MIN }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed()
+        rule.onNodeWithText("Fill all 3 frames").performClick(); settle(300); shot("fill-done")
+        org.junit.Assert.assertEquals(listOf("fill0", "fill1", "fill2"), ed.p.els.filter { it.t == "img" }.sortedBy { it.x }.map { it.src })
+        rule.onNodeWithText("Fill all 3 frames").assertDoesNotExist()
+        rule.runOnIdle { ed.undo() }; settle(300); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed()
+        // placing one by hand leaves the rest to the button
+        rule.runOnIdle { ed.placeFromTray("fill4") }; settle(300); rule.onNodeWithText("Fill both frames").assertIsDisplayed()
+    }
+    @Test fun fillWithFewerPhotosThanFrames() {
+        val ed = picked("dump", 2); val before = ed.emptyFrames()
+        rule.onNodeWithText("Fill 2 frames").performClick(); settle(300)
+        org.junit.Assert.assertEquals(before - 2, ed.emptyFrames()); rule.onNodeWithText("Fill 2 frames").assertDoesNotExist()
+    }
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun fillSmallPhone() { picked("clean", 6); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed(); shot("fill-small") }
+    @Config(qualifiers = "w914dp-h411dp-land-xxhdpi") @Test fun fillSideways() { picked("clean", 6); rule.onNodeWithText("Fill all 3 frames").assertIsDisplayed(); shot("fill-sideways") }
+    @Config(qualifiers = "+night") @Test fun fillDark() { picked("dump", 4); rule.onNodeWithText("Fill 4 frames").assertIsDisplayed(); shot("fill-dark") }
+
     @Test fun trayDragAndDrop() {
         val p = newProject("portrait"); buildTemplate(p, TEMPLATES.first { it.k == "split" })
         val ed = Editor(p, Store(rule.activity), MainScope(), host)

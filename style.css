@@ -226,6 +226,7 @@ header.top{display:flex;align-items:center;padding:calc(10px + env(safe-area-ins
 #editor:has(#panel:not(:empty)) .hint{display:none}
 .adjbtn,.adjbar{position:absolute;left:50%;bottom:8px;translate:-50% 0}
 .adjbtn{height:44px;padding:0 18px;font-size:14.5px;box-shadow:0 8px 26px var(--lift)}
+.fillbtn{height:54px;padding:0 24px 0 20px;font-size:16px}
 .adjbar{width:min(440px,calc(100% - 28px));background:var(--bg2);border-radius:28px;padding:12px 12px 8px 20px;box-shadow:0 10px 34px var(--lift)}
 .adjbar p{font-size:13.5px;color:var(--mute)}
 .adjbar div{display:flex;align-items:center;gap:8px}

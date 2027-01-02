@@ -615,6 +615,7 @@ function render(){
   $('#adjBtn').hidden = !ph || cropMode || !!drag || tab === 'frame'; $('#adjBar').hidden = !ph || !cropMode;
   if (ph) { hideHint(); if (document.activeElement !== zr || drag) zr.value = e.cz || 1; $('#adjReset').disabled = (e.cz || 1) === 1 && !e.cx && !e.cy;
     const pz = $('#panel input[data-k="cz"]'); if (pz && document.activeElement !== pz) { pz.value = e.cz || 1; pz.nextElementSibling.textContent = Math.round((e.cz || 1) * 100); } }
+  showFill(e);
   const sc = $('#startcard'), show = !startClosed && !P.els.length && !P.bg.img && !drag && !(mobile() && (tab || sel));
   if (sc.hidden === show) sc.hidden = !show;
 }
@@ -833,7 +834,7 @@ function centerOfView(){ const s = curSlide(); return {x:(s + .5) * W(), y:H() /
 function select(id){ if (id !== sel) cropMode = false; sel = id; showPanel(); dirty(); }
 // Adjust mode: the frame stays as it is while the photo inside it is zoomed and moved.
 function setCrop(on, touching){ cropMode = on; showPanel(); if (on) { hideHint(); if (!touching && mobile() && sheet !== 'min') setSheet('min'); } dirty(); }
-$('#adjBtn').onclick = () => setCrop(true);
+$('#adjBtn').onclick = () => setCrop(true); $('#fillBtn').onclick = () => fillEmpty();
 $('#adjDone').onclick = () => setCrop(false);
 $('#adjReset').onclick = () => { const e = selEl(); if (e) { e.cz = 1; e.cx = e.cy = 0; commit(); dirty(); } };
 $('#adjZ').oninput = ev => { const e = selEl(); if (e) { zoomPhoto(e, +ev.target.value); dirty(); } };
@@ -908,7 +909,7 @@ function placeImported(done, target){
   if (te) setPhoto(te, done[0].id);
   sel = null; tab = 'photo'; if (sheet === 'min') sheet = 'half';
   const n = te ? done.length - 1 : done.length;
-  if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added to your tray. Drag them onto frames or the canvas.`);
+  if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added. ${toFill().n ? `Fill the frames in one tap, or drag ${n === 1 ? 'it' : 'them'} in.` : `Drag ${n === 1 ? 'it' : 'them'} onto the canvas.`}`);
   commit(); showPanel(); dirty();
 }
 
@@ -1002,6 +1003,14 @@ function placeFromTray(id){
   const s = curSlide(), e = P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => (a.x >= s * W() - 1 ? 0 : 1) - (b.x >= s * W() - 1 ? 0 : 1) || a.x - b.x || a.y - b.y)[0];
   e ? setPhoto(e, id) : addPhotoAt(id, centerOfView()); commit(); showPanel(); dirty();
 }
+// How many empty frames the unused photos can fill, and whether that is every one of them.
+function toFill(){ const empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = empty && trayPhotos().filter(id => !uses(id)).length; return {n:Math.min(empty, unused), all:unused >= empty}; }
+// The fill button floats over the canvas while there is something to fill, so nobody has to look for it in the panel.
+function showFill(e){
+  const b = $('#fillBtn'), {n, all} = toFill(), show = !!n && !e && !cropMode && !(tdrag && tdrag.on) && (!tab || ['photo', 'tpl', 'layout'].includes(tab));
+  if (show) { hideHint(); const t = !all ? `Fill ${n} ${n === 1 ? 'frame' : 'frames'}` : n === 1 ? 'Fill the empty frame' : n === 2 ? 'Fill both frames' : `Fill all ${n} frames`; if (b.lastChild.textContent !== t) b.lastChild.textContent = t; }
+  if (b.hidden === show) { b.hidden = !show; if (show) { mv(b, [{transform:'translateY(60%) scale(.9)'}, {transform:'none'}]); fadeIn(b, 180); } }
+}
 function fillEmpty(){
   const free = trayPhotos().filter(id => !uses(id)); let n = 0;
   for (const e of P.els.filter(o => o.t === 'img' && !o.src).sort((a, b) => a.x - b.x || a.y - b.y)) { const id = free.shift(); if (!id) break; e.src = id; pop([e.id], .92); n++; }
@@ -1079,7 +1088,7 @@ function trayMove(ev){
   if (!d.on) {
     if (Math.hypot(dx, dy) < 7) return;
     if (ev.pointerType !== 'mouse' && -dy < Math.abs(dx)) { tdrag = null; return; }   // sideways swipes scroll the tray
-    d.on = true; d.el.classList.add('lifted');
+    d.on = true; d.el.classList.add('lifted'); dirty();
     const g = document.createElement('div'); g.id = 'ghost'; g.innerHTML = `<img alt="" src="${P.assets[d.id]}">`; document.body.appendChild(g); d.g = g;
     try { d.el.setPointerCapture(d.pid); } catch (e) {}
   }
@@ -1480,14 +1489,14 @@ const PANELS = {
     <div class="row">${[['h','Across'],['v','Down'],['d','Diagonal']].map(([k, l]) => `<button class="btn s" data-tear="${k}">${ic('tear' + k, 18)} ${l}</button>`).join('')}</div>
     <div class="lbl">Photo edges</div><p class="note">Cuts the edges of every photo. To do just one, select it first.</p>
     <div class="chips">${EDGES.map(([k, l]) => `<button class="chip" data-alledge="${k}">${l}</button>`).join('')}</div>`; },
-  photo:() => { const ph = trayPhotos(), empty = P.els.filter(e => e.t === 'img' && !e.src).length, unused = ph.filter(id => !uses(id)).length;
+  photo:() => { const ph = trayPhotos(), unused = ph.filter(id => !uses(id)).length;
     return `${head()}
-    <div class="row"><button class="btn p" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama</button></div>
+    <div class="row"><button class="btn${toFill().n ? '' : ' p'}" data-act="pick">Add photos</button><button class="btn" data-act="pano">Panorama</button></div>
     ${bucket.length ? `<div class="lbl brow">${photosN(bucket.length)} in your bucket<button class="btn s" data-act="bucketall">Add all</button></div><div class="tray" data-keep="bucket">${bucket.map((b, i) => `<button class="bthumb sm" data-buse="${b.id}" aria-label="Add bucket photo ${i + 1} to this project"><img alt="" src="${b.url}"></button>`).join('')}</div>` : ''}
     ${!ph.length ? `<p class="note">Add all the photos you want to post. They wait here until you place them.</p>` :
     `<div class="lbl">${photosN(ph.length)} in this project</div><div class="tray" data-keep="tray">${ph.map(id => { const u = uses(id); return `<button class="tthumb" data-in data-tray="${id}" aria-label="Photo, ${u ? 'used' : 'not used yet'}. Drag onto the canvas"><img alt="" draggable="false" src="${P.assets[id]}">${u ? `<span class="used">${u > 1 ? u : '✓'}</span>` : ''}</button>`; }).join('')}</div>
     <p class="note">Tap a photo to place it, or drag it exactly where you want it.</p>
-    <div class="row">${empty && unused ? `<button class="btn s" data-act="fillempty">Fill ${empty} empty ${empty === 1 ? 'frame' : 'frames'}</button>` : ''}${unused ? `<button class="btn s" data-act="clearunused">Clear unused</button>` : ''}</div>`}`; },
+    ${unused ? `<div class="row"><button class="btn s" data-act="clearunused">Clear unused</button></div>` : ''}`}`; },
   frame:() => { const e = isPhoto(selEl()) ? selEl() : null, cf = e && frameOf(e), im = tryPhoto(); return `${head('<button class="btn s" data-act="newframe">Empty frame</button>')}
     <div class="chips">${FGROUPS.map(g => `<button class="chip" data-fgroup="${g}">${g}</button>`).join('')}</div>
     <div class="fstrip" data-keep="frames">${FRAMES.map(([k, l]) => frameCard(k, l, k === cf, im)).join('')}</div>${e ? '' : '<p class="note">Tap a photo on the canvas first, then try frames on it.</p>'}${e ? frameOpts(e) : ''}`; },
@@ -1715,7 +1724,7 @@ panel.addEventListener('click', ev => {
     cutout:() => cutOut(false), popout:() => cutOut(true), uncut:() => { uncut(e); commit(); showPanel(); dirty(); },
     toframes:() => { tab = 'frame'; sheet = 'half'; showPanel(); dirty(); }, newframe:() => { sel = null; applyFrame('polaroid'); },
     reblob:() => { e.seed = Math.floor(Math.random() * 1e4); commit(); dirty(); },
-    bucketall:() => useBucket(bucket.slice()), fillempty:fillEmpty, clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); save(); },
+    bucketall:() => useBucket(bucket.slice()), clearunused:() => { P.tray = (P.tray || []).filter(uses); showPanel(); dirty(); save(); },
     retear:() => { P.els.forEach(o => { if (o.t === 'trans') o.seed = Math.floor(Math.random() * 1e4); }); commit(); dirty(); },
     transoff:() => { P.els = P.els.filter(o => !onSeam(o)); sel = null; commit(); showPanel(); dirty(); },
     transall:() => { const b = e; P.els = P.els.filter(o => !onSeam(o) || o === b); for (let i = 1; i < P.n; i++) if (Math.abs(b.x + b.w / 2 - i * W()) > W() * .25) P.els.push(Object.assign(clone(b), {id:uid(), x:i * W() - b.w / 2, seed:Math.floor(Math.random() * 1e4)})); commit(); dirty(); toast('Every slide edge now uses this style'); },

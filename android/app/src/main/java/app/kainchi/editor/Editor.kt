@@ -546,7 +546,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         select(null); tab = "photo"; if (sheet == Sheet.MIN) sheet = Sheet.HALF
         if (target == null || done.size > 1) {
             val n = if (target == null) done.size else done.size - 1
-            host.toast(if (target == null) "${if (n == 1) "Photo" else "$n photos"} added to your tray. Drag them onto frames or the canvas."
+            val it = if (n == 1) "it" else "them"
+            host.toast(if (target == null) "${if (n == 1) "Photo" else "$n photos"} added. ${if (toFill().first > 0) "Fill the frames in one tap, or drag $it in." else "Drag $it onto the canvas."}"
                 else "The other ${if (n == 1) "photo is" else "$n photos are"} waiting in your tray.")
         }
         commit()
@@ -567,6 +568,19 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         val e = p.els.filter { it.t == "img" && it.src == null }.sortedWith(compareBy<El>({ if (it.x >= s * W - 1) 0 else 1 }, { it.x }, { it.y })).firstOrNull()
         if (e != null) { setPhoto(e, id); commit(); return }
         addPhotoAt(id, centerOfView()); commit()
+    }
+
+    /** How many empty frames the unused photos can fill, and whether that is every one of them. */
+    fun toFill(): Pair<Int, Boolean> {
+        val empty = emptyFrames(); val unused = if (empty == 0) 0 else trayPhotos().count { uses(it) == 0 }
+        return min(empty, unused) to (unused >= empty)
+    }
+
+    /** What the fill button over the canvas says, or null while there is nothing to fill or something else is going on. */
+    fun fillLabel(): String? {
+        val (n, all) = toFill()
+        if (n == 0 || selEl() != null || trayDrag != null || tab !in listOf(null, "photo", "tpl", "layout")) return null
+        return when { !all -> "Fill $n ${if (n == 1) "frame" else "frames"}"; n == 1 -> "Fill the empty frame"; n == 2 -> "Fill both frames"; else -> "Fill all $n frames" }
     }
 
     /** Puts unplaced tray photos into the empty frames, in order. */

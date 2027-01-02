@@ -218,7 +218,8 @@ private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
     ed.tick
     val photos = ed.trayPhotos()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ onPick(null) }) { Text("Add photos") }
+        // while the fill button is over the canvas, it is the one thing to do next
+        if (ed.toFill().first > 0) QuietButton({ onPick(null) }) { Text("Add photos") } else Button({ onPick(null) }) { Text("Add photos") }
         QuietButton({ onPick("pano") }) { Text("Panorama") }
     }
     BucketRow(ed)
@@ -230,11 +231,7 @@ private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
             items(photos.size, key = { photos[it] }) { i -> TrayThumb(ed, photos[i], Modifier.animateItem()) }
         }
         Note("Tap a photo to place it, or drag it exactly where you want it.")
-        val empty = ed.emptyFrames(); val unused = photos.count { ed.uses(it) == 0 }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (empty > 0 && unused > 0) QuietButton(ed::fillEmptyFrames) { Text("Fill $empty empty ${if (empty == 1) "frame" else "frames"}") }
-            if (unused > 0) QuietButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
-        }
+        if (photos.any { ed.uses(it) == 0 }) QuietButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
     }
 }
 
