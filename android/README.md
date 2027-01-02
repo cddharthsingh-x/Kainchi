@@ -24,6 +24,8 @@ cd android
 
 The APK is written to `app/build/outputs/apk/release/`. Release builds are signed with the key named in `keystore.properties` (not in git) if it exists, and with the debug key otherwise. GitHub Actions builds the APK on every change under `android/` and attaches it to the run.
 
+The web app offers the signed APK to Android phones from `../download/Kainchi.apk`. Replace that file when you release a new version.
+
 Fonts in `app/src/main/assets/fonts` are from Google Fonts and are licensed under the SIL Open Font License, except Permanent Marker, which is under the Apache License 2.0. The sample trip photos on the home screen and in the templates are credited in [samples/CREDITS.md](../samples/CREDITS.md).
 
 Person cutouts run on the phone with LiteRT. The model ships in the APK and comes from `../cutout/model`, which the web app uses too. `./gradlew :app:connectedDebugAndroidTest` checks it on a device or emulator.

@@ -1412,6 +1412,7 @@ const ICONS = {
   frame:'<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="8" rx="1"/>', person:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>',
   tearh:'<path d="M3 12l3-2 3 3 3-2 3 2 3-3 3 2"/>', tearv:'<path d="M12 3l-2 3 3 3-2 3 2 3-3 3 2 3"/>', teard:'<path d="M19 4l-3 1-1 4-4 1-1 4-4 1-1 4"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  share:'<path d="M12 15V3M8 6.500L12 3l4 3.500M8.500 10H6v11h12V10h-2.500"/>', dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', addsq:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',
   center:'<path d="M12 3v18M7 8h10M5 16h14"/>',
   arrange:'<rect x="3.5" y="11" width="7" height="9" rx="1"/><rect x="13.5" y="11" width="7" height="9" rx="1"/><path d="M7 7.500c1.500-4 8.500-4 10 0M17.500 3.800L17 7.600l-3.700-.9"/>',
   trans:'<path d="M3 4h6l-1.5 3 2 2.5-2 3 2 3-1.5 4.5H3z"/><path d="M21 4h-6l1.5 3-2 2.5 2 3-2 3 1.5 4.5H21z"/>',
@@ -2062,7 +2063,7 @@ function drawNav(){
 }
 /* ---- the menu: the app leans aside ---- */
 function openMenu(){
-  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button></div>`;
+  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
@@ -2083,6 +2084,72 @@ function openLooks(){
     if (still || b.dataset.look === 'motion' || !document.startViewTransition) change(); else document.startViewTransition(change); };
 }
 const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh/Kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
+/* ---- getting the app: phones and tablets that open the page in a browser are offered the real thing ----
+   Android gets the app itself, from download/Kainchi.apk. On a new version, replace that file and the size here.
+   iPhone and iPad get the steps for the Home Screen. Kept out of the way while body has the class "touring". */
+const APK = {url:'download/Kainchi.apk', mb:39};
+const GET = (() => {
+  const ua = navigator.userAgent, mac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;   // iPads, and iPhones asking for the desktop site, say they are a Mac
+  const ios = /iPad/.test(ua) || mac && Math.min(screen.width, screen.height) >= 600 ? 'iPad' : /iPhone|iPod/.test(ua) || mac ? 'iPhone' : '', droid = /Android (\d+)/.exec(ua);
+  const added = navigator.standalone === true || matchMedia('(display-mode:standalone)').matches;
+  if (ios ? added : !droid || +droid[1] < 10) return null;
+  // Instagram and others open links in a browser of their own, which can neither download nor add to the Home Screen
+  const inside = ios ? !/Safari\//.test(ua) || /GSA\//.test(ua) : /; wv\)|Instagram|FBA[NV]|FB_IAB/.test(ua);
+  const browser = /CriOS/.test(ua) ? 'chrome' : /FxiOS|EdgiOS|OPiOS|OPT\/|DuckDuckGo|Brave/.test(ua) ? 'other' : 'safari';
+  return {ios, added, inside, browser, v:+(/Version\/(\d+)/.exec(ua) || [])[1] || 0};
+})();
+const later = days => { try { localStorage.setItem('kainchi-install', Date.now() + days * 864e5); } catch (e) {} };
+function hideInstall(){
+  const b = $('#getapp'), h = $('#home'); if (!b) return; const far = h.offsetTop; b.remove(); if (P) return;
+  flow.run && flow.run(); if (!still && far) mv(h, [{transform:`translateY(${far}px)`}, {transform:'none'}]);
+}
+function showInstall(){
+  let till = 0; try { till = +localStorage.getItem('kainchi-install') || 0; } catch (e) {}
+  if (!GET || GET.added || Date.now() < till) return;
+  const b = document.createElement('aside'), {ios, inside} = GET; b.id = 'getapp'; b.setAttribute('aria-label', 'Get the app');
+  b.innerHTML = `<img src="icon-192.png" alt="" width="44" height="44"><p><b>${ios ? 'Kainchi on ' + ios : 'Kainchi for Android'}</b><small>${ios ? 'Add to Home Screen' : `The full app, ${APK.mb} MB`}</small></p>
+    ${ios || inside ? `<button class="btn s p" data-getapp>${ios ? 'See how' : 'Download'}</button>` : `<a class="btn s p" href="${APK.url}" download="Kainchi.apk">Download</a>`}<button class="ib" data-x aria-label="Not now">${ic('x', 20)}</button>`;
+  b.onclick = ev => { if (ev.target.closest('[data-x]')) { later(14); hideInstall(); } else if (ev.target.closest('a')) { later(60); openInstall(true); } };
+  $('#home').before(b); if (!still) { mv(b, [{transform:'translateY(-90px)'}, {transform:'none'}]); fadeIn(b); }
+}
+async function openInstall(started){
+  const {ios, inside, browser, v} = GET, kept = ((await dbAll()) || []).filter(p => !p.own).length, tap = (html, cls = '') => `<span class="tap ${cls}">${html}</span>`, site = `<span class="addr">${esc(location.host)}</span>`;
+  const icon = '<img src="icon-192.png" alt="" width="40" height="40">', where = ios ? 'Safari' : 'your browser';
+  const step = (pic, name, note) => `<li data-in><div class="pic" aria-hidden="true">${pic}</div><b>${name}</b><small>${note}</small></li>`;
+  let title, note, steps, foot = '<button class="btn p" data-x="close">Got it</button>', last = '';
+  if (inside) {
+    title = `First, open this page in ${where}`; note = `This is another app’s own browser, and it can’t ${ios ? 'add Kainchi to your Home Screen' : 'install Kainchi'}.`;
+    steps = step(`<span class="addr">Kainchi</span>${tap(ic('dots'))}`, 'Tap the three dots', 'They are usually at the top right.')
+      + step(tap(`Open in ${ios ? 'Safari' : 'browser'}${ic('share', 19)}`, 'wide'), `Choose to open it in ${where}`, 'The words differ from app to app. Kainchi then shows you the next step.');
+    foot = '<button class="btn" data-x="close">Close</button><button class="btn p" data-copy>Copy the link</button>';
+  } else if (ios) {
+    title = `Add Kainchi to your ${ios}`; note = 'It opens full screen, like your other apps.';
+    const share = tap(ic('share')), q = s => `<span class="dim">${ic(s, 20)}</span>`;
+    steps = (browser === 'chrome' ? step(`<span class="addr in">${esc(location.host)}${share}</span>`, 'Tap Share', 'It is at the end of the address bar.')
+      : browser === 'other' ? step(`${site}${tap(ic('dots'))}${share}`, 'Tap Share', 'Look in the address bar, or in the browser menu.')
+      : ios === 'iPad' ? step(`${site}${share}${q('plus')}${q('copy')}`, 'Tap Share', 'It is at the top right. If you don’t see it, tap the three dots first.')
+      : v >= 26 || !v ? step(`${site}${tap(ic('dots'))}<span class="then">then</span>${share}`, 'Tap the three dots, then Share', 'If Share is already on the bar, tap it right away.')
+      : step(`${q('back')}<span class="dim flip">${ic('back', 20)}</span>${share}${q('tpl')}${q('copy')}`, 'Tap Share', 'It is in the middle of the bar at the bottom.'))
+      + step(tap(`Add to Home Screen${ic('addsq', 21)}`, 'wide'), 'Choose Add to Home Screen', 'Scroll down the list. It may be under View More.')
+      + step(`${icon}<span class="nm">Kainchi</span>${tap('Add', 'word')}`, 'Tap Add', 'If you see Open as Web App, leave it on.');
+    last = kept ? 'Projects you already made here stay in this browser, so finish those here.' : 'Start your posts from there. Projects made in the browser don’t move over.';
+  } else {
+    title = started ? 'Kainchi is downloading' : 'Kainchi for Android'; note = started ? 'When it finishes, three taps put it on your phone.' : `The full app, free, ${APK.mb} MB. It needs Android 10 or newer.`;
+    steps = step(`${icon}<span class="nm">Kainchi.apk</span>${tap('Open', 'word')}`, 'Open the download', 'It is in your notifications, or in Downloads.')
+      + step(`<span class="nm">Allow from this source</span>${tap('<i></i>', 'sw1')}`, 'Allow your browser to install it', 'Android asks once, because Kainchi is not on the Play Store.')
+      + step(`${icon}<span class="nm">Kainchi</span>${tap('Install', 'word')}`, 'Tap Install', 'If Play Protect offers to scan the app, let it.');
+    last = kept ? 'Projects you already made here stay in this browser, so finish those here.' : '';
+    foot = started ? foot : `<button class="btn" data-x="close">Not now</button><a class="btn p" href="${APK.url}" download="Kainchi.apk">Download</a>`;
+  }
+  const m = modal(`<div class="sheet getsheet"><h3>${title}</h3><p class="note">${note}</p><ol class="how">${steps}</ol>${last ? `<p class="note">${last}</p>` : ''}<div class="row ${/<\/button><|<\/button>\s*<a/.test(foot) ? 'two' : ''}">${foot}</div></div>`); enter(m);
+  m.onclick = async ev => {
+    if (ev.target.closest('a')) { later(60); hideInstall(); setTimeout(() => openInstall(true), 300); return; }
+    if (ev.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(location.href.split('#')[0]); toast(`Link copied. Paste it in ${where}.`); } catch (e) { toast('Copying is blocked here. Use the three dots instead.'); } return; }
+    if (ev.target === m || ev.target.closest('[data-x]')) { closeModal(); if (!inside) { later(started ? 60 : 14); hideInstall(); } }
+  };
+}
+if (GET && !GET.ios) window.addEventListener('beforeinstallprompt', ev => ev.preventDefault());   // one offer at a time: ours is the Android app
+showInstall();
 /* ---- new post ---- */
 function newPost(){
   const m = modal(`<div class="sheet"><h3 class="xl">New post</h3><div class="starts" id="starts" role="radiogroup" aria-label="Slide shape"></div><div class="row two"><button class="btn" data-new>Start blank</button><button class="btn p" data-newphotos>Choose photos</button></div><p class="note mid">Your photos never leave this device.</p></div>`); drawShapes();
@@ -2149,6 +2216,7 @@ document.addEventListener('click', async ev => {
   if ('newpost' in d) return newPost();
   if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
   if ('looks' in d) return openLooks();
+  if ('getapp' in d) return openInstall();
   if ('newtpl' in d) return newTemplate();
   if (d.astpl) { const p = await dbGet(d.astpl); if (p) saveTpl(p, q => { wallCat = 'yours'; drawCats(); drawWall(); go('templates'); toast(`${q.name} is ready to use`); }); return; }
   if (d.htpl) { const t = findT(d.htpl); if (t.own) return previewTemplate(t, t.own.format, t.own.n, el => fly(el, () => { const p = Object.assign(newProject(t.own.format), fromOwn(t.own), {name:t.name}); openProject(p, true); if (p.els.some(e => e.t === 'img' && !e.src)) toast('Tap a photo to put yours in its place'); }), false, el => fly(el, () => openProject(clone(t.own)))); return previewTemplate(t, 'portrait', t.n || 4, el => fly(el, () => { const p = newProject('portrait'); p.name = t.name; p.n = t.n || 4; openProject(p, true); applyTemplate2(t, true); })); }
