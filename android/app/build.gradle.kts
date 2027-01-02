@@ -23,8 +23,8 @@ android {
         applicationId = "app.kainchi"
         minSdk = 29
         targetSdk = 37
-        versionCode = 16
-        versionName = "3.7"
+        versionCode = 17
+        versionName = "3.8"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
