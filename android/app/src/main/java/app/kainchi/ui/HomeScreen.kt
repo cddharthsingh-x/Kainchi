@@ -136,6 +136,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -166,6 +167,7 @@ fun HomeScreen(
     bucket: List<File> = emptyList(), onBucketPost: (List<File>) -> Unit = {}, onBucketRemove: (List<File>) -> Unit = {},
     onPhotos: (String) -> Unit = {}, showBucket: Boolean = false, onBucketShown: () -> Unit = {},
     mine: List<Template> = emptyList(), onNewTemplate: (String) -> Unit = {}, onSaveAsTemplate: (String) -> Unit = {}, showYours: Boolean = false, onYoursShown: () -> Unit = {},
+    learn: String = "Seven moves", teach: Boolean = false, onLearn: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme; val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -186,6 +188,7 @@ fun HomeScreen(
     val homeScroll = rememberScrollState(); val wall = rememberLazyStaggeredGridState(); val trips = rememberLazyListState()
     val flow = rememberPagerState(if (LocalConfiguration.current.screenWidthDp >= 700) 1 else 0) { SHOWN.size }
     fun go(to: Page) { scope.launch { when (to) { Page.HOME -> homeScroll.animateScrollTo(0); Page.TEMPLATES -> wall.animateScrollToItem(0); Page.TRIPS -> trips.animateScrollToItem(0) } }; page = to }
+    fun learnIt() { menu = false; go(Page.HOME); scope.launch { delay(260); onLearn() } }
 
     BackHandler(page != Page.HOME) { page = Page.HOME }
     BackHandler(menu) { menu = false }
@@ -193,7 +196,7 @@ fun HomeScreen(
     val lean by animateFloatAsState(if (menu) 1f else 0f, lively(), label = "lean")
     BoxWithConstraints(Modifier.fillMaxSize().background(lerp(cs.surface, cs.surfaceContainerHighest, lean.coerceIn(0f, 1f)))) {
         val wide = maxWidth >= 700.dp; val pad = if (wide) 40.dp else 22.dp; val screenH = maxHeight
-        if (lean > .01f || menu) TiltMenu(bucket.size, { menu = false; go(it) }, { menu = false; bucketOpen = true }, { menu = false; looks = true }, { menu = false; credits = true })
+        if (lean > .01f || menu) TiltMenu(bucket.size, learn, { menu = false; go(it) }, ::learnIt, { menu = false; bucketOpen = true }, { menu = false; looks = true }, { menu = false; credits = true })
         // the app leans aside to show the menu behind it
         Box(Modifier.fillMaxSize().graphicsLayer {
             translationX = lean * (if (wide) 330.dp.toPx() else size.width * .7f); val k = 1 - lean * (if (wide) .12f else .18f); scaleX = k; scaleY = k; rotationZ = -lean * (if (wide) 2f else 3f)
@@ -205,7 +208,7 @@ fun HomeScreen(
             }, label = "page") { p ->
                 val bar = @Composable { TopBar(pad) { menu = true } }
                 when (p) {
-                    Page.HOME -> HomePage(projects, bucket, homeScroll, flow, pad, screenH, wide, bar, { newPost = true }, { bucketOpen = true }, { go(Page.TRIPS) }, { look = it }, onOpen)
+                    Page.HOME -> HomePage(projects, bucket, homeScroll, flow, pad, screenH, wide, bar, { newPost = true }, { bucketOpen = true }, { go(Page.TRIPS) }, { look = it }, onOpen, teach, ::learnIt)
                     Page.TEMPLATES -> WallPage(wall, mine, cat, { cat = it }, pad, bar, { newTpl = true }) { look = it }
                     Page.TRIPS -> TripsPage(projects, trips, pad, wide, bar, onOpen, { askDelete = it }, onSaveAsTemplate) { newPost = true }
                 }
@@ -244,7 +247,7 @@ private fun TopBar(pad: Dp, onMenu: () -> Unit) {
 @Composable
 private fun HomePage(
     projects: List<ProjectMeta>, bucket: List<File>, scroll: ScrollState, flow: PagerState, pad: Dp, screenH: Dp, wide: Boolean, bar: @Composable () -> Unit,
-    onPost: () -> Unit, onBucket: () -> Unit, onTrips: () -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit,
+    onPost: () -> Unit, onBucket: () -> Unit, onTrips: () -> Unit, onTemplate: (String) -> Unit, onOpen: (String) -> Unit, teach: Boolean, onLearn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().testTag("home").verticalScroll(scroll).navigationBarsPadding().padding(bottom = 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -254,6 +257,7 @@ private fun HomePage(
         Text("Swipe for more, tap to preview", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
         Button(onPost, big = true) { Icon(Ic.plus, null, Modifier.size(22.dp)); Spacer(Modifier.width(10.dp)); Text("Choose photos") }
         AnimatedVisibility(bucket.isNotEmpty(), enter = scaleIn(lively(), .8f) + fadeIn() + expandVertically(lively()), exit = fadeOut() + shrinkVertically()) { BucketPill(bucket, onBucket) }
+        if (teach) TourPill(onLearn)
         if (projects.isNotEmpty()) {
             SectionHead("Your projects", pad, "See all", onTrips)
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -272,13 +276,13 @@ private fun HomePage(
 @Composable
 private fun Showcase(flow: PagerState, h: Dp, onTemplate: (String) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val cw = minOf(maxWidth * .74f, h * 1.02f, 520.dp)
-    HorizontalPager(flow, Modifier.fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "Designs to start from" }, contentPadding = PaddingValues(horizontal = (maxWidth - cw) / 2), pageSize = PageSize.Fixed(cw), beyondViewportPageCount = 1,
+    HorizontalPager(flow, Modifier.spot("flow").fillMaxWidth().padding(top = 6.dp).semantics { contentDescription = "Designs to start from" }, contentPadding = PaddingValues(horizontal = (maxWidth - cw) / 2), pageSize = PageSize.Fixed(cw), beyondViewportPageCount = 1,
         flingBehavior = PagerDefaults.flingBehavior(flow, snapAnimationSpec = lively())) { i ->
         val t = SHOWN[i]; val bmp = design(t); val src = remember { MutableInteractionSource() }
         fun off() = i - flow.currentPage - flow.currentPageOffsetFraction
         fun shift() = (-off()).coerceIn(0f, 1f) * .5f
         Box(Modifier.graphicsLayer { val d = off(); val k = 1 - minOf(1f, abs(d)) * .13f; translationX = -d * .05f * size.width; scaleX = k; scaleY = k }
-            .pressScale(src, .98f).fillMaxWidth().height(h).clip(RoundedCornerShape(26.dp)).background(hexColor(t.bg.c[0]))
+            .pressScale(src, .98f).fillMaxWidth().height(h).spot("card$i").clip(RoundedCornerShape(26.dp)).background(hexColor(t.bg.c[0]))
             .clickable(src, null, role = Role.Button) { onTemplate(t.k) }.semantics { contentDescription = "Preview ${t.name}" }) {
             Picture(bmp) { shift() }
         }
@@ -474,7 +478,7 @@ private fun FloatingNav(page: Page, onGo: (Page) -> Unit, onNew: () -> Unit, mod
 }
 
 @Composable
-private fun TiltMenu(waiting: Int, onGo: (Page) -> Unit, onBucket: () -> Unit, onLooks: () -> Unit, onCredits: () -> Unit) {
+private fun TiltMenu(waiting: Int, learn: String, onGo: (Page) -> Unit, onLearn: () -> Unit, onBucket: () -> Unit, onLooks: () -> Unit, onCredits: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxHeight().fillMaxWidth(.7f).widthIn(max = 360.dp).systemBarsPadding().verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 10.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(40.dp))
@@ -482,9 +486,10 @@ private fun TiltMenu(waiting: Int, onGo: (Page) -> Unit, onBucket: () -> Unit, o
             Box(Modifier.arrive(i).fillMaxWidth().heightIn(min = 56.dp).clip(ControlShape).clickable { onGo(p) }, contentAlignment = Alignment.CenterStart) { Text(p.menu, style = MaterialTheme.typography.headlineLarge) }
         }
         Spacer(Modifier.height(20.dp))
-        MenuRow(3, "Photo bucket", if (waiting > 0) "$waiting waiting" else "Empty", onBucket)
-        MenuRow(4, "Appearance", Look.paper.label, onLooks)
-        MenuRow(5, "Photo credits", null, onCredits)
+        MenuRow(3, "Learn Kainchi", learn, onLearn)
+        MenuRow(4, "Photo bucket", if (waiting > 0) "$waiting waiting" else "Empty", onBucket)
+        MenuRow(5, "Appearance", Look.paper.label, onLooks)
+        MenuRow(6, "Photo credits", null, onCredits)
         Spacer(Modifier.height(40.dp))
     }
 }

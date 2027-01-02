@@ -118,6 +118,9 @@ class Store(private val ctx: Context) {
         } catch (e: Exception) { null }
     }?.let { (name, photo) -> p.assets[id] = name; photo } // back on the caller's thread, where saving reads the list
 
+    /** One of the sample trip photos, as a file. */
+    suspend fun sample(name: String): File = withContext(Dispatchers.IO) { File(ctx.cacheDir, "sample-$name.jpg").also { f -> ctx.assets.open("trip/$name.jpg").use { from -> f.outputStream().use(from::copyTo) } } }
+
     /** Copies a photo from the bucket into the project as asset [id]. It is already the right size. */
     suspend fun importFile(p: Project, file: File, id: String): Imported? = withContext(Dispatchers.IO) {
         try {

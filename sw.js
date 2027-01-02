@@ -1,8 +1,8 @@
 // Offline cache: app shell first, network updates it in the background.
-const C = 'kainchi-v22';
+const C = 'kainchi-v23';
 // The cutout tool is big and rarely changes, so it is kept in its own cache and only fetched when first used.
 const BIG = 'kainchi-cutout-1', isBig = u => /\/cutout\/.*\.(wasm|tflite)$/.test(new URL(u).pathname);
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
+const SHELL = ['./', 'index.html', 'style.css', 'tour.css', 'app.js', 'tour.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   ...['bodonimoda_400', 'bodonimoda_400i', 'figtree_400', 'figtree_500', 'figtree_600', 'nothingyoucoulddo_400', 'marcellus_400', 'jost_400', 'jost_500', 'jost_600', 'hankengrotesk_300', 'hankengrotesk_400', 'hankengrotesk_500', 'hankengrotesk_600'].map(n => `fonts/${n}.woff2`),
   ...['beach', 'palace', 'salt', 'canal', 'volcano', 'sail', 'latte', 'dunes', 'coast', 'street'].map(n => `samples/trip/${n}.jpg`)];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });

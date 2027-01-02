@@ -133,8 +133,8 @@ private fun PostMock(p: Project, f: List<Bitmap>, brief: Boolean) {
                 Spacer(Modifier.width(10.dp)); Text("you", fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f)); Text("${pager.currentPage + 1}/${f.size}", color = Color(0xFF666666), style = MaterialTheme.typography.labelMedium)
             }
-            HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(p.W / p.H)) { i ->
-                Image(f[i].asImageBitmap(), "Slide ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            HorizontalPager(pager, Modifier.fillMaxWidth().aspectRatio(p.W / p.H).spot("post")) { i ->
+                Image(f[i].asImageBitmap(), "Slide ${i + 1}", Modifier.fillMaxSize().spot("slide$i"), contentScale = ContentScale.Crop)
             }
             if (!brief) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(Icons.Outlined.FavoriteBorder, Icons.Outlined.ChatBubbleOutline, Icons.Outlined.Send).forEach { Icon(it, null, Modifier.padding(end = 14.dp)) }
@@ -226,7 +226,7 @@ fun ExportScreen(p: Project, exporter: Exporter, toast: (String) -> Unit, onClos
             val blank = p.els.count { it.t == "img" && it.src == null }
             if (blank > 0) Note(if (blank == 1) "One frame is still empty and will be saved that way." else "$blank frames are still empty and will be saved that way.")
             Spacer(Modifier.height(16.dp))
-            Button({ run { exporter.share(it, p.name) } }, Modifier.arrive(0).fillMaxWidth(), ready, big = true) { Text("Share to Instagram") }
+            Button({ run { exporter.share(it, p.name) } }, Modifier.arrive(0).fillMaxWidth().spot("share"), ready, big = true) { Text("Share to Instagram") }
             Spacer(Modifier.height(10.dp))
             QuietButton({ run { for (x in it) exporter.saveToDevice(x); toast("Saved to Pictures/Kainchi") } }, Modifier.arrive(1).fillMaxWidth(), ready, big = true) { Text(if (many) "Save $n slides" else "Save image") }
             if (many) Row(Modifier.arrive(2).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

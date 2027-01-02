@@ -373,12 +373,12 @@ private fun FramePanel(ed: Editor) {
     val cs = MaterialTheme.colorScheme; val e = ed.selEl(); val now = e?.frameKey(); val on = ed.tryOn(); val row = rememberLazyListState(); val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     LaunchedEffect(e?.id) { val i = FRAMES.indexOfFirst { it.key == now }; if (i > 1) row.scrollToItem(i, with(density) { -110.dp.roundToPx() }) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { FGROUPS.forEach { g -> Chip(g, false) { scope.launch { row.animateScrollToItem(FRAMES.indexOfFirst { it.group == g }) } } } }
-    LazyRow(Modifier.fillMaxWidth().testTag("frames"), row, contentPadding = PaddingValues(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().spot("frame groups").horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { FGROUPS.forEach { g -> Chip(g, false) { scope.launch { row.animateScrollToItem(FRAMES.indexOfFirst { it.group == g }) } } } }
+    LazyRow(Modifier.fillMaxWidth().spot("frames").testTag("frames"), row, contentPadding = PaddingValues(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items(FRAMES, key = { it.key }) { f ->
             val picked = f.key == now; val src = remember { MutableInteractionSource() }
             val k by animateFloatAsState(if (picked) 1.07f else 1f, lively(), label = "worn"); val bg by animateColorAsState(if (picked) cs.primary else cs.primary.copy(alpha = 0f), label = "worn label")
-            Column(Modifier.width(92.dp).pressScale(src).selectable(picked, src, null, role = Role.Button) { ed.applyFrame(f.key) }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(92.dp).spot("frame:${f.key}").pressScale(src).selectable(picked, src, null, role = Role.Button) { ed.applyFrame(f.key) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 FramePreview(f.key, on, ed.images, Modifier.fillMaxWidth().aspectRatio(210f / 252).graphicsLayer { scaleX = k; scaleY = k })
                 Text(f.label, style = MaterialTheme.typography.labelMedium, color = if (picked) cs.onPrimary else cs.onSurfaceVariant, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 5.dp).background(bg, Pill).padding(horizontal = 9.dp, vertical = 4.dp))
             }
@@ -438,9 +438,9 @@ private fun TransElPanel(ed: Editor, e: El) {
 private fun TextAddPanel(ed: Editor) {
     ed.tick
     val list = TEXT_PRESETS.entries.toList()
-    Grid(list.size, 140.dp) { i, m ->
+    Box(Modifier.spot("styles")) { Grid(list.size, 140.dp) { i, m ->
         val (k, t) = list[i]; val e = El().apply(t.apply)
-        PickCard(m.height(68.dp), onClick = { ed.addText(k) }) {
+        PickCard(m.height(68.dp).then(if (i == 0) Modifier.spot("style") else Modifier), onClick = { ed.addText(k) }) {
             Box(contentAlignment = Alignment.Center) {
                 Text(t.label, fontFamily = canvasFont(e.font, e.bold, e.it), fontSize = (e.fs / 4.5f).coerceIn(14f, 26f).sp,
                     fontStyle = if (e.it) FontStyle.Italic else FontStyle.Normal, fontWeight = if (e.bold) FontWeight.Bold else FontWeight.Normal,
@@ -448,7 +448,7 @@ private fun TextAddPanel(ed: Editor) {
                     modifier = Modifier.padding(horizontal = 8.dp).then(if (e.bg != null) Modifier.background(hexColor(e.bg), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp) else Modifier))
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -696,7 +696,7 @@ private fun TextPanel(ed: Editor, e: El) {
     LaunchedEffect(ed.focusText) { if (ed.focusText > 0) runCatching { focus.requestFocus() } }
     LaunchedEffect(text) { delay(600); ed.commit() }
     OutlinedTextField(text, { t -> text = t; e.text = t; ed.dirty() }, label = { Text("Text") }, minLines = 2, maxLines = 5, shape = ControlShape,
-        modifier = Modifier.fillMaxWidth().focusRequester(focus))
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).spot("text"))
     SectionLabel("Font")
     Chips {
         FONTS.forEach { (f, _) ->

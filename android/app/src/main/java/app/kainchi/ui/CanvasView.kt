@@ -49,17 +49,19 @@ fun CanvasView(ed: Editor, modifier: Modifier = Modifier) {
     LaunchedEffect(ed.viewSeq) { if (ed.viewSeq > 0) { viewA.snapTo(0f); viewA.animateTo(1f, lively()) } }
 
     Canvas(
-        modifier.graphicsLayer { alpha = ed.veil }
+        modifier.spot("stage").graphicsLayer { alpha = ed.veil }
             .onSizeChanged { ed.setStage(it.width.toFloat(), it.height.toFloat(), density) }
             .onGloballyPositioned { ed.stageOrigin = it.positionInRoot() }
             .semantics { contentDescription = "canvas" }
             .pointerInput(ed) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)
+                    if (first.isConsumed) return@awaitEachGesture // the tutorial keeps fingers off for now
                     ed.pointerDown(first.id.value, first.position)
                     while (true) {
                         val ev = awaitPointerEvent()
                         for (c in ev.changes) {
+                            if (c.isConsumed && c.pressed && !c.previousPressed) continue
                             when {
                                 c.pressed && !c.previousPressed -> ed.pointerDown(c.id.value, c.position)
                                 !c.pressed && c.previousPressed -> ed.pointerUp(c.id.value)

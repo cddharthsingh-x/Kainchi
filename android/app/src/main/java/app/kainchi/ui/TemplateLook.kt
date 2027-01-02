@@ -96,7 +96,7 @@ private fun LookPage(t: Template, format: String, slides: Int, replaces: Boolean
     val paper = hexColor(t.bg.c[0])
     fun at() = pager.currentPage + pager.currentPageOffsetFraction
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().background(cs.surface).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().spot("lookpage").background(cs.surface).pointerInput(Unit) { detectTapGestures { } }.systemBarsPadding().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Ic.back, "Close preview", onClick = onBack)
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -126,9 +126,9 @@ private fun LookPage(t: Template, format: String, slides: Int, replaces: Boolean
                 }
             }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().spot("look").padding(top = 16.dp, bottom = 14.dp), contentAlignment = Alignment.Center) {
             val w = minOf(maxWidth - 44.dp, maxHeight * ar); val shape = RoundedCornerShape(16.dp)
-            Box(Modifier.size(w, w / ar).shadow(14.dp, shape, ambientColor = Shade, spotColor = Shade).background(paper)) {
+            Box(Modifier.size(w, w / ar).spot("look slide").shadow(14.dp, shape, ambientColor = Shade, spotColor = Shade).background(paper)) {
                 HorizontalPager(pager, Modifier.fillMaxSize().testTag("slides")) { i ->
                     Canvas(Modifier.fillMaxSize().semantics { contentDescription = "Slide ${i + 1}" }) {
                         bmp?.let { b ->
@@ -150,7 +150,7 @@ private fun LookPage(t: Template, format: String, slides: Int, replaces: Boolean
             if (warn) Text("This replaces your current design. You can undo it.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 QuietButton(onBack, big = true) { Text("Go back", maxLines = 1, softWrap = false) }
-                Button({ pad.flight(bmp, 0f, round)?.let(fly); onUse(t) }, Modifier.weight(1f), big = true) { Text("Use template", maxLines = 1, softWrap = false) }
+                Button({ pad.flight(bmp, 0f, round)?.let(fly); onUse(t) }, Modifier.weight(1f).spot("use"), big = true) { Text("Use template", maxLines = 1, softWrap = false) }
             }
         }
     }

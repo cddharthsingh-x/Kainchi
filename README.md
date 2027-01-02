@@ -6,6 +6,7 @@ Open it at https://cddharthsingh.github.io/Kainchi/
 
 ## Features
 
+- A tutorial for new people: seven moves on the real app, from picking a design to cutting the slides. Each move done cuts one more slide off a strip. Start it again any time with "Learn Kainchi" in the menu
 - Carousels of 1 to 20 slides in square (1:1), portrait (4:5), story (9:16) or landscape (1.91:1) size
 - Photos, text and stickers can cross slide edges, with snapping guides at each seam
 - Rearrange slides by dragging them into a new order. A photo that ran across two slides stays joined while they are side by side, and each slide keeps its part when they are not
@@ -55,3 +56,5 @@ The sample trip photos are credited in [samples/CREDITS.md](samples/CREDITS.md).
 The app is set in Bodoni Moda and Figtree, with notes in Nothing You Could Do. The other letterings use Marcellus with Jost, and Hanken Grotesk. All of them are served from `fonts/` and licensed under the SIL Open Font License.
 
 To add a set of colors or a lettering, add it to `LOOKS` in `app.js` and to the top of `style.css`, then to `android/app/src/main/java/app/kainchi/ui/Look.kt` with the same values.
+
+The tutorial lives in `tour.js` and `tour.css`, and in `android/app/src/main/java/app/kainchi/ui/Tour.kt` with the same steps and words. Change both together.
