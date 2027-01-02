@@ -170,7 +170,7 @@ fun EditorScreen(
                     Box(Modifier.fillMaxHeight().navigationBarsPadding().padding(start = 14.dp), contentAlignment = Alignment.Center) { if (!tight) ToolBar(ed, vertical = true) }
                     Column(Modifier.weight(1f).fillMaxHeight()) { Stage(ed, onPick, Modifier.weight(1f).fillMaxWidth()); if (!tight) SlideRail(ed, Modifier.navigationBarsPadding()) }
                     CompositionLocalProvider(LocalQuiet provides cs.surface) {
-                        Column(Modifier.width(396.dp).fillMaxHeight().navigationBarsPadding().padding(top = 6.dp, end = 20.dp, bottom = 20.dp).clip(RoundedCornerShape(30.dp)).background(cs.surfaceContainer).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
+                        Column(Modifier.width(396.dp).fillMaxHeight().navigationBarsPadding().padding(top = 6.dp, end = 20.dp, bottom = 20.dp).spot("panel").clip(RoundedCornerShape(30.dp)).background(cs.surfaceContainer).padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
                             if (ed.tab == null && sel == null) Text("Pick a tool on the left, or tap anything on the canvas to change it.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))
                             else PanelBody(ed, onPick, Modifier.weight(1f))
                         }
@@ -204,8 +204,8 @@ private fun EditorTopBar(ed: Editor, onHome: () -> Unit, onPreview: () -> Unit, 
             }
             RoundButton(Ic.undo, "Undo", enabled = ed.canUndo, onClick = ed::undo)
             AnimatedVisibility(ed.canRedo, enter = expandHorizontally(lively()) + fadeIn(), exit = shrinkHorizontally() + fadeOut()) { RoundButton(Ic.redo, "Redo", onClick = ed::redo) }
-            RoundButton(Ic.eye, "Preview", onClick = onPreview)
-            Button(onExport, Modifier.padding(start = 4.dp).height(44.dp)) { Text(if (ed.p.own) "Save" else "Export") }
+            RoundButton(Ic.eye, "Preview", Modifier.spot("eye"), onClick = onPreview)
+            Button(onExport, Modifier.padding(start = 4.dp).height(44.dp).spot("export")) { Text(if (ed.p.own) "Save" else "Export") }
         }
     }
 }
@@ -240,12 +240,12 @@ private fun Stage(ed: Editor, onPick: (String?) -> Unit, modifier: Modifier) {
         var hint by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) { delay(6000); hint = false }
         val sel = ed.selEl(); val photo = ed.adjustable(sel)
-        AnimatedVisibility(hint && !showStart && ed.tab == null && sel == null, Modifier.align(Alignment.BottomCenter).padding(6.dp), enter = rise, exit = fadeOut()) {
+        AnimatedVisibility(hint && !Touring.on && !showStart && ed.tab == null && sel == null, Modifier.align(Alignment.BottomCenter).padding(6.dp), enter = rise, exit = fadeOut()) {
             Text("Drag empty space to scroll. Pinch to zoom.", Modifier.background(MaterialTheme.colorScheme.onSurface, Pill).padding(horizontal = 18.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.labelMedium, color = OnInk)
         }
         // zooming and moving a photo inside its frame
-        AnimatedVisibility(photo && !ed.cropMode && !ed.dragging && ed.tab != "frame", Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
+        AnimatedVisibility(photo && !Touring.on && !ed.cropMode && !ed.dragging && ed.tab != "frame", Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
             Button({ ed.setCrop(true) }, Modifier.shadow(6.dp, Pill, ambientColor = Shade, spotColor = Shade)) { Icon(Ic.crop, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Zoom and move photo") }
         }
         AnimatedVisibility(photo && ed.cropMode, Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp), enter = rise, exit = fall) {
@@ -343,7 +343,7 @@ private fun Dock(ed: Editor, onPick: (String?) -> Unit, room: Dp, typing: Boolea
     })
     Box(Modifier.fillMaxWidth().slideIn(60.dp).navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(SheetShape).background(cs.surfaceContainer)) {
-            if (h > 0.dp) Box(Modifier.fillMaxWidth().height(h).clipToBounds()) {
+            if (h > 0.dp) Box(Modifier.fillMaxWidth().height(h).spot("panel").clipToBounds()) {
                 // laid out at its full size while the dock grows, so nothing inside it squeezes
                 CompositionLocalProvider(LocalQuiet provides cs.surface) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
@@ -429,7 +429,7 @@ private fun ToolBar(ed: Editor, vertical: Boolean) {
 private fun ToolButton(t: Tool, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme; val src = remember { MutableInteractionSource() }
     val ink by animateColorAsState(if (on) cs.onPrimary else cs.onSurfaceVariant, label = "tool")
-    Box(modifier.pressScale(src, .88f).selectable(on, src, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(t.icon, t.label, Modifier.size(23.dp), tint = ink) }
+    Box(modifier.spot("tool:${t.label}").pressScale(src, .88f).selectable(on, src, null, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) { Icon(t.icon, t.label, Modifier.size(23.dp), tint = ink) }
 }
 
 /** The photo being carried from the tray, following the finger. */

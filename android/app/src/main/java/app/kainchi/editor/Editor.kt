@@ -37,7 +37,9 @@ import app.kainchi.model.uid
 import app.kainchi.render.Images
 import app.kainchi.render.Ph
 import app.kainchi.render.Render
+import app.kainchi.render.Samples
 import app.kainchi.render.parseColor
+import app.kainchi.ui.Touring
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -125,6 +127,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     var guides = listOf<Guide>()
     private var autoFit = true; private var fitArg: Int? = null; private var fitAll = false
     private var lastFit = ""
+    /** The cut the tutorial keeps in view, if it does. */
+    private var held: Float? = null
 
     val images = Images { id -> ImageCache.get(id) }
 
@@ -199,8 +203,14 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     fun setStage(w: Float, h: Float, d: Float) {
         val changed = w != stageW || h != stageH
         stageW = w; stageH = h; density = d
-        if (changed && w > 0 && h > 0) { if (autoFit) fitView(fitArg, fitAll, keep = true) else clampView(); dirty() }
+        if (changed && w > 0 && h > 0) { if (held != null) layHeld() else if (autoFit) fitView(fitArg, fitAll, keep = true) else clampView(); dirty() }
     }
+
+    /** Glides to the cut at [seam], with the slides on both sides of it in view. It stays so while the stage changes size. */
+    fun hold(seam: Float) { if (stageW <= 0) return; settleView(); viewSeq++; held = seam; layHeld(); dirty() }
+    private fun layHeld() { val s = held ?: return; z = max(.02f, min((stageH - 44 * density) / H, (stageW - 32 * density) / (W * 1.5f))); ox = stageW * .6f - s * z; oy = (stageH - H * z) * .42f; clampView() }
+    /** Back to seeing it all, unless it already is. */
+    fun unhold() { if (held != null || !autoFit) fitView() }
 
     /** Where the view was before the last animated fit; the canvas glides from here to [z], [ox], [oy]. */
     var vz0 = z; var vox0 = 0f; var voy0 = 0f
@@ -208,7 +218,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
 
     fun fitView(slide: Int? = null, all: Boolean = false, keep: Boolean = false) {
         if (stageW <= 0) return
-        if (!keep) { autoFit = true; fitArg = slide; fitAll = all; vz0 = z; vox0 = ox; voy0 = oy; viewSeq++ }
+        if (!keep) { held = null; autoFit = true; fitArg = slide; fitAll = all; vz0 = z; vox0 = ox; voy0 = oy; viewSeq++ }
         val sw = stageW; val sh = stageH; val padT = 22 * density; val padB = 22 * density
         val zH = max(.02f, (sh - padT - padB) / H); val zW = max(.02f, (sw - 32 * density) / W)
         z = min(zH, zW)
@@ -324,7 +334,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             when {
                 d.target == "view" -> {
                     val m = Offset((a.x + b.x) / 2, (a.y + b.y) / 2); val nz = (d.z0 * k).coerceIn(.05f, 3f)
-                    autoFit = false; onCanvasWork()
+                    autoFit = false; held = null; onCanvasWork()
                     ox = m.x - (d.m0.x - d.ox0) * nz / d.z0; oy = m.y - (d.m0.y - d.oy0) * nz / d.z0; z = nz; clampView()
                 }
                 d.target == "crop" && e != null && d.el0 != null ->
@@ -337,7 +347,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
             val dx = pt.x - d.p0.x; val dy = pt.y - d.p0.y
             if (abs(dx) + abs(dy) > 6 * density) d.moved = true
             ox = d.ox0 + dx; oy = d.oy0 + dy
-            if (d.moved) { autoFit = false; onCanvasWork() }
+            if (d.moved) { autoFit = false; held = null; onCanvasWork() }
             clampView(); dirty(); return
         }
         if (e == null) return
@@ -569,6 +579,16 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         host.toast(if (n == 0) "No unused photos in the tray" else "Filled $n ${if (n == 1) "frame" else "frames"}")
     }
 
+    /** Puts into every empty frame the sample photo it is showing. */
+    suspend fun fillWithSamples(read: suspend (String, String) -> Imported?) {
+        val got = HashMap<String, String>(); val empties = p.els.filter { it.t == "img" && it.src == null }
+        try {
+            for (n in empties.map(Samples::nameFor).distinct()) { val id = uid(); pending += id; got[n] = id; if (read(n, id) == null) { got -= n; pending -= id } }
+            val filled = empties.filter { it.src == null && it in p.els && Samples.nameFor(it) in got }; for (e in filled) e.src = got[Samples.nameFor(e)]
+            pop(filled, .92f, 60f); commit()
+        } finally { pending -= got.values.toSet() }
+    }
+
     private fun addPhotoAt(id: String, c: Offset) {
         val b = ImageCache.get(id); val aw = (b?.width ?: 4).toFloat(); val ah = (b?.height ?: 3).toFloat()
         val m = min(W, H) * .6f; val k = min(m / aw, m / ah)
@@ -724,7 +744,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         }
         p.n = slidesWith(t)
         buildTemplate(p, t); if (!quiet) pop(p.els.toList(), .8f, 30f); sel = null; commit(); fitIfNeeded(); dirty()
-        host.toast("${t.name} added. Tap frames to add photos.")
+        if (!Touring.on) host.toast("${t.name} added. Tap frames to add photos.")
     }
 
     /* ---------------- Transitions and edges ---------------- */

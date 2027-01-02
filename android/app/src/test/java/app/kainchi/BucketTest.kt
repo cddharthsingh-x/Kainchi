@@ -78,6 +78,7 @@ class BucketTest {
     @Before fun gallery() {
         Robolectric.setupContentProvider(FakeGallery::class.java, "fake.gallery")
         runBlocking { bucket.remove(bucket.photos.value) }
+        app.getSharedPreferences("kainchi", Context.MODE_PRIVATE).edit().putBoolean("tour-seen", true).commit() // these people know their way around
     }
     @After fun clean() = runBlocking { bucket.remove(bucket.photos.value) }
 

@@ -16,6 +16,11 @@ import app.kainchi.ui.FlightLayer
 import app.kainchi.ui.LocalFly
 import app.kainchi.ui.PreviewScreen
 import app.kainchi.ui.Toasts
+import app.kainchi.ui.Tour
+import app.kainchi.ui.Touring
+import app.kainchi.ui.TourLayer
+import app.kainchi.ui.TourView
+import app.kainchi.ui.tourGate
 import app.kainchi.ui.lively
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -64,6 +69,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import android.os.Build
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import androidx.compose.runtime.collectAsState
@@ -88,10 +94,19 @@ class AppVM(app: Application) : AndroidViewModel(app), EditorHost {
     var showBucket by mutableStateOf(false)
     val toasts = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
+    /** Learning the app by making a post. */
+    val tour = Tour(this)
+    /** What is on this phone has been read. */
+    var loaded by mutableStateOf(false); private set
+    /** Nothing has been made or collected here yet. */
+    val untouched get() = projects.isEmpty() && mine.isEmpty() && bucket.value.isEmpty() && editor == null
+    fun fillWithSamples(ed: Editor, done: () -> Unit) { viewModelScope.launch { try { ed.fillWithSamples { n, id -> store.importFile(ed.p, store.sample(n), id) } } finally { done() } } }
+
     fun refresh() { viewModelScope.launch { reload() } }
     private suspend fun reload() {
         val (own, posts) = store.list().partition { it.own }
         projects = posts; mine = own.mapNotNull { m -> store.load(m.id)?.let { p -> ownTemplate(p) { size -> store.draw(p, size) } } }
+        loaded = true
     }
     override var mine by mutableStateOf<List<Template>>(emptyList()); private set
     /** The project being saved as a template, while its sheet is open. */
@@ -206,7 +221,10 @@ class MainActivity : ComponentActivity() {
 
                 val ed = vm.editor; val homeState = rememberSaveableStateHolder()
                 CompositionLocalProvider(LocalFly provides { vm.flight = it }) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                    val view = remember { TourView() }
+                    // once, for someone with nothing here yet, and only if they have not already begun on their own
+                    LaunchedEffect(vm.loaded) { if (vm.loaded && !vm.tour.seen) { delay(900); if (vm.untouched && !vm.showBucket && !Touring.touched) vm.tour.greet() } }
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).tourGate(vm.tour, { view.lit }, { view.card })) {
                         AnimatedContent(ed, transitionSpec = {
                             when {
                                 targetState == null -> (scaleIn(lively(), .965f) + fadeIn(tween(220))) togetherWith fadeOut(tween(160))
@@ -218,7 +236,8 @@ class MainActivity : ComponentActivity() {
                                 HomeScreen(vm.projects, { vm.newFrom(it) }, vm::newFromTemplate, vm::openId, vm::delete,
                                     bucket = vm.bucket.collectAsState().value, onBucketPost = vm::postFromBucket, onBucketRemove = vm::removeFromBucket, onPhotos = vm::newWithPhotos,
                                     showBucket = vm.showBucket, onBucketShown = { vm.showBucket = false },
-                                    mine = vm.mine, onNewTemplate = vm::newTemplate, onSaveAsTemplate = vm::saveAsTemplate, showYours = vm.showYours, onYoursShown = { vm.showYours = false })
+                                    mine = vm.mine, onNewTemplate = vm::newTemplate, onSaveAsTemplate = vm::saveAsTemplate, showYours = vm.showYours, onYoursShown = { vm.showYours = false },
+                                    learn = vm.tour.note, teach = vm.loaded && !vm.tour.known && vm.projects.size + vm.mine.size < 2, onLearn = vm.tour::start)
                             } else Box(Modifier.fillMaxSize()) {
                                 EditorScreen(cur, onHome = vm::home, onPick = vm::pickPhotos,
                                     onPreview = { cur.select(null); vm.preview = true }, onExport = { vm.finish(cur) },
@@ -229,6 +248,7 @@ class MainActivity : ComponentActivity() {
                         }
                         vm.saving?.let { p -> SaveTemplateSheet(p, { vm.store.assetFile(p, it) }, { vm.saving = null }) { name, keep -> vm.saveTemplate(p, name, keep) } }
                         FlightLayer(vm.flight, ed) { vm.flight = null }
+                        TourLayer(vm.tour, view)
                         Toasts(vm.toasts)
                     }
                 }

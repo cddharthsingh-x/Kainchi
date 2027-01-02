@@ -36,16 +36,16 @@ window.kainchiTour = k => {
     {move:0, title:'Pick a design', text:`${mouse ? 'Use the arrows' : 'Swipe'} to see a few, then ${tap} the one you like. You can look before you use it.`,
       light:card, round:26, may:'#flow, .flowt .ib', done:() => $('.tpv')},
     {move:0, title:'Pick a design', text:`${mouse ? 'Look' : 'Swipe'} through its slides. ${Tap} Use template when you are ready.`, slim:true, side:'top',
-      light:'.tpv [data-x="use"]', also:'.tpv .stagep', round:27, may:'.tpv', back:() => !$('.tpv') && !P(), done:() => P() && P().els.length, wait:900},
+      light:'.tpv [data-x="use"]', also:'.tpv .stagep', by:'.tpv .win', round:27, may:'.tpv', back:() => !$('.tpv') && !P(), done:() => P() && P().els.length, wait:900},
     {move:1, title:'Put your photo in', text:`${Tap} the plus and choose a photo, or a few at once. Each one takes the shape of its frame.`, start:() => k.rest(),
       light:() => { const e = empty(); at.want = e.id; return onStage(e); }, dot:() => k.mid(empty()), round:10, may:'#cv', inside:true, button:'Use sample photos', press:() => k.samples(),
       done:() => photos().length, after:() => { at.photo = (photos().find(e => e.id === at.want) || photos()[0]).id; }, wait:900},
-    {move:1, title:'Fill the rest', text:`Your other photos are waiting. One ${tap} puts them in the empty frames.`, when:() => k.spare() && box('#fillBtn'), side:'top', slim:true,
+    {move:1, title:'Fill the rest', text:`Your other photos are waiting. One ${tap} puts them in the empty frames.`, when:() => k.spare(), side:'top', slim:true,
       light:'#fillBtn', also:() => k.stage(), round:27, may:'#fillBtn', done:() => !k.spare() || !box('#fillBtn'), wait:1100},
     {move:1, title:'Fill the rest', text:'There is room for more. Put sample photos in the other frames for now, or leave them empty.', when:() => k.gaps() && !k.spare(), start:() => { at.left = false; k.rest(); },
-      light:() => k.stage(), open:true, quiet:true, side:'bottom', may:'#tour', button:'Use sample photos', main:true, press:() => k.samples(), other:'Leave them', pass:() => { at.left = true; }, done:() => at.left || !k.gaps(), wait:700},
+      light:() => k.stage(), open:true, quiet:true, over:'#panel', side:'bottom', may:'#tour', button:'Use sample photos', main:true, press:() => k.samples(), other:'Leave them', pass:() => { at.left = true; }, done:() => at.left || !k.gaps(), wait:700},
     {move:2, title:'Cross the line', text:() => at.tried ? `A little further, until ${at.hero.t === 'text' ? 'they lie' : 'it lies'} on both sides of the dashed line.` : `The dashed line is where Instagram swipes. Drag ${at.hero.t === 'text' ? 'the words over it, and they run' : 'your photo over it, and it runs'} on to the next slide.`,
-      start:() => { const e = at.hero = hero(); at.was = new Map(loose().map(o => [o.id, [o.x, o.y]])); at.tried = false; k.hold(e.id, seam(e)); }, light:() => k.stage(), open:true, side:'bottom', may:'#cv',
+      start:() => { const e = at.hero = hero(); at.was = new Map(loose().map(o => [o.id, [o.x, o.y]])); at.tried = false; k.hold(e.id, seam(e)); }, light:() => k.stage(), open:true, over:'#panel', side:'bottom', may:'#cv',
       path:() => { const e = at.hero, r = onStage(e), v = k.view, s = k.stage(); return [r.x + r.w / 2, r.y + r.h / 2, Math.min(s.x + s.w - 30, s.x + v.ox + seam(e) * v.z + 6), r.y + r.h / 2 - 8]; },
       done:() => { k.uncrop(); if (k.drag) return false; const l = loose().filter(e => { const o = at.was.get(e.id); return o && Math.hypot(e.x - o[0], e.y - o[1]) > 4; }), e = l.find(crosses); at.tried = l.length > 0; if (e && e.src) at.photo = e.id; return !!e; }, wait:800},
     {move:3, title:'Change its frame', text:`${Tap} Frames. There are 25 to try, from a thin gold line to film.`, start:() => { const e = mine(); k.rest(e.id); },
@@ -61,7 +61,7 @@ window.kainchiTour = k => {
     {move:5, title:'See it swipe', text:`${Tap} the eye to see your post the way Instagram shows it.`, start:() => k.rest(),
       light:'#bPreview', round:22, may:'#bPreview', done:() => $('#igSc img')},
     {move:5, title:'See it swipe', text:mouse ? 'Scroll to the next slide. Your photo carries on across the cut.' : 'Swipe to the next slide. Your photo carries on across the cut.', slim:true, side:'bottom',
-      light:'#igSc', round:4, swipe:true, may:'#igSc', back:() => !$('#igSc'), done:() => { const s = $('#igSc'); return s && s.scrollLeft > s.clientWidth * .6; }, after:() => { at.seen = true; }, wait:1100},
+      light:'#igSc', by:'#igSc', round:4, swipe:true, may:'#igSc', back:() => !$('#igSc'), done:() => { const s = $('#igSc'); return s && s.scrollLeft > s.clientWidth * .6; }, after:() => { at.seen = true; }, wait:1100},
     {move:6, title:'Make the cut', text:`${Tap} Export. Kainchi cuts the strip into slides, in the order you post them.`, start:() => k.shut(),
       light:'#bExport', round:22, may:'#bExport', done:() => $('.cutv')},
   ];
@@ -135,14 +135,19 @@ window.kainchiTour = k => {
   const look = l => { try { const q = typeof l === 'function' ? l() : l; return !q ? null : typeof q === 'string' || q.nodeType ? box(q) : q; } catch (e) { return null; } };
   const ring = (q, r) => { r = Math.max(0, Math.min(r, q.w / 2, q.h / 2)); const a = (x, y) => `a${r} ${r} 0 0 1 ${x} ${y}`; return `M${q.x + r} ${q.y}h${q.w - 2 * r}${a(r, r)}v${q.h - 2 * r}${a(-r, r)}h${2 * r - q.w}${a(-r, -r)}v${2 * r - q.h}${a(r, -r)}Z`; };
   const glide = (a, b, dt) => { if (!a || still) return {...b}; const f = 1 - Math.exp(-dt * 13), o = {}; for (const q in b) o[q] = Math.abs(b[q] - a[q]) < .3 ? b[q] : a[q] + (b[q] - a[q]) * f; return o; };
-  // below what is lit, or above it, or beside it: wherever there is room
+  // below what is lit, or above it, or beside it: wherever there is room. On a wide screen some steps name a better place, over or by something else
   function place(r, s){
-    const w = tip.offsetWidth, h = tip.offsetHeight, g = 14, m = 12, VW = innerWidth, VH = innerHeight, X = x => Math.max(m, Math.min(VW - w - m, x)), Y = y => Math.max(m, Math.min(VH - h - m, y)), mid = X(r.x + r.w / 2 - w / 2);
-    const css = getComputedStyle(tip), safe = parseFloat(css.getPropertyValue('--st')) || 0, foot = parseFloat(css.getPropertyValue('--sb')) || 0;
-    if (s.side === 'top' && phone()) return {x:mid, y:m + safe}; if (s.side === 'bottom' && phone()) return {x:X(VW / 2 - w / 2), y:VH - h - m - foot};
-    const spots = [[mid, r.y + r.h + g, r.y + r.h + g + h + m <= VH], [mid, r.y - h - g, r.y - h - g >= m], [r.x + r.w + g, Y(r.y + r.h / 2 - h / 2), r.x + r.w + g + w + m <= VW], [r.x - w - g, Y(r.y + r.h / 2 - h / 2), r.x - w - g >= m]];
-    if (s.side !== 'bottom') { const ok = (r.h > VH * .5 ? [spots[2], spots[3], ...spots] : spots).find(q => q[2]); if (ok) return {x:ok[0], y:ok[1]}; }
-    return {x:X(VW / 2 - w / 2), y:VH - h - m - 10};
+    const w = tip.offsetWidth, h = tip.offsetHeight, g = 14, m = 12, VW = innerWidth, VH = innerHeight, full = Math.min(366, VW - 24), X = x => Math.max(m, Math.min(VW - w - m, x)), Y = y => Math.max(m, Math.min(VH - h - m, y)), mid = X(r.x + r.w / 2 - w / 2);
+    const css = getComputedStyle(tip), safe = parseFloat(css.getPropertyValue('--st')) || 0, foot = parseFloat(css.getPropertyValue('--sb')) || 0, low = {x:X(VW / 2 - w / 2), y:VH - h - m - 10};
+    const at = (x, y, fits, w = full) => { if (fits) tip.style.width = w + 'px'; return fits && {x, y}; };
+    if (s.side === 'top' && phone()) return at(mid, m + safe, true); if (s.side === 'bottom' && phone()) return at(low.x, VH - h - m - foot, true);
+    // beside something there may be room only for a narrower card; what happens on the canvas stays in view above it
+    const beside = b => Y(s.also && b === r ? VH : b.y + b.h / 2 - h / 2), right = b => { const q = Math.min(full, VW - m - b.x - b.w - g); return at(b.x + b.w + g, beside(b), q >= 230, q); }, left = b => { const q = Math.min(full, b.x - m - g); return at(b.x - g - q, beside(b), q >= 230, q); };
+    const over = !phone() && s.over && look(s.over), by = !phone() && s.by && look(s.by);
+    if (over) return at(X(over.x + over.w / 2 - w / 2), Y(over.y + over.h - h - m), true, Math.min(full, over.w - m * 2));
+    if (by) return left(by) || right(by) || at(low.x, low.y, true);
+    const under = () => at(mid, r.y + r.h + g, r.y + r.h + g + h + m <= VH), above = () => at(mid, r.y - h - g, r.y - h - g >= m);
+    return (r.h > VH * .5 ? right(r) || left(r) || under() || above() : under() || above() || right(r) || left(r)) || at(low.x, low.y, true);
   }
   function finger(s, r, now){
     const line = s.path && s.path(), sw = s.swipe; dot.classList.toggle('drag', !!(line || sw)); path.hidden = !line || busy || k.drag;
