@@ -231,7 +231,11 @@ private fun PhotoPanel(ed: Editor, onPick: (String?) -> Unit) {
             items(photos.size, key = { photos[it] }) { i -> TrayThumb(ed, photos[i], Modifier.animateItem()) }
         }
         Note("Tap a photo to place it, or drag it exactly where you want it.")
-        if (photos.any { ed.uses(it) == 0 }) QuietButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
+        val fill = ed.toFill().first
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (fill > 0) QuietButton(ed::fillEmptyFrames) { Text("Fill $fill empty ${if (fill == 1) "frame" else "frames"}") }
+            if (photos.any { ed.uses(it) == 0 }) QuietButton({ photos.filter { ed.uses(it) == 0 }.forEach(ed::removeFromTray) }) { Text("Clear unused") }
+        }
     }
 }
 
@@ -591,12 +595,13 @@ fun elTitle(e: El) = when (e.t) { "img" -> if (e.cut != null) "Cutout" else if (
 
 @Composable
 fun ElementActions(ed: Editor, e: El) {
+    ed.tick
     val d = if (LocalConfiguration.current.screenWidthDp < 380) 37.dp else 40.dp
     RoundButton(Ic.up, "Bring forward", size = d) { ed.layer(1) }
     RoundButton(Ic.down, "Send backward", size = d) { ed.layer(-1) }
     RoundButton(Ic.copy, "Duplicate", size = d, onClick = ed::dup)
     RoundButton(Ic.lock, if (e.lock) "Unlock" else "Lock", on = e.lock, size = d) { ed.edit { e.lock = !e.lock } }
-    RoundButton(Ic.trash, "Delete", size = d, onClick = ed::del)
+    RoundButton(Ic.trash, if (e.inFrame) "Take photo out" else "Delete", size = d, onClick = ed::del)
     RoundButton(Ic.check, "Done", size = d) { ed.select(null) }
 }
 

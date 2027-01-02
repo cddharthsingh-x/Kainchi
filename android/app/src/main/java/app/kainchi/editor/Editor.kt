@@ -488,7 +488,18 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         val b = e.frameBox(); val r = rot(b.x, b.y, e.r); val c = Offset(e.x + e.w / 2 + r.x, e.y + e.h / 2 + r.y)
         movePhoto(e, e.copyDeep(), c, c, z / max(1f, e.cz))
     }
-    fun del() { val e = selEl() ?: return; p.els.remove(e); sel = null; cropMode = false; commit() }
+    /** A photo in a frame comes out first and leaves the frame, ready to fill again. Everything else goes at once. */
+    fun del() {
+        val e = selEl() ?: return
+        if (e.inFrame) { takeOut(e); return }
+        p.els.remove(e); sel = null; cropMode = false; commit()
+    }
+    private fun takeOut(e: El) {
+        val id = e.photo ?: return; restorePhoto(e)
+        e.src = null; e.was = id; e.cz = 1f; e.cx = 0f; e.cy = 0f; e.keep = null
+        if (id !in p.tray) p.tray += id
+        cropMode = false; pop(listOf(e)); commit(); host.toast("Photo taken out. Delete again to remove the frame too.")
+    }
     fun dup() { val e = selEl() ?: return; val c = e.copyDeep(); c.x += 40; c.y += 40; add(c) }
     fun layer(dir: Int?, top: Boolean = false, bottom: Boolean = false) {
         val e = selEl() ?: return; val i = p.els.indexOf(e)
@@ -580,7 +591,9 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     /** What the fill button over the canvas says, or null while there is nothing to fill or something else is going on. */
     fun fillLabel(): String? {
         val (n, all) = toFill()
-        if (n == 0 || selEl() != null || trayDrag != null || tab !in listOf(null, "photo", "tpl", "layout")) return null
+        if (n == 0 || trayDrag != null) return null
+        val e = selEl()
+        if (if (e != null) e.t != "img" || e.src != null || dragging || tab == "frame" else tab !in listOf(null, "photo", "tpl", "layout")) return null
         return when { !all -> "Fill $n ${if (n == 1) "frame" else "frames"}"; n == 1 -> "Fill the empty frame"; n == 2 -> "Fill both frames"; else -> "Fill all $n frames" }
     }
 
@@ -589,7 +602,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         val free = ArrayDeque(trayPhotos().filter { uses(it) == 0 })
         val empties = p.els.filter { it.t == "img" && it.src == null }.sortedWith(compareBy<El>({ it.x }, { it.y }))
         var n = 0
-        for (e in empties) { val id = free.removeFirstOrNull() ?: break; e.src = id; n++ }
+        for (e in empties) e.was?.let { if (free.remove(it)) { e.src = it; n++ } } // a photo that was taken out goes back where it was
+        for (e in empties) if (e.src == null) { e.src = free.removeFirstOrNull() ?: break; n++ }
         pop(empties.filter { it.src != null }); commit()
         host.toast(if (n == 0) "No unused photos in the tray" else "Filled $n ${if (n == 1) "frame" else "frames"}")
     }
@@ -607,7 +621,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     private fun addPhotoAt(id: String, c: Offset) {
         val b = ImageCache.get(id); val aw = (b?.width ?: 4).toFloat(); val ah = (b?.height ?: 3).toFloat()
         val m = min(W, H) * .6f; val k = min(m / aw, m / ah)
-        val n = frameEl(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k) { src = id }
+        val n = frameEl(c.x - aw * k / 2, c.y - ah * k / 2, aw * k, ah * k) { src = id; loose = true }
         n.id = uid(); p.els += n; pop(listOf(n))
     }
 
@@ -713,7 +727,7 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
     }
 
     private fun addPanorama(a: Imported) {
-        add(frameEl(0f, 0f, TW, H) { src = a.id }); layer(null, bottom = true); host.toast("Photo spread across all slides")
+        add(frameEl(0f, 0f, TW, H) { src = a.id; loose = true }); layer(null, bottom = true); host.toast("Photo spread across all slides")
     }
 
     /* ---------------- Layouts ---------------- */

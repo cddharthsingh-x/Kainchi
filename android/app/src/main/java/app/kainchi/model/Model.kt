@@ -105,7 +105,14 @@ data class El(
     var part: Part? = null,
     /** The sample photo an empty frame shows until it gets a real one. */
     var demo: String? = null,
+    /** The photo that was last taken out of this frame. Filling puts it back here. */
+    var was: String? = null,
+    /** A photo put straight on the canvas. It has no frame to leave behind when it is deleted. */
+    var loose: Boolean = false,
 ) {
+    /** A photo in a frame: deleting takes out the photo first and leaves the frame. */
+    val inFrame get() = t == "img" && src != null && !loose && cut?.pop != true
+
     /** Place in the pile while a template is being built; -1 otherwise. */
     @kotlinx.serialization.Transient var z: Int = -1
 }
