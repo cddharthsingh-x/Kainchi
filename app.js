@@ -1937,7 +1937,7 @@ async function openExport(){
   const m = modal(`<div class="sheet full"><div class="bar"><span></span><button class="ib" data-x="close" aria-label="Close">${ic('x')}</button></div><div class="cutv" aria-hidden="true"></div><div class="exbody"><h2 role="status">Cutting your slides</h2></div></div>`);
   m.onclick = ev => { if (ev.target.closest('[data-x="close"]')) closeModal(); };
   const blank = P.els.filter(e => e.t === 'img' && !e.src).length, left = blank ? `<p class="note">${blank === 1 ? 'One frame is' : blank + ' frames are'} still empty and will be saved that way.</p>` : '';
-  const box = m.querySelector('.exbody'), t0 = performance.now(), wait = cutUp(m.querySelector('.cutv')); let type = 'image/jpeg', first = true;
+  const box = m.querySelector('.exbody'), t0 = performance.now(), wait = cutUp(m.querySelector('.cutv')); let type = 'image/jpeg', first = true, told = false; const saved = () => { if (!told) count('web: post saved'); told = true; };
   const draw = async () => {
     const blobs = await renderSlides(type), ext = type === 'image/png' ? 'png' : 'jpg'; if (!box.isConnected) return;
     const files = blobs.map((b, i) => new File([b], `${slug()}-${String(i + 1).padStart(2, '0')}.${ext}`, {type}));
@@ -1954,10 +1954,10 @@ async function openExport(){
       const t = ev.target.closest('[data-set]'); if (t) { if (t.dataset.v === type) return; type = t.dataset.v; t.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); box.inert = true; await draw(); box.inert = false; return; }
       const b = ev.target.closest('[data-ex]'); if (!b) return; const k = b.dataset.ex;
       try {
-        if (k === 'share') await navigator.share({files, title:P.name});
-        if (k === 'each') { for (const f of files) { await saveBlob(f, f.name); await new Promise(r => setTimeout(r, 350)); } toast('Saved'); }
-        if (k === 'zip') { const z = zip(await Promise.all(files.map(async f => ({name:f.name, data:new Uint8Array(await f.arrayBuffer())})))); await saveBlob(z, slug() + '.zip'); toast('Saved'); }
-        if (k === 'strip') { await saveBlob(await renderStrip(type), `${slug()}-panorama.${ext}`); toast('Saved'); }
+        if (k === 'share') { await navigator.share({files, title:P.name}); saved(); }
+        if (k === 'each') { for (const f of files) { await saveBlob(f, f.name); await new Promise(r => setTimeout(r, 350)); } toast('Saved'); saved(); }
+        if (k === 'zip') { const z = zip(await Promise.all(files.map(async f => ({name:f.name, data:new Uint8Array(await f.arrayBuffer())})))); await saveBlob(z, slug() + '.zip'); toast('Saved'); saved(); }
+        if (k === 'strip') { await saveBlob(await renderStrip(type), `${slug()}-panorama.${ext}`); toast('Saved'); saved(); }
       } catch (e) { if (e && e.name !== 'AbortError') toast('That did not work here. Try Save instead.'); }
     };
   };
@@ -2076,7 +2076,7 @@ function drawNav(){
 }
 /* ---- the menu: the app leans aside ---- */
 function openMenu(){
-  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-learn data-in>Learn Kainchi<small>${lesson.note()}</small></button><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
+  const m = $('#menu'); m.innerHTML = `<button class="shade" data-mx aria-label="Close menu"></button><div class="mlist">${PAGES.map(q => `<button class="mi big" data-go="${q[0]}" data-in>${q[0] === 'projects' ? 'Your projects' : q[1]}</button>`).join('')}<i></i><button class="mi" data-learn data-in>Learn Kainchi<small>${lesson.note()}</small></button><button class="mi" data-bopen data-in>Photo bucket<small>${bucket.length ? bucket.length + ' waiting' : 'Empty'}</small></button><button class="mi" data-looks data-in>Appearance<small>${lookOf('color')[1]}</small></button><button class="mi" data-credits data-in>Photo credits</button>${COUNT.on() ? '<button class="mi" data-privacy data-in>Privacy</button>' : ''}${GET ? `<button class="mi" data-getapp data-in>${GET.ios ? 'Add to Home Screen' : 'Android app'}<small>${GET.ios || 'Free'}</small></button>` : ''}</div>`;
   m.hidden = false; $('#world').inert = true; document.body.classList.add('leaning'); enter(m); m.querySelector('.mi').focus({preventScroll:true});
 }
 function closeMenu(){ if (!document.body.classList.contains('leaning')) return; document.body.classList.remove('leaning'); $('#world').inert = false; const m = $('#menu'); setTimeout(() => { if (!document.body.classList.contains('leaning')) m.hidden = true; }, still ? 0 : 400); }
@@ -2097,6 +2097,27 @@ function openLooks(){
     if (still || b.dataset.look === 'motion' || !document.startViewTransition) change(); else document.startViewTransition(change); };
 }
 const CREDITS = `<div class="sheet"><h3>Photo credits</h3><p class="note">Sample photos by Ed Webster, kevincure, Luxorcism, Kathryn Decker, krheesy, Tom Thai, Elliott Brown, Brian Teutsch, Emily Bergquist and Toomore Chiang, cropped, CC BY 2.0. <a href="https://github.com/cddharthsingh/Kainchi/blob/main/samples/CREDITS.md">See each photo</a></p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
+/* ---- counting: how many people use Kainchi ----
+   COUNT.name is the GoatCounter account (https://NAME.goatcounter.com). While it is empty, nothing is counted or sent.
+   Only the name of what happened is sent, never photos, designs or an ID: whether someone is new, or already counted today, is kept on their own device.
+   Only the live site counts, so copies and local work stay out of the numbers. */
+const COUNT = {name:'', host:'cddharthsingh.github.io', on(){ return !!this.name && location.host === this.host && !navigator.webdriver; }};
+function count(what, more = {}){
+  if (!COUNT.on()) return Promise.resolve(false);
+  return new Promise(r => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = `https://${COUNT.name}.goatcounter.com/count?` + new URLSearchParams({p:what, e:'true', ...more, rnd:uid()}); });
+}
+// at most once for each value kept under a key. Offline it is not marked, so it is tried again the next time
+async function countOnce(what, key, v){ try { if (localStorage.getItem(key) === v) return; if (await count(what)) localStorage.setItem(key, v); } catch (e) {} }
+const countDay = () => { const d = new Date(); return countOnce('web: used today', 'kainchi-counted-day', [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')); };
+function countOpen(){
+  if (!COUNT.on()) return;
+  count('/', {e:'false', t:'Kainchi on the web', r:document.referrer, q:location.search});
+  countOnce('web: new person', 'kainchi-counted', '1'); countDay();
+}
+const PRIVACY = `<div class="sheet"><h3>Privacy</h3><p class="note">Your photos and projects stay on this device.</p><p class="note">Kainchi counts how many people open it, save a post or download the Android app. It sends no name, no photo and no ID. <a href="https://www.goatcounter.com/help/privacy" target="_blank" rel="noopener">GoatCounter</a> keeps the count, along with the country, language, browser, system and the site people came from.</p><div class="row two"><span></span><button class="btn p" data-x="close">Close</button></div></div>`;
+document.addEventListener('click', ev => { if (ev.target.closest('a[download="Kainchi.apk"]')) count('web: Android app downloaded'); }, true);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) countDay(); });
+countOpen();
 /* ---- getting the app: phones and tablets that open the page in a browser are offered the real thing ----
    Android gets the app itself, from download/Kainchi.apk. On a new version, replace that file and the size here.
    iPhone and iPad get the steps for the Home Screen. Kept out of the way while body has the class "touring". */
@@ -2228,7 +2249,7 @@ document.addEventListener('click', async ev => {
   if (d.flow) return flow.by(+d.flow);
   if ('newpost' in d) return newPost();
   if ('learn' in d) return lesson.begin();
-  if ('credits' in d) { const m = modal(CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
+  if ('credits' in d || 'privacy' in d) { const m = modal('privacy' in d ? PRIVACY : CREDITS); m.onclick = e => { if (e.target === m || e.target.closest('[data-x]')) closeModal(); }; return; }
   if ('looks' in d) return openLooks();
   if ('getapp' in d) return openInstall();
   if ('newtpl' in d) return newTemplate();

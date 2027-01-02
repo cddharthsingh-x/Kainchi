@@ -51,6 +51,8 @@ Cutouts use a model in `cutout/`, which the browser downloads the first time you
 
 Projects are stored in the browser's IndexedDB and never leave the device.
 
+The live site can count how many people open it, save a post or download the Android app, through [GoatCounter](https://www.goatcounter.com). It sends no photos, designs or IDs. It is off until `COUNT.name` in `app.js` holds the name of a GoatCounter account, and copies of the site on another address never count.
+
 The sample trip photos are credited in [samples/CREDITS.md](samples/CREDITS.md).
 
 The app is set in Bodoni Moda and Figtree, with notes in Nothing You Could Do. The other letterings use Marcellus with Jost, and Hanken Grotesk. All of them are served from `fonts/` and licensed under the SIL Open Font License.
