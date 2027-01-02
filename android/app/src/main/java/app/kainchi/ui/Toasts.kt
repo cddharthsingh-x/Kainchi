@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun BoxScope.Toasts(from: Flow<String>) {
     var msg by remember { mutableStateOf("") }; var on by remember { mutableStateOf(false) }
-    LaunchedEffect(from) { from.collectLatest { on = false; msg = it; delay(60); on = true; delay(2600); on = false } }
+    LaunchedEffect(from) { from.collectLatest { on = false; if (it.isEmpty()) return@collectLatest; msg = it; delay(60); on = true; delay(2600); on = false } }
     AnimatedVisibility(on, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp, start = 16.dp, end = 16.dp),
         enter = slideInVertically(lively()) { -it } + scaleIn(lively(), .9f) + fadeIn(tween(140)), exit = slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(160))) {
         Text(msg, Modifier.background(Ink, RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },

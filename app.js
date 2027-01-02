@@ -909,7 +909,8 @@ function placeImported(done, target){
   if (te) setPhoto(te, done[0].id);
   sel = null; tab = 'photo'; if (sheet === 'min') sheet = 'half';
   const n = te ? done.length - 1 : done.length;
-  if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added. ${toFill().n ? `Fill the frames in one tap, or drag ${n === 1 ? 'it' : 'them'} in.` : `Drag ${n === 1 ? 'it' : 'them'} onto the canvas.`}`);
+  if (lesson.on) { const t = $('.toast'); if (t) t.hidden = true; }   // the lesson says what comes next, in the same place
+  else if (n) toast(te ? `The other ${n === 1 ? 'photo is' : n + ' photos are'} waiting in your tray.` : `${n === 1 ? 'Photo' : n + ' photos'} added. ${toFill().n ? `Fill the frames in one tap, or drag ${n === 1 ? 'it' : 'them'} in.` : `Drag ${n === 1 ? 'it' : 'them'} onto the canvas.`}`);
   commit(); showPanel(); dirty();
 }
 

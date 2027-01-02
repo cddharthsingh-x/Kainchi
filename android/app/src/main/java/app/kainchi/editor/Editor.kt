@@ -544,7 +544,8 @@ class Editor(val p: Project, private val store: Store, private val scope: Corout
         }
         // show the tray, so the photos are right there to drag
         select(null); tab = "photo"; if (sheet == Sheet.MIN) sheet = Sheet.HALF
-        if (target == null || done.size > 1) {
+        if (Touring.on) host.toast("") // the lesson says what comes next, in the same place
+        else if (target == null || done.size > 1) {
             val n = if (target == null) done.size else done.size - 1
             val it = if (n == 1) "it" else "them"
             host.toast(if (target == null) "${if (n == 1) "Photo" else "$n photos"} added. ${if (toFill().first > 0) "Fill the frames in one tap, or drag $it in." else "Drag $it onto the canvas."}"

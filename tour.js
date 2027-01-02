@@ -123,10 +123,12 @@ window.kainchiTour = k => {
     const small = Math.min(r.w, r.h) < 70 && !s.path; hole.classList.toggle('beat', small && !busy && !s.quiet); dot.style.opacity = small || busy || s.quiet || r.w < 4 ? 0 : '';
     const pad = s.open ? 0 : s.pad ?? 5, want = {x:r.x - pad, y:r.y - pad, w:r.w + pad * 2, h:r.h + pad * 2}, b = s.also && look(s.also); cur = glide(cur, want, dt); cur2 = b ? glide(cur2 || {x:b.x + b.w / 2, y:b.y + b.h / 2, w:0, h:0}, b, dt) : null;
     hole.style.cssText = `width:${cur.w}px;height:${cur.h}px;transform:translate(${cur.x}px,${cur.y}px);border-radius:${s.round || 0}px`;
-    shade.setAttribute('d', `M0 0H${innerWidth}V${innerHeight}H0Z${ring(cur, s.round || 0)}${cur2 ? ring(cur2, 0) : ''}`);
+    shade.setAttribute('d', `M0 0H${innerWidth}V${innerHeight}H0Z${ring(cur, s.round || 0)}${cur2 ? ring(cur2, 0) + both(cur, cur2, s.round || 0) : ''}`);
     tipAt = glide(tipAt, place(want, s), dt); tip.style.transform = `translate(${tipAt.x}px,${tipAt.y}px)`;
     finger(s, r, now);
   }
+  // where two holes overlap, even-odd would fill them in again, so the shared part is cut once more
+  const both = (a, b, r) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), w = Math.min(a.x + a.w, b.x + b.w) - x, h = Math.min(a.y + a.h, b.y + b.h) - y; return w > 0 && h > 0 ? ring({x, y, w, h}, r) : ''; };
   // on a short screen the lit thing can be further down its panel
   function reveal(){
     const p = $('#panel'), e = typeof step().light === 'string' && $(step().light); if (!e || e === p || !p.contains(e)) return;
