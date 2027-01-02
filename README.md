@@ -27,7 +27,14 @@ Open it at https://cddharthsingh.github.io/Kainchi/
 
 ## Install on your phone
 
-Open the site in Chrome on Android, tap the ⋮ menu, then tap **Add to Home screen**. On iPhone, open it in Safari, tap Share, then tap **Add to Home Screen**.
+Open the site on your phone and it offers the right way in.
+
+- **Android:** a banner downloads the Android app, [download/Kainchi.apk](https://cddharthsingh.github.io/Kainchi/download/Kainchi.apk), then shows how to install it. It needs Android 10 or newer.
+- **iPhone and iPad:** a banner opens the steps for **Add to Home Screen** in Safari, Chrome and other browsers.
+
+Closing the banner hides it for two weeks. The same steps stay in the menu. Inside Instagram and other apps with their own browser, it first shows how to open the page in a real one.
+
+When you release a new Android version, replace `download/Kainchi.apk` with the signed APK, keep the name, and update the size in `APK` in `app.js`.
 
 ## Run it locally
 

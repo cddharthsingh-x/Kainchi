@@ -1,5 +1,5 @@
 // Offline cache: app shell first, network updates it in the background.
-const C = 'kainchi-v19';
+const C = 'kainchi-v20';
 // The cutout tool is big and rarely changes, so it is kept in its own cache and only fetched when first used.
 const BIG = 'kainchi-cutout-1', isBig = u => /\/cutout\/.*\.(wasm|tflite)$/.test(new URL(u).pathname);
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'favicon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
@@ -22,7 +22,7 @@ async function takeShare(req){
 }
 self.addEventListener('fetch', e => {
   if (e.request.method === 'POST' && e.request.url === new URL('share', self.registration.scope).href) { e.respondWith(takeShare(e.request)); return; }
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || e.request.url.endsWith('.apk')) return;   // the Android app is always fetched fresh, never kept
   if (isBig(e.request.url)) {
     e.respondWith(caches.open(BIG).then(async c => { const hit = await c.match(e.request); if (hit) return hit; const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; }));
     return;
